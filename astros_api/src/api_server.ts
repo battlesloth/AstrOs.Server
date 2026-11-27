@@ -58,6 +58,7 @@ import {
 } from './models/index.js';
 import { ControllerRepository } from './dal/repositories/controller_repository.js';
 import { createConfigSync } from './models/config/config_sync.js';
+import { partitionConfigSync } from './serial/config_sync_gate.js';
 import { createScriptRun } from './models/scripts/script_run.js';
 import { logger } from './logger.js';
 import { registerRemoteConfigRoutes } from './controllers/remote_config_controller.js';
@@ -222,6 +223,9 @@ export class ApiServer {
   // POLL_ACK-fed variant cache keyed by controller MAC. Entries never expire;
   // operator recovers stale state via syncControllers (re-poll).
   private readonly controllerVariantCache = new Map<string, string>();
+  // MAC → firmware version from that controller's last POLL_ACK (the master
+  // reports the sentinel MAC). The config sync gate reads it (T-014).
+  private readonly controllerFirmwareCache = new Map<string, string>();
 
   private readonly controllerWatchdog = new ControllerWatchdog();
 
@@ -1041,6 +1045,11 @@ export class ApiServer {
       if (typeof variant === 'string' && variant.length > 0) {
         this.controllerVariantCache.set(val.controller.address, variant);
       }
+      // Same rule for the version: an empty one never overwrites a known one.
+      const reportedVersion = val.controller.firmwareVersion;
+      if (typeof reportedVersion === 'string' && reportedVersion.length > 0) {
+        this.controllerFirmwareCache.set(val.controller.address, reportedVersion);
+      }
 
       // Only the master's post-deploy POLL_ACK (sentinel MAC, version
       // matches target) releases the flash lock — padawans polling during
@@ -1303,15 +1312,26 @@ export class ApiServer {
       }
     }
 
-    const configSync = createConfigSync(toSync);
+    // Firmware below the minimum would drop every 8-field Maestro entry and
+    // save that to SD, so those controllers get nothing (T-014).
+    const minimum = FirmwareConfig.MINIMUM_FIRMWARE_VERSION;
+    const gated = partitionConfigSync(toSync, this.controllerFirmwareCache, minimum);
+    for (const skip of gated.skipped) {
+      logger.info(
+        `config sync: skipping ${skip.location} (${skip.controllerName}): ${skip.reason}, ` +
+          `firmware ${skip.firmwareVersion ?? 'unknown'}, minimum ${minimum}`,
+      );
+    }
 
-    this.serialWorker.postMessage({
-      type: SerialMessageType.DEPLOY_CONFIG,
-      data: configSync,
-    });
+    if (gated.toSync.length > 0) {
+      this.serialWorker.postMessage({
+        type: SerialMessageType.DEPLOY_CONFIG,
+        data: createConfigSync(gated.toSync),
+      });
+    }
 
     res.status(200);
-    res.json({ message: 'success' });
+    res.json({ message: 'success', skipped: gated.skipped });
   }
 
   private async uploadScript(req: any, res: any, next: any) {

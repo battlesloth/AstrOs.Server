@@ -148,8 +148,8 @@ Decisions marked **(Jeff)** came from Jeff in the brainstorming session. Decisio
   - It adds `skipped: [{ location, controllerName, reason, firmwareVersion?, minimum }]`, where `location` is the location's name (`'body'`, `'core'`, `'dome'`), as the WebSocket messages use it.
   - `reason` is a code: `firmware_below_minimum` or `firmware_version_unknown`. The server sends codes, not English (CLAUDE.md i18n rule).
 - **Vue (`ModulesView.vue` `syncModuleSettings`):**
-  - If some controllers were skipped, the success toast says the others were sent, and each skipped controller gets a warning toast, e.g. "Dome: firmware 1.2.2 is older than 1.3.0, update its firmware first", or "Dome isn't reporting a firmware version yet, try again in a few seconds".
-  - If every controller was skipped, there's one error toast instead.
+  - If any controller was skipped, each skipped controller gets a warning toast, e.g. "Dome: firmware 1.2.2 is older than 1.3.0, update its firmware first", or "Dome isn't reporting a firmware version yet, try again in a few seconds". There's no success toast then; the Modules page shows which controllers synced.
+  - Amended 2026-11-27 after Jeff's review (T-014): the separate "some skipped" and "all skipped" toasts were dropped, since the user does the same thing in both cases.
   - Texts come from i18n keys per reason code.
 - **If every controller is skipped, no `DEPLOY_CONFIG` is sent.**
 - **Out of scope:** per-controller ACK, NAK and timeout feedback for config sync, which is missing today (Backlog).
@@ -216,7 +216,7 @@ Decisions marked **(Jeff)** came from Jeff in the brainstorming session. Decisio
   - the migration naming task: a test-range `m9NN_` sample runs last on a database migrated to 9 and on a fresh one; the newer-database guard and backup naming order it after `9_`
 - **Vue tests:**
   - the field shows only for servo channels, with the seconds ↔ ms conversion and the range error
-  - the Sync toasts for some skipped and for all skipped
+  - the Sync toasts for none skipped and for any skipped
 - **Server QA plans:**
   - `.docs/qa/firmware-version-gating.md` gains the sync-gate cases. Its preconditions name minimum 1.2.0 today; update them.
   - The Modules page plan (or a new `maestro-channel-release.md`) covers the field.

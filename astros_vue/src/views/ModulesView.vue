@@ -22,6 +22,7 @@ import { useToast } from '@/composables/useToast';
 import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
 import { MINIMUM_FIRMWARE_VERSION } from '@/constants/firmware';
+import type { SkippedController } from '@/models';
 
 const { t } = useI18n();
 
@@ -39,7 +40,7 @@ const openAccordion = ref<string | null>(null);
 const locationStore = useLocationStore();
 const controllerStore = useControllerStore();
 
-const { success, error } = useToast();
+const { success, error, warning } = useToast();
 
 const { addModule, removeModule } = useModuleManagement();
 
@@ -136,13 +137,41 @@ async function saveModuleSettings() {
   }
 }
 
+function skippedMessage(skip: SkippedController): string {
+  switch (skip.reason) {
+    case 'firmware_below_minimum':
+      return t('module_view.sync_skipped_below_minimum', {
+        controller: skip.controllerName,
+        version: skip.firmwareVersion,
+        minimum: skip.minimum,
+      });
+    case 'firmware_version_unknown':
+      return t('module_view.sync_skipped_version_unknown', { controller: skip.controllerName });
+    default:
+      skip.reason satisfies never;
+      return t('module_view.sync_skipped_version_unknown', { controller: skip.controllerName });
+  }
+}
+
 async function syncModuleSettings() {
   const result = await apiService.get(SYNC_CONFIG);
 
-  if (result.message === 'success') {
-    success(t('module_view.sync_successful'));
-  } else {
+  if (result.message !== 'success') {
     error(t('module_view.sync_failed'));
+    return;
+  }
+
+  // Controllers the server's firmware gate left out (T-014). A server from
+  // before the gate sends no `skipped`, which means all were sent.
+  const skipped: SkippedController[] = Array.isArray(result.skipped) ? result.skipped : [];
+  for (const skip of skipped) {
+    warning(skippedMessage(skip));
+  }
+
+  // Any skip: the warnings alone, since each says what to do, and the
+  // Modules page shows which controllers did sync.
+  if (skipped.length === 0) {
+    success(t('module_view.sync_successful'));
   }
 }
 

@@ -166,11 +166,11 @@ describe('Message Generator Tests', () => {
 
     expect(message.msg).toBe(
       `5${RS}DEPLOY_CONFIG${RS}123${GS}` +
-        `${addr1}${US}${ctrlName1}${US}5@1|0|1|0;1@${idx1}:1:9600@1:1:1:800:2000:1400:0|2:1:0:500:2500:1500:1` +
+        `${addr1}${US}${ctrlName1}${US}5@1|0|1|0;1@${idx1}:1:9600@1:1:1:800:2000:1400:0:5000|2:1:0:500:2500:1500:1:15000` +
         RS +
-        `${addr2}${US}${ctrlName2}${US}5@1|0|1|0;1@${idx2}:1:9600@1:1:1:800:2000:1400:0|2:1:0:500:2500:1500:1` +
+        `${addr2}${US}${ctrlName2}${US}5@1|0|1|0;1@${idx2}:1:9600@1:1:1:800:2000:1400:0:5000|2:1:0:500:2500:1500:1:15000` +
         RS +
-        `${addr3}${US}${ctrlName3}${US}5@1|0|1|0;1@${idx3}:1:9600@1:1:1:800:2000:1400:0|2:1:0:500:2500:1500:1\n`,
+        `${addr3}${US}${ctrlName3}${US}5@1|0|1|0;1@${idx3}:1:9600@1:1:1:800:2000:1400:0:5000|2:1:0:500:2500:1500:1:15000\n`,
     );
   });
 
@@ -329,7 +329,7 @@ function generateMaestroBoard(parentId: string): MaestroBoard {
   );
 
   board.channels.push(
-    new MaestroChannel(uuid(), board.id, `channel 2`, true, 2, false, 500, 2500, 1500, true, 5000),
+    new MaestroChannel(uuid(), board.id, `channel 2`, true, 2, false, 500, 2500, 1500, true, 15000),
   );
 
   return board;

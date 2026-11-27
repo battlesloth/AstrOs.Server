@@ -50,8 +50,9 @@ interface SkippedController {
 | Result | Toasts |
 |---|---|
 | none skipped | the existing success toast |
-| some skipped | a success toast saying the rest were sent (`module_view.sync_partial`), plus one warning toast per skipped controller |
-| all skipped | one error toast (`module_view.sync_all_skipped`) and no success toast |
+| any skipped | one warning toast per skipped controller, and no success toast |
+
+Amended 2026-11-27 after Jeff's review: the spec's separate "some skipped" and "all skipped" toasts were dropped. The user does the same thing in both cases (update the named controller's firmware, or sync again), and the Modules page shows which controllers synced. This also means the reply needs no count of what was sent.
 
 The warning keys are `module_view.sync_skipped_below_minimum` (`{controller}`, `{version}`, `{minimum}`) and `module_view.sync_skipped_version_unknown` (`{controller}`). The texts live in `enUS.json`, following the spec's examples.
 
@@ -67,14 +68,14 @@ The warning keys are `module_view.sync_skipped_below_minimum` (`{controller}`, `
 - **Minimum:** raise both constants.
 - **Vue:** the toasts and i18n keys.
 - **From the T-013 pre-push review (2026-11-26):**
-  - the smoke test's bench fixture (`astros_smoke_test/src/core/fixtures/demo-location.ts`) builds its `ConfigSync` from `MaestroChannel`s at `RELEASE_MS_DEFAULT`, so its `format-and-sync` scenario sends 8 fields once the generator does; run it only against boards with ESP T-010, and run the smoke project's typecheck and tests with this task's
+  - the smoke test's bench fixture (`astros_smoke_test/src/core/fixtures/demo-location.ts`) builds its `ConfigSync` from `MaestroChannel`s at `RELEASE_MS_DEFAULT`, so every scenario that calls `deployConfig` (`config-only`, `full-happy-path`, `panic-drill` and the `heads-*` scenarios; `format-and-sync` sends no config) sends 8 fields once the generator does, straight to the serial port past the server's gate; run them only against boards with ESP T-010 (noted on `operations/deployConfig.ts`), and run the smoke project's typecheck and tests with this task's
   - `.docs/qa/maestro-channel-release.md`: its intro and case 11 say the string stays at 7 fields until T-014; update both to 8
 - **QA plan `.docs/qa/firmware-version-gating.md`:**
   - preconditions say minimum 1.3.0, with bench firmware ≥ 1.3.0 that contains ESP T-010
   - new cases:
-    - sync with one controller on 1.2.x: a warning toast, the others synced, that controller stays red
+    - sync with one controller on 1.2.x: a warning toast and no success toast; the others synced (their dots turn green), that controller stays red
     - sync right after an API restart, before the first poll: "try again", and a second sync seconds later goes through
-    - every controller below the minimum: an error toast, and no `DEPLOY_CONFIG` in the API log
+    - every controller below the minimum: a warning per controller, no success toast, and no `DEPLOY_CONFIG` in the API log
   - the existing 1.2.0-era cases are updated to the new minimum
 
 ## Acceptance criteria
@@ -90,8 +91,8 @@ The warning keys are `module_view.sync_skipped_below_minimum` (`{controller}`, `
   - mixed → `DEPLOY_CONFIG` carries only the synced locations
   - Mutation check: drop the gate call and see it fail.
 - [ ] The version cache test: a poll sets the entry; an empty version doesn't overwrite a known one.
-- [ ] The Vue spec `views/__tests__/ModulesView.sync.spec.ts` covers the three toast outcomes.
-- [ ] Both minimum constants read `1.3.0`.
+- [ ] The Vue spec `views/__tests__/ModulesView.sync.spec.ts` covers both toast outcomes and each warning's text.
+- [x] Both minimum constants read `1.3.0`.
 - [ ] The QA plan is updated.
 
 ## Out of scope
@@ -113,13 +114,13 @@ The warning keys are `module_view.sync_skipped_below_minimum` (`{controller}`, `
 
 ## Implementation checklist
 
-- [ ] RED → GREEN: the generator emits 8 fields (`message_generator.test.ts`; a channel at 15000 ends `…:15000`)
-- [ ] RED → GREEN: `partitionConfigSync` in `serial/config_sync_gate.ts` (`config_sync_gate.test.ts`): below the minimum, unknown, `1.3.0` / `-dev.5` / `-RC.1` synced, and the master's sentinel-MAC entry gating body
-- [ ] RED → GREEN: the version cache in `handlePollResponse`: a poll sets the entry, an empty version doesn't overwrite a known one
-- [ ] RED → GREEN: `syncControllerConfig` runs the gate; all skipped → no `DEPLOY_CONFIG`; mixed → only the synced locations; the reply carries `skipped`. Mutation: the gate dropped
+- [x] RED → GREEN: the generator emits 8 fields (`message_generator.test.ts`; a channel at 15000 ends `…:15000`)
+- [x] RED → GREEN: `partitionConfigSync` in `serial/config_sync_gate.ts` (`config_sync_gate.test.ts`): below the minimum, unknown, `1.3.0` / `-dev.5` / `-RC.1` synced, and the master's sentinel-MAC entry gating body
+- [x] RED → GREEN: the version cache in `handlePollResponse`: a poll sets the entry, an empty version doesn't overwrite a known one
+- [x] RED → GREEN: `syncControllerConfig` runs the gate; all skipped → no `DEPLOY_CONFIG`; mixed → only the synced locations; the reply carries `skipped`. Mutation: the gate dropped
 - [ ] Both minimum constants → `1.3.0`
-- [ ] Vue: `syncModuleSettings` toasts and i18n keys; `views/__tests__/ModulesView.sync.spec.ts`
-- [ ] Docs: QA `firmware-version-gating.md` (preconditions and the new cases); `maestro-channel-release.md` intro and case 11 → 8 fields
-- [ ] Pre-commit: api, vue and smoke gates; code review
+- [x] Vue: `syncModuleSettings` toasts and i18n keys; `views/__tests__/ModulesView.sync.spec.ts`
+- [x] Docs: QA `firmware-version-gating.md` (preconditions and the new cases); `maestro-channel-release.md` intro and case 11 → 8 fields
+- [x] Pre-commit: api, vue and smoke gates; code review
 - [ ] Bench with Jeff (joint with ESP T-010) and the QA walk
 - [ ] Pre-push `/pr-review-toolkit:review-pr`; PLAN.md close-out at merge
