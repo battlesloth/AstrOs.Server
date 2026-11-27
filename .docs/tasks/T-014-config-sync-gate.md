@@ -113,4 +113,13 @@ The warning keys are `module_view.sync_skipped_below_minimum` (`{controller}`, `
 
 ## Implementation checklist
 
-<!-- Added when work starts. -->
+- [ ] RED → GREEN: the generator emits 8 fields (`message_generator.test.ts`; a channel at 15000 ends `…:15000`)
+- [ ] RED → GREEN: `partitionConfigSync` in `serial/config_sync_gate.ts` (`config_sync_gate.test.ts`): below the minimum, unknown, `1.3.0` / `-dev.5` / `-RC.1` synced, and the master's sentinel-MAC entry gating body
+- [ ] RED → GREEN: the version cache in `handlePollResponse`: a poll sets the entry, an empty version doesn't overwrite a known one
+- [ ] RED → GREEN: `syncControllerConfig` runs the gate; all skipped → no `DEPLOY_CONFIG`; mixed → only the synced locations; the reply carries `skipped`. Mutation: the gate dropped
+- [ ] Both minimum constants → `1.3.0`
+- [ ] Vue: `syncModuleSettings` toasts and i18n keys; `views/__tests__/ModulesView.sync.spec.ts`
+- [ ] Docs: QA `firmware-version-gating.md` (preconditions and the new cases); `maestro-channel-release.md` intro and case 11 → 8 fields
+- [ ] Pre-commit: api, vue and smoke gates; code review
+- [ ] Bench with Jeff (joint with ESP T-010) and the QA walk
+- [ ] Pre-push `/pr-review-toolkit:review-pr`; PLAN.md close-out at merge
