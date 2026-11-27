@@ -1045,10 +1045,14 @@ export class ApiServer {
       if (typeof variant === 'string' && variant.length > 0) {
         this.controllerVariantCache.set(val.controller.address, variant);
       }
-      // Same rule for the version: an empty one never overwrites a known one.
+      // Not the variant's rule: firmware 1.2.0+ always reports a version, so
+      // a POLL_ACK without one means older firmware, and the config sync
+      // gate must stop trusting a version an earlier poll reported.
       const reportedVersion = val.controller.firmwareVersion;
       if (typeof reportedVersion === 'string' && reportedVersion.length > 0) {
         this.controllerFirmwareCache.set(val.controller.address, reportedVersion);
+      } else {
+        this.controllerFirmwareCache.delete(val.controller.address);
       }
 
       // Only the master's post-deploy POLL_ACK (sentinel MAC, version

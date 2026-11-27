@@ -47,6 +47,8 @@ Then:
 5. **Pass:** tooltip reads `Firmware 1.3.0 (minimum 1.4.0 required)` for case (a), or `Firmware unknown (minimum 1.3.0 required)` for case (b).
 6. **Fail:** tooltip says just `Firmware {version}` (the OK variant), or shows no minimum, or is missing.
 
+7. **Case b only, with a padawan re-flashed and the server left running:** click **Sync**. **Pass:** a warning toast, `<name> hasn't reported its firmware version. Check that it's connected, then try again.`, and no `DEPLOY_CONFIG` entry for that controller's MAC in the master's log, even though the controller reported 1.3.0 before the re-flash. (For a 1.2.x flash the warning is instead `… is older than 1.3.0, update its firmware first`. If the master is the one re-flashed to pre-Phase-1 firmware, every controller is refused, since that master relays padawan POLL_ACKs without versions; that's expected, not a failure.)
+
 Restore: revert both `MINIMUM_FIRMWARE_VERSION` changes (case a) or re-flash 1.3.0+ firmware (case b). Server picks up the change on poll.
 
 ### 4. Disconnected — controller not responding
@@ -101,7 +103,7 @@ Restore: re-flash the dome with 1.3.0 and sync again.
 ### 10. Sync before the first poll after an API restart
 
 1. Keep the Modules page open. Restart the API, and click **Sync** as soon as the page reconnects, before the first poll lands (a few seconds).
-2. **Pass:** one warning toast per controller, `<name> isn't reporting a firmware version yet, try again in a few seconds`; no success toast; no `DEPLOY_CONFIG` in the API or master log.
+2. **Pass:** one warning toast per controller, `<name> hasn't reported its firmware version. Check that it's connected, then try again.`; no success toast; no `DEPLOY_CONFIG` in the API or master log.
 3. Wait about 10 s and click **Sync** again. **Pass:** the success toast, and the controllers sync.
 4. If the first poll always beats the click, note it and move on: the case is pinned by `astros_api/src/api_server.config_sync.test.ts`.
 

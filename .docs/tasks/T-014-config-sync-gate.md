@@ -43,7 +43,7 @@ interface SkippedController {
 
 **Gate.** A new pure `partitionConfigSync(locations: ControllerLocation[], versions: ReadonlyMap<string, string>, minimum: string): { toSync: ControllerLocation[]; skipped: SkippedController[] }` in `src/serial/config_sync_gate.ts`, keyed by `controller.address`.
 
-**Version cache.** `ApiServer` keeps `MAC → firmwareVersion`, set in `handlePollResponse` beside `controllerVariantCache`, skipping empty versions. The master reports the sentinel MAC `00:00:00:00:00:00` on POLL_ACK. Confirm that the body location's `controller.address` is the same value, and pin it with a test.
+**Version cache.** `ApiServer` keeps `MAC → firmwareVersion`, set in `handlePollResponse` beside `controllerVariantCache`. A POLL_ACK without a version deletes the entry (amended 2026-11-27, Jeff: firmware 1.2.0+ always reports one, so none means older firmware; keeping the old entry would let sync through to it). The master reports the sentinel MAC `00:00:00:00:00:00` on POLL_ACK. Confirm that the body location's `controller.address` is the same value, and pin it with a test.
 
 **Vue `syncModuleSettings`** (`views/ModulesView.vue`):
 
@@ -54,7 +54,7 @@ interface SkippedController {
 
 Amended 2026-11-27 after Jeff's review: the spec's separate "some skipped" and "all skipped" toasts were dropped. The user does the same thing in both cases (update the named controller's firmware, or sync again), and the Modules page shows which controllers synced. This also means the reply needs no count of what was sent.
 
-The warning keys are `module_view.sync_skipped_below_minimum` (`{controller}`, `{version}`, `{minimum}`) and `module_view.sync_skipped_version_unknown` (`{controller}`). The texts live in `enUS.json`, following the spec's examples.
+The warning keys are `module_view.sync_skipped_below_minimum` (`{controller}`, `{version}`, `{minimum}`) and `module_view.sync_skipped_version_unknown` (`{controller}`). The texts live in `enUS.json`, following the spec's examples, except the version-unknown text (Jeff, 2026-11-27): "{controller} hasn't reported its firmware version. Check that it's connected, then try again.", since the usual cause is a controller that's off or unplugged, where waiting doesn't help.
 
 ## Task
 
@@ -90,9 +90,9 @@ The warning keys are `module_view.sync_skipped_below_minimum` (`{controller}`, `
   - all skipped → no `postMessage` of `DEPLOY_CONFIG`, and `skipped` in the reply
   - mixed → `DEPLOY_CONFIG` carries only the synced locations
   - Mutation check: drop the gate call and see it fail.
-- [ ] The version cache test: a poll sets the entry; an empty version doesn't overwrite a known one.
+- [ ] The version cache test: a poll sets the entry; a poll without a version clears it.
 - [ ] The Vue spec `views/__tests__/ModulesView.sync.spec.ts` covers both toast outcomes and each warning's text.
-- [x] Both minimum constants read `1.3.0`.
+- [ ] Both minimum constants read `1.3.0`.
 - [ ] The QA plan is updated.
 
 ## Out of scope
@@ -116,9 +116,9 @@ The warning keys are `module_view.sync_skipped_below_minimum` (`{controller}`, `
 
 - [x] RED → GREEN: the generator emits 8 fields (`message_generator.test.ts`; a channel at 15000 ends `…:15000`)
 - [x] RED → GREEN: `partitionConfigSync` in `serial/config_sync_gate.ts` (`config_sync_gate.test.ts`): below the minimum, unknown, `1.3.0` / `-dev.5` / `-RC.1` synced, and the master's sentinel-MAC entry gating body
-- [x] RED → GREEN: the version cache in `handlePollResponse`: a poll sets the entry, an empty version doesn't overwrite a known one
+- [x] RED → GREEN: the version cache in `handlePollResponse`: a poll sets the entry, a poll without a version clears it (amended 2026-11-27)
 - [x] RED → GREEN: `syncControllerConfig` runs the gate; all skipped → no `DEPLOY_CONFIG`; mixed → only the synced locations; the reply carries `skipped`. Mutation: the gate dropped
-- [ ] Both minimum constants → `1.3.0`
+- [x] Both minimum constants → `1.3.0`
 - [x] Vue: `syncModuleSettings` toasts and i18n keys; `views/__tests__/ModulesView.sync.spec.ts`
 - [x] Docs: QA `firmware-version-gating.md` (preconditions and the new cases); `maestro-channel-release.md` intro and case 11 → 8 fields
 - [x] Pre-commit: api, vue and smoke gates; code review

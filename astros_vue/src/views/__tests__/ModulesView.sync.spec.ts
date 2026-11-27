@@ -115,7 +115,7 @@ describe('ModulesView sync', () => {
       'dome-ctl: firmware 1.2.2 is older than 1.3.0, update its firmware first',
     );
     expect(toast.warning).toHaveBeenCalledWith(
-      "master isn't reporting a firmware version yet, try again in a few seconds",
+      "master hasn't reported its firmware version. Check that it's connected, then try again.",
     );
   });
 

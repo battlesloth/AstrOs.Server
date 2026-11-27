@@ -151,15 +151,27 @@ describe('ApiServer config sync gate', () => {
     expect(res.json).toHaveBeenCalledWith({ message: 'success', skipped: [] });
   });
 
-  // A POLL_ACK without a version (older or odd firmware) mustn't erase a
-  // version an earlier poll reported.
-  it('keeps a known version when a later poll reports none', async () => {
+  // Firmware 1.2.0+ always reports its version, so a POLL_ACK without one
+  // means older firmware (e.g. re-flashed while the API runs): the version
+  // an earlier poll reported must not keep letting sync through.
+  it('forgets a known version when a later poll reports none', async () => {
     await server.handlePollResponse(pollAck(DOME_MAC, 'dome-ctl', '1.3.0'));
     await server.handlePollResponse(pollAck(MASTER_POLL_ADDRESS, 'master', '1.3.0'));
     await server.handlePollResponse(pollAck(DOME_MAC, 'dome-ctl'));
 
     const res = await sync();
 
-    expect(res.json).toHaveBeenCalledWith({ message: 'success', skipped: [] });
+    expect(deployedAddresses()).toEqual([MASTER_POLL_ADDRESS]);
+    expect(res.json).toHaveBeenCalledWith({
+      message: 'success',
+      skipped: [
+        {
+          location: 'dome',
+          controllerName: 'dome-ctl',
+          reason: 'firmware_version_unknown',
+          minimum: '1.3.0',
+        },
+      ],
+    });
   });
 });
