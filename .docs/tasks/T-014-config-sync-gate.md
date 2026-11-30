@@ -38,12 +38,14 @@ interface SkippedController {
 }
 ```
 
+The code expresses this JSON as a discriminated union over the `ConfigSyncSkipReason` enum (same lowercase values), with `firmwareVersion` required for `firmware_below_minimum` and absent otherwise; Vue mirrors both (pre-push review, 2026-11-30).
+
 - **All skipped:** when every controller is skipped, no `DEPLOY_CONFIG` is posted to the serial worker.
 - **Error replies:** unchanged.
 
 **Gate.** A new pure `partitionConfigSync(locations: ControllerLocation[], versions: ReadonlyMap<string, string>, minimum: string): { toSync: ControllerLocation[]; skipped: SkippedController[] }` in `src/serial/config_sync_gate.ts`, keyed by `controller.address`.
 
-**Version cache.** `ApiServer` keeps `MAC → firmwareVersion`, set in `handlePollResponse` beside `controllerVariantCache`. A POLL_ACK without a version deletes the entry (amended 2026-11-27, Jeff: firmware 1.2.0+ always reports one, so none means older firmware; keeping the old entry would let sync through to it). The master reports the sentinel MAC `00:00:00:00:00:00` on POLL_ACK. Confirm that the body location's `controller.address` is the same value, and pin it with a test.
+**Version cache.** `ApiServer` keeps `MAC → firmwareVersion`, set in `handlePollResponse` beside `controllerVariantCache`. A POLL_ACK without a version deletes the entry (amended 2026-11-27, Jeff: firmware 1.2.0+ always reports one, so none means older firmware; keeping the old entry would let sync through to it). The entry is also deleted when the server stops hearing from the controller: on every POLL_NAK for its address (before the flash-lock early return), and for each controller the watchdog sweep marks DOWN; losing the serial link (port error or close) clears the whole cache (amended 2026-11-30, Jeff, from the pre-push review: an offline controller then gets the "check that it's connected" warning instead of a sync that times out, and a board re-flashed to 1.2.x can't pass on a stale version). The master reports the sentinel MAC `00:00:00:00:00:00` on POLL_ACK. Confirm that the body location's `controller.address` is the same value, and pin it with a test.
 
 **Vue `syncModuleSettings`** (`views/ModulesView.vue`):
 
@@ -54,7 +56,7 @@ interface SkippedController {
 
 Amended 2026-11-27 after Jeff's review: the spec's separate "some skipped" and "all skipped" toasts were dropped. The user does the same thing in both cases (update the named controller's firmware, or sync again), and the Modules page shows which controllers synced. This also means the reply needs no count of what was sent.
 
-The warning keys are `module_view.sync_skipped_below_minimum` (`{controller}`, `{version}`, `{minimum}`) and `module_view.sync_skipped_version_unknown` (`{controller}`). The texts live in `enUS.json`, following the spec's examples, except the version-unknown text (Jeff, 2026-11-27): "{controller} hasn't reported its firmware version. Check that it's connected, then try again.", since the usual cause is a controller that's off or unplugged, where waiting doesn't help.
+The warning keys are `module_view.sync_skipped_below_minimum` (`{controller}`, `{version}`, `{minimum}`) and `module_view.sync_skipped_version_unknown` (`{controller}`). `{controller}` is the controller's name, except for the body location, whose seeded controller is named `master`: it shows `module_view.master` ("Master Controller"), as the Modules page labels it (Jeff, 2026-11-30). The texts live in `enUS.json`, following the spec's examples, with the version-unknown text reworded (Jeff, 2026-11-27; amended in the spec too): "{controller} hasn't reported its firmware version. Check that it's connected, then try again.", since the usual cause is a controller that's off or unplugged, where waiting doesn't help.
 
 ## Task
 
@@ -75,7 +77,7 @@ The warning keys are `module_view.sync_skipped_below_minimum` (`{controller}`, `
   - new cases:
     - sync with one controller on 1.2.x: a warning toast and no success toast; the others synced (their dots turn green), that controller stays red
     - sync right after an API restart, before the first poll: "try again", and a second sync seconds later goes through
-    - every controller below the minimum: a warning per controller, no success toast, and no `DEPLOY_CONFIG` in the API log
+    - every controller below the minimum: a warning per controller, no success toast, and no `DEPLOY_CONFIG` received in the master's log
   - the existing 1.2.0-era cases are updated to the new minimum
 
 ## Acceptance criteria
@@ -132,4 +134,6 @@ Rig: master (body, 24-channel Maestro) and padawan Ashoka (core) on ESP `develop
 - [x] Docs: QA `firmware-version-gating.md` (preconditions and the new cases); `maestro-channel-release.md` intro and case 11 → 8 fields
 - [x] Pre-commit: api, vue and smoke gates; code review
 - [x] Bench with Jeff (joint with ESP T-010) and the QA walk
-- [ ] Pre-push `/pr-review-toolkit:review-pr`; PLAN.md close-out at merge
+- [x] Pre-push `/pr-review-toolkit:review-pr` (2026-11-30; run after the walk this time, so the walk is partly repeated). Fixed: the cache forgets offline controllers (POLL_NAK incl. during a flash, watchdog DOWN, serial link lost) and "Master Controller" in warnings (both Jeff); `ConfigSyncSkipReason` enum + discriminated union with a Vue drift test; Sync catches request failures (`sync_failed`, except 401 and read-only 503s); 10 s skip warnings; tests for the skip log, the real-seed body gate, polled-before-located, a 1.4.0 minimum and the Vue reply edge cases (all mutation-checked); QA cases 12–13 and doc fixes. Rest to the PLAN.md Backlog
+- [ ] Re-walk with Jeff: gating cases 1–2, 9, 12, 13
+- [ ] PLAN.md close-out at merge

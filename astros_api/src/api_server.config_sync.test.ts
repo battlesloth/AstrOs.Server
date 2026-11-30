@@ -4,11 +4,22 @@ import { ApiServer } from './api_server.js';
 import { getDb } from './dal/database.js';
 import { ControllerRepository } from './dal/repositories/controller_repository.js';
 import { LocationsRepository } from './dal/repositories/locations_repository.js';
-import { SerialWorkerResponseType, type PollResponse } from './serial/serial_worker_response.js';
+import {
+  SerialWorkerResponseType,
+  type PollNakResponse,
+  type PollResponse,
+} from './serial/serial_worker_response.js';
 import { SerialMessageType } from './serial/serial_message.js';
 import { MASTER_POLL_ADDRESS } from './firmware/post_deploy_heartbeat.js';
+// The specifier api_server.ts imports the logger by (CLAUDE.md Vitest gotchas).
+import { logger } from './logger.js';
 
 const DOME_MAC = 'AA:BB:CC:DD:EE:31';
+const CORE_MAC = 'AA:BB:CC:DD:EE:32';
+
+function pollNak(address: string, name: string): PollNakResponse {
+  return { type: SerialWorkerResponseType.POLL_NAK, controller: { address, name } };
+}
 
 // Omitting firmwareVersion is what handlePollAck produces for a POLL_ACK
 // without one (it never sends '').
@@ -73,9 +84,17 @@ describe('ApiServer config sync gate', () => {
   });
 
   afterEach(async () => {
+    await server?.shutdown();
     vi.restoreAllMocks();
-    await server.shutdown();
   });
+
+  // Private methods driven directly: the sweep timer and the serial port
+  // handlers aren't set up under skipSerialSetup.
+  const internals = () =>
+    server as unknown as {
+      statusSweepTick: (now: number) => void;
+      handleSerialLinkLost: () => void;
+    };
 
   async function sync() {
     const res = mockRes();
@@ -173,5 +192,124 @@ describe('ApiServer config sync gate', () => {
         },
       ],
     });
+  });
+
+  it('logs each skip at info, with location, controller, reason, version and minimum', async () => {
+    const info = vi.spyOn(logger, 'info');
+    await server.handlePollResponse(pollAck(DOME_MAC, 'dome-ctl', '1.2.2'));
+
+    await sync();
+
+    const lines = info.mock.calls.map((call) => String(call[0]));
+    expect(lines).toContain(
+      'config sync: skipping dome (dome-ctl): firmware_below_minimum, firmware 1.2.2, minimum 1.3.0',
+    );
+    expect(lines).toContain(
+      'config sync: skipping body (master): firmware_version_unknown, firmware unknown, minimum 1.3.0',
+    );
+  });
+
+  // The real seed gives body's controller the sentinel MAC the master reports.
+  it("gates body by the master's sentinel-MAC POLL_ACK (real seed)", async () => {
+    await server.handlePollResponse(pollAck(MASTER_POLL_ADDRESS, 'master', '1.2.2'));
+    await server.handlePollResponse(pollAck(DOME_MAC, 'dome-ctl', '1.3.0'));
+
+    const res = await sync();
+
+    expect(deployedAddresses()).toEqual([DOME_MAC]);
+    expect(res.json.mock.calls[0][0].skipped).toEqual([
+      {
+        location: 'body',
+        controllerName: 'master',
+        reason: 'firmware_below_minimum',
+        firmwareVersion: '1.2.2',
+        minimum: '1.3.0',
+      },
+    ]);
+  });
+
+  // handlePollResponse returns early for a controller with no location; the
+  // version must already be cached, so assigning it and syncing works at once.
+  it('caches the version of a controller polled before it has a location', async () => {
+    const db = getDb();
+    const controllers = new ControllerRepository(db);
+    await controllers.insertControllers([{ id: '', name: 'core-ctl', address: CORE_MAC }]);
+    await server.handlePollResponse(pollAck(CORE_MAC, 'core-ctl', '1.3.0'));
+
+    const coreController = await controllers.getControllerByAddress(CORE_MAC);
+    if (coreController === null) throw new Error('seed failed: core controller not inserted');
+    const locations = new LocationsRepository(db);
+    const core = (await locations.getLocations()).find((l) => l.locationName === 'core');
+    if (core === undefined) throw new Error('seed failed: core location missing');
+    await db
+      .transaction()
+      .execute((trx) => locations.setLocationController(trx, core.id, coreController.id));
+
+    await sync();
+
+    expect(deployedAddresses()).toEqual([CORE_MAC]);
+  });
+
+  // A controller the server can't reach is skipped as unknown ("check that
+  // it's connected"), not sent a config that times out.
+  it('forgets a controller the master reports unreachable (POLL_NAK)', async () => {
+    await server.handlePollResponse(pollAck(MASTER_POLL_ADDRESS, 'master', '1.3.0'));
+    await server.handlePollResponse(pollAck(DOME_MAC, 'dome-ctl', '1.3.0'));
+    await server.handlePollNak(pollNak(DOME_MAC, 'dome-ctl'));
+
+    const res = await sync();
+
+    expect(deployedAddresses()).toEqual([MASTER_POLL_ADDRESS]);
+    expect(res.json.mock.calls[0][0].skipped).toEqual([
+      expect.objectContaining({ location: 'dome', reason: 'firmware_version_unknown' }),
+    ]);
+  });
+
+  // Before the flash-lock return: a padawan NAKed while it's being flashed
+  // must not keep the version it reported before the flash.
+  it('forgets a NAKed controller even while a flash job holds the lock', async () => {
+    await server.handlePollResponse(pollAck(MASTER_POLL_ADDRESS, 'master', '1.3.0'));
+    await server.handlePollResponse(pollAck(DOME_MAC, 'dome-ctl', '1.3.0'));
+    const holder = server as unknown as { flashOrchestrator?: { getCurrentJob: () => unknown } };
+    holder.flashOrchestrator = { getCurrentJob: () => ({ id: 'flash-job' }) };
+    await server.handlePollNak(pollNak(DOME_MAC, 'dome-ctl'));
+    holder.flashOrchestrator = undefined;
+
+    const res = await sync();
+
+    expect(deployedAddresses()).toEqual([MASTER_POLL_ADDRESS]);
+    expect(res.json.mock.calls[0][0].skipped).toEqual([
+      expect.objectContaining({ location: 'dome', reason: 'firmware_version_unknown' }),
+    ]);
+  });
+
+  // Only the stale controller goes: dome last ACKed 12 s before the sweep,
+  // the master 4 s before (the timeout is 10 s).
+  it('forgets only the controller the watchdog marks down', async () => {
+    const t0 = 1_800_000_000_000;
+    const now = vi.spyOn(Date, 'now').mockReturnValue(t0);
+    await server.handlePollResponse(pollAck(DOME_MAC, 'dome-ctl', '1.3.0'));
+    now.mockReturnValue(t0 + 8_000);
+    await server.handlePollResponse(pollAck(MASTER_POLL_ADDRESS, 'master', '1.3.0'));
+    internals().statusSweepTick(t0 + 12_000);
+    now.mockRestore();
+
+    const res = await sync();
+
+    expect(deployedAddresses()).toEqual([MASTER_POLL_ADDRESS]);
+    expect(res.json.mock.calls[0][0].skipped).toEqual([
+      expect.objectContaining({ location: 'dome', reason: 'firmware_version_unknown' }),
+    ]);
+  });
+
+  it('forgets every controller when the serial link is lost', async () => {
+    await server.handlePollResponse(pollAck(MASTER_POLL_ADDRESS, 'master', '1.3.0'));
+    await server.handlePollResponse(pollAck(DOME_MAC, 'dome-ctl', '1.3.0'));
+    internals().handleSerialLinkLost();
+
+    const res = await sync();
+
+    expect(postMessage).not.toHaveBeenCalled();
+    expect(res.json.mock.calls[0][0].skipped).toHaveLength(2);
   });
 });

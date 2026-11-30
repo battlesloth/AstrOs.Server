@@ -68,7 +68,16 @@ Spec: `.docs/specs/20261122-0847-per-channel-servo-release-design.md` (approved 
 
 ## Backlog (unscheduled candidates)
 
+From the T-014 bench (2026-11-30):
+
 - **First POLL_ACK after an API start arrives with two leading NUL bytes** and is rejected as invalid (`Invalid message: \u0000\u00003…POLL_ACK…`); the next poll parses. Seen on every restart during the T-014 bench (2026-11-30), FTDI link to a 1.3.0-dev master. Harmless (one poll lost); likely line noise on opening the port. Fix would be to drop leading NULs before parsing.
+
+From the T-014 pre-push review (2026-11-30; Jeff: Backlog):
+
+- **A connected controller older than 1.2.0 gets the "check that it's connected" Sync warning**, though it needs flashing (its POLL_ACK carries no version, so it's skipped as `firmware_version_unknown`; the Modules tooltip does say "Firmware unknown (minimum 1.3.0 required)"). A proper message needs a third skip reason; an unparseable version (reported as "older than") would fit the same change.
+- **Double-clicking Sync sends two `DEPLOY_CONFIG`s** and shows every warning twice: no in-flight guard on the button.
+- **A crashed serial worker leaves Sync answering success**: the worker's `exit` handler only logs, `serialWorker` stays set, so `withSerialGuard` never answers 503 and `postMessage` to the dead worker drops the message (pre-existing).
+- **`AstrosToastContainer` has no `aria-live`/`role`**, so toasts (including the Sync warnings) aren't announced: for the a11y pass.
 
 From the 2026-08-06 bench log review (`.tmp/astros.2026-08-06.1.log` analysis):
 

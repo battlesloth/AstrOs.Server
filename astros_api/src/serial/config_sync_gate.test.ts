@@ -56,9 +56,10 @@ describe('partitionConfigSync', () => {
     expect(partitionConfigSync([dome], versions, '1.3.0')).toEqual({ toSync: [dome], skipped: [] });
   });
 
-  // The master reports the sentinel MAC on POLL_ACK, and the seeded master
-  // controller (body) has that address, so its cache entry gates body.
-  it("gates body by the master's sentinel-MAC entry", () => {
+  // The master reports the sentinel MAC on POLL_ACK, so its cache entry gates
+  // body (that the seeded body controller has this address is pinned in
+  // api_server.config_sync.test.ts).
+  it('looks up body by its controller address, the sentinel MAC', () => {
     const versions = new Map([[MASTER_POLL_ADDRESS, '1.2.2']]);
 
     expect(partitionConfigSync([body], versions, '1.3.0').skipped).toEqual([
@@ -78,5 +79,26 @@ describe('partitionConfigSync', () => {
       core,
       body,
     ]);
+  });
+
+  // The next bump of the minimum: the gate and the reply use the value given.
+  it('gates on the minimum passed, and reports it', () => {
+    const versions = new Map([
+      ['AA:BB:CC:DD:EE:01', '1.3.5'],
+      ['AA:BB:CC:DD:EE:02', '1.4.0-dev.1'],
+    ]);
+
+    expect(partitionConfigSync([dome, core], versions, '1.4.0')).toStrictEqual({
+      toSync: [core],
+      skipped: [
+        {
+          location: 'dome',
+          controllerName: 'dome-ctl',
+          reason: 'firmware_below_minimum',
+          firmwareVersion: '1.3.5',
+          minimum: '1.4.0',
+        },
+      ],
+    });
   });
 });

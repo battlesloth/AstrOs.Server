@@ -3,7 +3,7 @@ import { ref, computed } from 'vue';
 import type { AddModuleEvent, RemoveModuleEvent, ServoTestEvent } from '@/models/events';
 import { useLocationStore } from '@/stores/location';
 import { useControllerStore } from '@/stores/controller';
-import { Location, ModalType, ControllerStatus } from '@/enums';
+import { Location, ModalType, ControllerStatus, ConfigSyncSkipReason } from '@/enums';
 import { useModuleManagement } from '@/composables/useModuleManagement';
 import {
   AstrosLayout,
@@ -17,6 +17,8 @@ import {
 } from '@/components';
 import AstrosWriteButton from '@/components/common/AstrosWriteButton.vue';
 import apiService from '@/api/apiService';
+import { readOnlyReasonCodeFrom } from '@/api/readOnlyInterceptor';
+import { isAxiosError } from 'axios';
 import { SYNC_CONFIG } from '@/api/endpoints';
 import { useToast } from '@/composables/useToast';
 import { useI18n } from 'vue-i18n';
@@ -137,24 +139,45 @@ async function saveModuleSettings() {
   }
 }
 
+// Skip warnings are the only feedback when a controller is left out, and run
+// to ~90 characters: longer than the 3 s default.
+const SKIP_WARNING_MS = 10_000;
+
 function skippedMessage(skip: SkippedController): string {
+  // Body's seeded controller is named 'master'; the page calls it "Master Controller".
+  const controller =
+    skip.location === Location.BODY ? t('module_view.master') : skip.controllerName;
   switch (skip.reason) {
-    case 'firmware_below_minimum':
+    case ConfigSyncSkipReason.FirmwareBelowMinimum:
       return t('module_view.sync_skipped_below_minimum', {
-        controller: skip.controllerName,
+        controller,
         version: skip.firmwareVersion,
         minimum: skip.minimum,
       });
-    case 'firmware_version_unknown':
-      return t('module_view.sync_skipped_version_unknown', { controller: skip.controllerName });
+    case ConfigSyncSkipReason.FirmwareVersionUnknown:
+      return t('module_view.sync_skipped_version_unknown', { controller });
     default:
-      skip.reason satisfies never;
-      return t('module_view.sync_skipped_version_unknown', { controller: skip.controllerName });
+      // A reason from a newer server: still warn, with the closest text.
+      skip satisfies never;
+      return t('module_view.sync_skipped_version_unknown', { controller });
   }
 }
 
 async function syncModuleSettings() {
-  const result = await apiService.get(SYNC_CONFIG);
+  let result;
+  try {
+    result = await apiService.get(SYNC_CONFIG);
+  } catch (e) {
+    // Not for errors an interceptor already surfaces: a 401 (logged out and
+    // sent to /auth) or a read-only 503 with a reasonCode (a toast, or
+    // App.vue's notice page).
+    const handled =
+      isAxiosError(e) && (e.response?.status === 401 || readOnlyReasonCodeFrom(e) !== null);
+    if (!handled) {
+      error(t('module_view.sync_failed'));
+    }
+    return;
+  }
 
   if (result.message !== 'success') {
     error(t('module_view.sync_failed'));
@@ -165,7 +188,7 @@ async function syncModuleSettings() {
   // before the gate sends no `skipped`, which means all were sent.
   const skipped: SkippedController[] = Array.isArray(result.skipped) ? result.skipped : [];
   for (const skip of skipped) {
-    warning(skippedMessage(skip));
+    warning(skippedMessage(skip), SKIP_WARNING_MS);
   }
 
   // Any skip: the warnings alone, since each says what to do, and the

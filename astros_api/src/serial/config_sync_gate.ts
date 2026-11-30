@@ -1,24 +1,43 @@
 import type { ControllerLocation } from 'src/models/control_module/controller_location.js';
 import { meetsMinimum } from 'src/utility/semver.js';
 
-// A controller the config sync left out, as the Sync reply reports it. The
-// reason is a code (the Vue side maps it to a message); `location` is the
-// location's name, as the WebSocket messages use it.
-export interface SkippedController {
+// Why config sync skipped a controller. The values are the wire codes in the
+// Sync reply (pinned, lowercase); the Vue side mirrors them in
+// astros_vue/src/enums/configSyncSkipReason.ts and maps each to a message.
+export enum ConfigSyncSkipReason {
+  FirmwareBelowMinimum = 'firmware_below_minimum',
+  FirmwareVersionUnknown = 'firmware_version_unknown',
+}
+
+interface SkippedControllerBase {
+  // The location's name ('body' | 'core' | 'dome'), as the WebSocket messages use it.
   location: string;
   controllerName: string;
-  reason: 'firmware_below_minimum' | 'firmware_version_unknown';
-  firmwareVersion?: string;
   minimum: string;
 }
 
+// A controller the config sync left out, as the Sync reply reports it.
+// `firmwareVersion` is there exactly when the version is known and too old;
+// an unparseable version also lands here (meetsMinimum fails closed).
+export type SkippedController =
+  | (SkippedControllerBase & {
+      reason: ConfigSyncSkipReason.FirmwareBelowMinimum;
+      firmwareVersion: string;
+    })
+  | (SkippedControllerBase & {
+      reason: ConfigSyncSkipReason.FirmwareVersionUnknown;
+      firmwareVersion?: never;
+    });
+
 /**
  * Splits the locations a config sync would send into those whose controller
- * runs at least `minimum` and those it must skip. Firmware 1.2.x drops any
- * Maestro channel entry without exactly 7 fields and saves the string to SD,
- * so it must never receive the 8-field form. `versions` is MAC → the firmware
- * version from that controller's last POLL_ACK; the master reports the
- * sentinel MAC, which is also the seeded master controller's address.
+ * runs at least `minimum` and those it must skip. Firmware 1.2.x saves the
+ * DEPLOY_CONFIG string to SD and then drops every Maestro channel entry
+ * without exactly 7 fields, so it must never receive the 8-field form.
+ * `versions` is MAC → the firmware version from that controller's last
+ * POLL_ACK; the master reports the sentinel MAC, which is also the seeded
+ * master controller's address. createConfigSync's only caller passes it
+ * `toSync` from here.
  */
 export function partitionConfigSync(
   locations: ControllerLocation[],
@@ -41,8 +60,8 @@ export function partitionConfigSync(
     };
     skipped.push(
       firmwareVersion === undefined
-        ? { ...base, reason: 'firmware_version_unknown' }
-        : { ...base, reason: 'firmware_below_minimum', firmwareVersion },
+        ? { ...base, reason: ConfigSyncSkipReason.FirmwareVersionUnknown }
+        : { ...base, reason: ConfigSyncSkipReason.FirmwareBelowMinimum, firmwareVersion },
     );
   }
 

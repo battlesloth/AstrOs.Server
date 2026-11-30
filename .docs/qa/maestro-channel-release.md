@@ -112,10 +112,12 @@ const channels = (c) => c.bodyModule.uartModules.find((m) => m.moduleSubType ===
       run of `x`s, such as `xxxx`, and is a few KB); the API log's warn entry
       lists the first 10, then `… and 14 more`, as one short line.
 11. **Sync sends the release time (T-014).** Every controller runs a build
-    with ESP T-010 (1.3.0+). Set one Maestro channel's release time by SQL with
-    the API stopped, `sqlite3 $DB "UPDATE maestro_channels SET release_ms = 15000 WHERE id = '<channel id>'"`,
-    then start it, wait for each controller's green check on the Modules page
-    (its first poll; before it, Sync skips the controller as version unknown),
+    with ESP T-010 (1.3.0+). With the API stopped, reset every channel (case 8
+    left channels 0 and 1 at 1000 and 120000) and set one to 15 s by SQL,
+    `sqlite3 $DB "UPDATE maestro_channels SET release_ms = 5000; UPDATE maestro_channels SET release_ms = 15000 WHERE id = '<channel id>'"`,
+    then start it, wait until each controller's icon on the Modules page turns
+    from grey to yellow (its first poll; the saves above left the config out of
+    date. Before that poll, Sync skips the controller as version unknown),
     and click **Sync**. Expected: the success toast; the
     master's serial log shows a `DEPLOY_CONFIG` whose Maestro channel entries
     have 8 fields, ending `:5000`, and that channel's entry ends `:15000`; the

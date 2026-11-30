@@ -5,8 +5,8 @@ import { sendAndAwaitAck } from './_shared.js';
 
 // Sends the 8-field Maestro channel entries (protocol.md § D) straight to the
 // serial port, past the server's firmware gate: run it only against boards
-// whose firmware has ESP T-010 (1.3.0+). Firmware 1.2.x drops those channels
-// and saves that to SD.
+// whose firmware has ESP T-010 (1.3.0+). Firmware 1.2.x overwrites its SD
+// Maestro config with those entries, then drops every one on parse.
 export function deployConfig(sync: ConfigSync): Step {
   return {
     name: 'deployConfig',

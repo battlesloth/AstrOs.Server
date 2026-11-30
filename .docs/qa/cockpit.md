@@ -6,6 +6,7 @@ Tests for the smoke-test cockpit's UI behavior. Run before merging cockpit chang
 
 - Smoke-test cockpit running: `cd astros_smoke_test && npm run web:dev`
 - Browser at `http://localhost:5174`
+- Every controller runs AstrOs.ESP 1.3.0+ with ESP T-010 (PR #66): scenarios that call `deployConfig` send 8-field Maestro entries straight to the port, past the server's firmware gate, and 1.2.x overwrites its SD Maestro config with entries it can't parse.
 - AstrOs.Server stopped (so the serial port is free if connection is exercised)
 - Optional: `SMOKE_LOG=server` for server-side debug output
 

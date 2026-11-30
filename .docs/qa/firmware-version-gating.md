@@ -2,7 +2,7 @@
 
 Tests for the cross-repo feature that splits the previously combined "down" red-pulse state into two distinct states: `FIRMWARE_INCOMPATIBLE` (red, online but firmware too old) and `DOWN` (grey, not responding). Run after Phase 1 (firmware) and Phase 2 (server + Vue) have both merged.
 
-From T-014 the minimum is **1.3.0**, and it also gates config sync: Sync skips any controller below the minimum, or one that hasn't reported a version yet, and warns about each (cases 9–11). Firmware 1.2.x would drop the 8-field Maestro channel entries 1.3.0 sends and save that to its SD card.
+From T-014 the minimum is **1.3.0**, and it also gates config sync: Sync skips any controller below the minimum, or whose version the server doesn't currently know (not polled since the API started, unreachable, or firmware older than 1.2.0, which reports none), and warns about each (cases 9–12). Firmware 1.2.x would overwrite its SD Maestro config with the 8-field entries the server now sends, then drop every one on parse. The warnings name body's controller "Master Controller" and stay up for 10 s.
 
 ## Preconditions
 
@@ -44,7 +44,7 @@ Then:
 2. **Status page:** the affected location overlays with the **red** `_red.png` and pulses (same visual as today's "down" used to be — but now it specifically means firmware out of date).
 3. **Modules page:** the affected location header shows the **red** warning icon (`io-warning`, `text-red-500`).
 4. Hover the red icon.
-5. **Pass:** tooltip reads `Firmware 1.3.0 (minimum 1.4.0 required)` for case (a), or `Firmware unknown (minimum 1.3.0 required)` for case (b).
+5. **Pass:** tooltip reads `Firmware 1.3.0 (minimum 1.4.0 required)` (or `Firmware 1.3.0-dev.N (minimum 1.4.0 required)`) for case (a), or `Firmware unknown (minimum 1.3.0 required)` for case (b).
 6. **Fail:** tooltip says just `Firmware {version}` (the OK variant), or shows no minimum, or is missing.
 
 7. **Case b only, with a padawan re-flashed and the server left running:** click **Sync**. **Pass:** a warning toast, `<name> hasn't reported its firmware version. Check that it's connected, then try again.`, and no `DEPLOY_CONFIG` entry for that controller's MAC in the master's log, even though the controller reported 1.3.0 before the re-flash. (For a 1.2.x flash the warning is instead `… is older than 1.3.0, update its firmware first`. If the master is the one re-flashed to pre-Phase-1 firmware, every controller is refused, since that master relays padawan POLL_ACKs without versions; that's expected, not a failure.)
@@ -103,18 +103,32 @@ Restore: re-flash the dome with 1.3.0 and sync again.
 ### 10. Sync before the first poll after an API restart
 
 1. Keep the Modules page open. Restart the API, and click **Sync** as soon as the page reconnects, before the first poll lands (a few seconds).
-2. **Pass:** one warning toast per controller, `<name> hasn't reported its firmware version. Check that it's connected, then try again.`; no success toast; no `DEPLOY_CONFIG` in the API or master log.
+2. **Pass:** one warning toast per controller, `<name> hasn't reported its firmware version. Check that it's connected, then try again.`; no success toast; the API log has a `config sync: skipping … firmware_version_unknown` line per controller, and the master's log shows no `DEPLOY_CONFIG` received.
 3. Wait about 10 s and click **Sync** again. **Pass:** the success toast, and the controllers sync.
 4. If the first poll always beats the click, note it and move on: the case is pinned by `astros_api/src/api_server.config_sync.test.ts`.
 
 ### 11. Sync with every controller below the minimum
 
-1. Edit `astros_api/src/models/firmware_config.ts`, set `MINIMUM_FIRMWARE_VERSION = '1.4.0'`, and restart the server (no re-flash needed). Wait one poll cycle.
+1. Edit `astros_api/src/models/firmware_config.ts`, set `MINIMUM_FIRMWARE_VERSION = '1.4.0'`, and restart the server (no re-flash needed). Wait one poll cycle. The Modules page tooltips still say minimum 1.3.0, since they read the Vue copy; that's expected here (or change both constants, as in case 3a).
 2. Click **Sync**.
-3. **Pass:** one warning toast per controller with a controller (`… is older than 1.4.0, update its firmware first`); no success or error toast; the API log has a `config sync: skipping …` line per controller and no `DEPLOY_CONFIG` is posted (the master's log shows none).
+3. **Pass:** one warning toast per location that has a controller (`… is older than 1.4.0, update its firmware first`); no success or error toast; the API log has a `config sync: skipping …` line per controller, and the master's log shows no `DEPLOY_CONFIG` received.
 
 Restore: revert the minimum and restart the server.
 
+### 12. Sync with a controller unplugged
+
+1. With every controller green, unplug one padawan (pull its power or USB). Wait until the Modules page shows it DOWN (grey; the master's POLL_NAK, a few seconds).
+2. Click **Sync**.
+3. **Pass:** one warning toast, `<name> hasn't reported its firmware version. Check that it's connected, then try again.`, and no success toast; the master's `DEPLOY_CONFIG` has no entry for that padawan's MAC; the other controllers sync.
+4. **Fail:** the success toast ("Controllers sync queued!") with the padawan included, which then times out.
+
+Restore: plug it back in, wait for its green check, and sync.
+
+### 13. Sync fails
+
+1. Stop the API (leave the Vue dev server running and the Modules page open), and click **Sync**.
+2. **Pass:** the error toast `Controllers sync failed.`, and no success toast.
+
 ## Notes
 
-- Phase 1 firmware does not include the version in `REGISTRATION_SYNC_ACK`; only `POLL_ACK` carries it. There is therefore a brief window after a controller registers but before its first poll arrives where the version is unknown — during that window the controller will appear DOWN (correct: not yet confirmed responsive).
+- Phase 1 firmware does not include the version in `REGISTRATION_SYNC_ACK`; only `POLL_ACK` carries it. There is therefore a brief window after a controller registers but before its first poll arrives where the version is unknown — during that window the controller will appear DOWN (correct: not yet confirmed responsive), and Sync skips it as version unknown (case 10).

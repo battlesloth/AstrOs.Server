@@ -224,7 +224,10 @@ export class ApiServer {
   // operator recovers stale state via syncControllers (re-poll).
   private readonly controllerVariantCache = new Map<string, string>();
   // MAC → firmware version from that controller's last POLL_ACK (the master
-  // reports the sentinel MAC). The config sync gate reads it (T-014).
+  // reports the sentinel MAC). The config sync gate reads it (T-014). An entry
+  // goes on a POLL_ACK without a version (older firmware), and when the server
+  // stops hearing from the controller: a POLL_NAK, or the watchdog marking it
+  // DOWN. A serial port error or close clears them all.
   private readonly controllerFirmwareCache = new Map<string, string>();
 
   private readonly controllerWatchdog = new ControllerWatchdog();
@@ -709,9 +712,7 @@ export class ApiServer {
       this.serialPort.on('error', (err: any) => {
         logger.error(`Serial port error: ${err}`);
         try {
-          for (const id of this.controllerWatchdog.markAllDown()) {
-            this.updateClients(buildDownStatus(id));
-          }
+          this.handleSerialLinkLost();
         } catch (e) {
           logger.error({ err: e }, 'markAllDown broadcast (serial error) failed');
         }
@@ -720,9 +721,7 @@ export class ApiServer {
       this.serialPort.on('close', () => {
         logger.warn('Serial port closed');
         try {
-          for (const id of this.controllerWatchdog.markAllDown()) {
-            this.updateClients(buildDownStatus(id));
-          }
+          this.handleSerialLinkLost();
         } catch (e) {
           logger.error({ err: e }, 'markAllDown broadcast (serial close) failed');
         }
@@ -742,12 +741,7 @@ export class ApiServer {
       // the timeout, and the firmware-stages board owns status then.
       this.statusSweepTimer = setInterval(() => {
         try {
-          if (this.flashOrchestrator?.getCurrentJob()) {
-            return;
-          }
-          for (const id of this.controllerWatchdog.sweep(Date.now())) {
-            this.updateClients(buildDownStatus(id));
-          }
+          this.statusSweepTick(Date.now());
         } catch (err) {
           logger.error({ err }, 'status sweep failed');
         }
@@ -1045,8 +1039,9 @@ export class ApiServer {
       if (typeof variant === 'string' && variant.length > 0) {
         this.controllerVariantCache.set(val.controller.address, variant);
       }
-      // Not the variant's rule: firmware 1.2.0+ always reports a version, so
-      // a POLL_ACK without one means older firmware, and the config sync
+      // Unlike the variant cache above: firmware 1.2.0+ always reports a
+      // version, so a POLL_ACK without one means older firmware on that
+      // controller (or a pre-1.2.0 master relaying it), and the config sync
       // gate must stop trusting a version an earlier poll reported.
       const reportedVersion = val.controller.firmwareVersion;
       if (typeof reportedVersion === 'string' && reportedVersion.length > 0) {
@@ -1142,11 +1137,36 @@ export class ApiServer {
     }
   }
 
+  // The serial link to the master is gone: every controller is DOWN, and no
+  // cached firmware version can be trusted until polls resume (T-014).
+  private handleSerialLinkLost() {
+    this.controllerFirmwareCache.clear();
+    for (const id of this.controllerWatchdog.markAllDown()) {
+      this.updateClients(buildDownStatus(id));
+    }
+  }
+
+  // One watchdog pass: controllers silent past the timeout flip to DOWN, and
+  // their cached firmware versions go with them (T-014).
+  private statusSweepTick(now: number) {
+    if (this.flashOrchestrator?.getCurrentJob()) {
+      return;
+    }
+    for (const id of this.controllerWatchdog.sweep(now)) {
+      this.controllerFirmwareCache.delete(id.controllerAddress);
+      this.updateClients(buildDownStatus(id));
+    }
+  }
+
   // Master reported a padawan unreachable (POLL_NAK). Broadcast DOWN once per
   // outage: recordNak is edge-triggered, and a later POLL_ACK re-arms it. The
   // 10s watchdog stale sweep stays as the backstop for a silent master.
   async handlePollNak(msg: PollNakResponse) {
     try {
+      // Before the flash-lock return: a padawan being re-flashed must not
+      // keep the version it reported before the flash (T-014).
+      this.controllerFirmwareCache.delete(msg.controller.address);
+
       // Suppressed during an OTA flash for the same reason as the stale
       // sweep: controllers reboot mid-flash and the firmware-stages board
       // owns status then. Dropping the edge is safe — after the lock
@@ -1316,8 +1336,10 @@ export class ApiServer {
       }
     }
 
-    // Firmware below the minimum would drop every 8-field Maestro entry and
-    // save that to SD, so those controllers get nothing (T-014).
+    // Controllers below the minimum, or with no version reported since the
+    // server last heard from them, get nothing: firmware 1.2.x overwrites its
+    // SD Maestro config with the 8-field entries and then drops every one on
+    // parse (T-014).
     const minimum = FirmwareConfig.MINIMUM_FIRMWARE_VERSION;
     const gated = partitionConfigSync(toSync, this.controllerFirmwareCache, minimum);
     for (const skip of gated.skipped) {
