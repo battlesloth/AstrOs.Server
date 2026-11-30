@@ -227,7 +227,8 @@ export class ApiServer {
   // reports the sentinel MAC). The config sync gate reads it (T-014). An entry
   // goes on a POLL_ACK without a version (older firmware), and when the server
   // stops hearing from the controller: a POLL_NAK, or the watchdog marking it
-  // DOWN. A serial port error or close clears them all.
+  // DOWN (only for controllers with a location; for the rest, only a NAK). A
+  // serial port error or close clears them all.
   private readonly controllerFirmwareCache = new Map<string, string>();
 
   private readonly controllerWatchdog = new ControllerWatchdog();
@@ -1163,8 +1164,10 @@ export class ApiServer {
   // 10s watchdog stale sweep stays as the backstop for a silent master.
   async handlePollNak(msg: PollNakResponse) {
     try {
-      // Before the flash-lock return: a padawan being re-flashed must not
-      // keep the version it reported before the flash (T-014).
+      // First, before the flash-lock return (a padawan being re-flashed must
+      // not keep the version it reported before the flash) and before the
+      // controller/location lookups (an unregistered or unassigned controller
+      // is never tracked by the watchdog, so this is what forgets it; T-014).
       this.controllerFirmwareCache.delete(msg.controller.address);
 
       // Suppressed during an OTA flash for the same reason as the stale

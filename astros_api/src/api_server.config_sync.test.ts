@@ -228,8 +228,9 @@ describe('ApiServer config sync gate', () => {
     ]);
   });
 
-  // handlePollResponse returns early for a controller with no location; the
-  // version must already be cached, so assigning it and syncing works at once.
+  // handlePollResponse stops before recordAck for a controller with no
+  // location (the lookup throws, and is caught); the version must already be
+  // cached, so assigning it and syncing works at once.
   it('caches the version of a controller polled before it has a location', async () => {
     const db = getDb();
     const controllers = new ControllerRepository(db);
@@ -248,6 +249,40 @@ describe('ApiServer config sync gate', () => {
     await sync();
 
     expect(deployedAddresses()).toEqual([CORE_MAC]);
+  });
+
+  // The watchdog never tracks a controller with no location (no recordAck),
+  // so its sweep can't expire that entry. The POLL_NAK delete runs before the
+  // location lookup, so an unassigned controller the master loses is still
+  // forgotten, and assigning it later doesn't sync on the stale version.
+  it('forgets an unassigned controller the master reports unreachable', async () => {
+    const db = getDb();
+    const controllers = new ControllerRepository(db);
+    await controllers.insertControllers([{ id: '', name: 'core-ctl', address: CORE_MAC }]);
+    await server.handlePollResponse(pollAck(MASTER_POLL_ADDRESS, 'master', '1.3.0'));
+    await server.handlePollResponse(pollAck(CORE_MAC, 'core-ctl', '1.3.0'));
+    await server.handlePollNak(pollNak(CORE_MAC, 'core-ctl'));
+
+    const coreController = await controllers.getControllerByAddress(CORE_MAC);
+    if (coreController === null) throw new Error('seed failed: core controller not inserted');
+    const locations = new LocationsRepository(db);
+    const core = (await locations.getLocations()).find((l) => l.locationName === 'core');
+    if (core === undefined) throw new Error('seed failed: core location missing');
+    await db
+      .transaction()
+      .execute((trx) => locations.setLocationController(trx, core.id, coreController.id));
+
+    const res = await sync();
+
+    expect(deployedAddresses()).toEqual([MASTER_POLL_ADDRESS]);
+    const skipped = res.json.mock.calls[0][0].skipped;
+    expect(skipped).toHaveLength(2);
+    expect(skipped).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ location: 'core', reason: 'firmware_version_unknown' }),
+        expect.objectContaining({ location: 'dome', reason: 'firmware_version_unknown' }),
+      ]),
+    );
   });
 
   // A controller the server can't reach is skipped as unknown ("check that
