@@ -88,13 +88,8 @@ describe('ApiServer config sync gate', () => {
     vi.restoreAllMocks();
   });
 
-  // Private methods driven directly: the sweep timer and the serial port
-  // handlers aren't set up under skipSerialSetup.
-  const internals = () =>
-    server as unknown as {
-      statusSweepTick: (now: number) => void;
-      handleSerialLinkLost: () => void;
-    };
+  // Driven directly: the serial port handlers aren't set up under skipSerialSetup.
+  const internals = () => server as unknown as { handleSerialLinkLost: () => void };
 
   async function sync() {
     const res = mockRes();
@@ -251,10 +246,10 @@ describe('ApiServer config sync gate', () => {
     expect(deployedAddresses()).toEqual([CORE_MAC]);
   });
 
-  // The watchdog never tracks a controller with no location (no recordAck),
-  // so its sweep can't expire that entry. The POLL_NAK delete runs before the
-  // location lookup, so an unassigned controller the master loses is still
-  // forgotten, and assigning it later doesn't sync on the stale version.
+  // The POLL_NAK delete runs before the location lookup, which an unassigned
+  // controller never passes, so the master losing it forgets its version at
+  // once: assigning it and syncing right away (well inside the 10 s window)
+  // doesn't sync on the stale version.
   it('forgets an unassigned controller the master reports unreachable', async () => {
     const db = getDb();
     const controllers = new ControllerRepository(db);
@@ -281,6 +276,41 @@ describe('ApiServer config sync gate', () => {
       expect.arrayContaining([
         expect.objectContaining({ location: 'core', reason: 'firmware_version_unknown' }),
         expect.objectContaining({ location: 'dome', reason: 'firmware_version_unknown' }),
+      ]),
+    );
+  });
+
+  // No POLL_NAK and no watchdog entry: a master in discovery mode stops
+  // polling (and NAKing) altogether. Age alone retires the version, so
+  // assigning the controller later doesn't sync on it. At the sync, the
+  // master's version is exactly 10 000 ms old (fresh) and core's 10 001 ms
+  // (stale), which pins the window to STATUS_STALE_TIMEOUT_MS.
+  it('skips an unassigned controller whose version is older than the timeout', async () => {
+    const db = getDb();
+    const controllers = new ControllerRepository(db);
+    await controllers.insertControllers([{ id: '', name: 'core-ctl', address: CORE_MAC }]);
+    const t0 = 1_800_000_000_000;
+    const now = vi.spyOn(Date, 'now').mockReturnValue(t0);
+    await server.handlePollResponse(pollAck(CORE_MAC, 'core-ctl', '1.3.0'));
+    now.mockReturnValue(t0 + 1);
+    await server.handlePollResponse(pollAck(MASTER_POLL_ADDRESS, 'master', '1.3.0'));
+
+    const coreController = await controllers.getControllerByAddress(CORE_MAC);
+    if (coreController === null) throw new Error('seed failed: core controller not inserted');
+    const locations = new LocationsRepository(db);
+    const core = (await locations.getLocations()).find((l) => l.locationName === 'core');
+    if (core === undefined) throw new Error('seed failed: core location missing');
+    await db
+      .transaction()
+      .execute((trx) => locations.setLocationController(trx, core.id, coreController.id));
+    now.mockReturnValue(t0 + 10_001);
+
+    const res = await sync();
+
+    expect(deployedAddresses()).toEqual([MASTER_POLL_ADDRESS]);
+    expect(res.json.mock.calls[0][0].skipped).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ location: 'core', reason: 'firmware_version_unknown' }),
       ]),
     );
   });
@@ -318,16 +348,15 @@ describe('ApiServer config sync gate', () => {
     ]);
   });
 
-  // Only the stale controller goes: dome last ACKed 12 s before the sweep,
-  // the master 4 s before (the timeout is 10 s).
-  it('forgets only the controller the watchdog marks down', async () => {
+  // A version counts only if its POLL_ACK came within the watchdog timeout
+  // (10 s): dome last ACKed 12 s before the sync, the master 4 s before.
+  it('skips a controller silent longer than the watchdog timeout', async () => {
     const t0 = 1_800_000_000_000;
     const now = vi.spyOn(Date, 'now').mockReturnValue(t0);
     await server.handlePollResponse(pollAck(DOME_MAC, 'dome-ctl', '1.3.0'));
     now.mockReturnValue(t0 + 8_000);
     await server.handlePollResponse(pollAck(MASTER_POLL_ADDRESS, 'master', '1.3.0'));
-    internals().statusSweepTick(t0 + 12_000);
-    now.mockRestore();
+    now.mockReturnValue(t0 + 12_000);
 
     const res = await sync();
 

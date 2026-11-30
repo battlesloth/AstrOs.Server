@@ -136,7 +136,7 @@ Decisions marked **(Jeff)** came from Jeff in the brainstorming session. Decisio
 
 ### Sync gate
 
-- **A firmware version cache.** `ApiServer` keeps `MAC → firmwareVersion`, filled on every POLL_ACK next to `controllerVariantCache`. A POLL_ACK without a version clears the entry (amended 2026-11-27, T-014: firmware 1.2.0+ always reports one, so none means older firmware). So does a POLL_NAK for that controller or the watchdog marking it DOWN, and losing the serial link clears every entry (amended 2026-11-30, T-014).
+- **A firmware version cache.** `ApiServer` keeps `MAC → firmwareVersion`, filled on every POLL_ACK next to `controllerVariantCache`. A POLL_ACK without a version clears the entry (amended 2026-11-27, T-014: firmware 1.2.0+ always reports one, so none means older firmware). So does a POLL_NAK for that controller, and losing the serial link clears every entry (amended 2026-11-30, T-014). Sync trusts a cached version only if its POLL_ACK arrived within the watchdog timeout (10 s), so a controller that goes silent with no NAK (a master in discovery mode, or hung) is refused too, including one the watchdog never tracked because it had no location when it last polled (amended 2026-11-30, T-014, PR #143 review).
   - The master reports the sentinel MAC `00:00:00:00:00:00` on POLL_ACK.
   - The builder confirms the cache key matches the address `syncControllerConfig` sees for the master's location.
 - **`syncControllerConfig` filters `toSync`.** A controller is synced only if its cached version is known and `meetsMinimum(version, MINIMUM_FIRMWARE_VERSION)`.
@@ -191,7 +191,7 @@ Decisions marked **(Jeff)** came from Jeff in the brainstorming session. Decisio
 | new | 1.3.0 (or `1.3.0-dev`/RC) | 8 fields → per-channel release |
 | new | 1.2.x | sync refused for that controller (a warning toast with the reason, from the Sync reply); it shows red on the Modules page; the rest of the droid syncs |
 | new | version not reported yet | sync refused with "check that it's connected, then try again"; polling fills the cache within seconds of the controller coming up |
-| new | offline (unplugged, NAKed, or the serial link lost) | sync refused as version unknown, "check that it's connected"; the entry returns with its next POLL_ACK (amended 2026-11-30, T-014) |
+| new | offline (unplugged, NAKed, the serial link lost, or silent for 10 s, as in master discovery mode) | sync refused as version unknown, "check that it's connected"; the entry returns with its next POLL_ACK (amended 2026-11-30, T-014) |
 | new | older than 1.2.0 (no version in POLL_ACK) | sync refused as version unknown; red "Firmware unknown" on the Modules page; flash 1.3.0. On the master, every controller is refused (it relays padawan POLL_ACKs without versions) |
 | new | `1.3.0-dev` built before the parser change | passes the gate and drops its Maestro channels (accepted: dev builds only; flash a parser build first) |
 | any | 1.3.0 synced, then rolled back to 1.2.x | Maestro channels gone at boot, sync refused, reflash 1.3.0 (accepted; release notes) |
@@ -212,7 +212,7 @@ Decisions marked **(Jeff)** came from Jeff in the brainstorming session. Decisio
   - the migration default
   - the repository round-trip
   - the generator emits 8 fields
-  - the version cache (a poll without a version clears the entry, and so do a POLL_NAK, the watchdog marking the controller DOWN, and losing the serial link)
+  - the version cache (a poll without a version clears the entry, and so do a POLL_NAK and losing the serial link; a version older than the watchdog timeout isn't trusted)
   - the gate: below minimum skipped with its reason code in the reply's `skipped`, unknown version skipped, a dev build accepted, all skipped → no `DEPLOY_CONFIG`
   - save validation
   - the migration naming task: a test-range `m9NN_` sample runs last on a database migrated to 9 and on a fresh one; the newer-database guard and backup naming order it after `9_`

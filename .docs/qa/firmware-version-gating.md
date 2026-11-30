@@ -2,7 +2,7 @@
 
 Tests for the cross-repo feature that splits the previously combined "down" red-pulse state into two distinct states: `FIRMWARE_INCOMPATIBLE` (red, online but firmware too old) and `DOWN` (grey, not responding). Run after Phase 1 (firmware) and Phase 2 (server + Vue) have both merged.
 
-From T-014 the minimum is **1.3.0**, and it also gates config sync: Sync skips any controller below the minimum, or whose version the server doesn't currently know (not polled since the API started, unreachable, or firmware older than 1.2.0, which reports none), and warns about each (cases 9–12). Firmware 1.2.x would overwrite its SD Maestro config with the 8-field entries the server now sends, then drop every one on parse. The warnings name body's controller "Master Controller" and stay up for 10 s.
+From T-014 the minimum is **1.3.0**, and it also gates config sync: Sync skips any controller below the minimum, or whose version the server doesn't currently know (not polled since the API started, unreachable, silent for more than 10 s, or firmware older than 1.2.0, which reports none), and warns about each (cases 9–12 and 14). Firmware 1.2.x would overwrite its SD Maestro config with the 8-field entries the server now sends, then drop every one on parse. The warnings name body's controller "Master Controller" and stay up for 10 s.
 
 ## Preconditions
 
@@ -128,6 +128,20 @@ Restore: plug it back in, wait for its green check, and sync.
 
 1. Stop the API (leave the Vue dev server running and the Modules page open), and click **Sync**.
 2. **Pass:** the error toast `Controllers sync failed.`, and no success toast.
+
+### 14. Sync with the master in discovery mode
+
+Discovery mode stops all polling: the master sends no POLL_ACK of its own and no POLL_NAK for its padawans, so the server stops hearing from every controller without being told why. Sync must refuse each one once its last version is more than 10 s old, including a padawan whose last polls came while it had no location.
+
+1. With every controller green, set core's controller to **Disabled** on the Modules page and click **Save**. The master keeps polling the padawan (its peer list doesn't change), but its polls no longer reach the watchdog, which marks it DOWN once about 10 s later and then stops watching it. Wait about 15 s, so that happens before step 2: the server code before this fix forgot the version only at that DOWN, and the polls after it cached the version again. While core has no controller, the API logs two errors per poll (`getLocationByController` and "Error handling poll response"); that's expected.
+2. Hold the master's button for 3–10 s, then release it. Its display shows "Discovery / Mode On". Release before 10 s: a longer hold clears the master's ESP-NOW pairings and reboots it.
+3. Wait about 15 s, until the Modules page shows body DOWN (grey).
+4. Set core's controller back to the padawan and click **Save**.
+5. Click **Sync**.
+6. **Pass:** one warning toast per location with a controller (on the bench, `Master Controller hasn't reported its firmware version. …` and `<padawan> hasn't reported its firmware version. …`), and no success toast; the API log has a `config sync: skipping … firmware_version_unknown` line for each, and the master's log shows no `DEPLOY_CONFIG` received.
+7. **Fail:** a `DEPLOY_CONFIG` reaching the master with the padawan's MAC: the version it reported before discovery mode was trusted.
+
+Restore: hold the master's button for 3–10 s again (not longer) to leave discovery mode, wait for the green checks, and sync.
 
 ## Notes
 

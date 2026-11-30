@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { partitionConfigSync } from './config_sync_gate.js';
+import { freshFirmwareVersions, partitionConfigSync } from './config_sync_gate.js';
 import { createControllerLocation } from 'src/models/control_module/controller_location.js';
 import { MASTER_POLL_ADDRESS } from 'src/firmware/post_deploy_heartbeat.js';
 
@@ -100,5 +100,39 @@ describe('partitionConfigSync', () => {
         },
       ],
     });
+  });
+});
+
+describe('freshFirmwareVersions', () => {
+  const reports = new Map([
+    ['AA:BB:CC:DD:EE:01', { version: '1.3.0', receivedAt: 1_000 }],
+    ['AA:BB:CC:DD:EE:02', { version: '1.3.1', receivedAt: 5_000 }],
+  ]);
+
+  // The watchdog's DOWN rule: older than the timeout is stale, exactly at it is not.
+  it('keeps a version reported exactly maxAgeMs ago', () => {
+    expect(freshFirmwareVersions(reports, 11_000, 10_000)).toEqual(
+      new Map([
+        ['AA:BB:CC:DD:EE:01', '1.3.0'],
+        ['AA:BB:CC:DD:EE:02', '1.3.1'],
+      ]),
+    );
+  });
+
+  it('drops a version reported longer than maxAgeMs ago', () => {
+    expect(freshFirmwareVersions(reports, 11_001, 10_000)).toEqual(
+      new Map([['AA:BB:CC:DD:EE:02', '1.3.1']]),
+    );
+  });
+
+  it('drops every version once all are stale', () => {
+    expect(freshFirmwareVersions(reports, 15_001, 10_000)).toEqual(new Map());
+  });
+
+  // The wall clock stepped back past a stamp: fail closed until the next poll.
+  it('drops a version stamped after now', () => {
+    expect(freshFirmwareVersions(reports, 4_999, 10_000)).toEqual(
+      new Map([['AA:BB:CC:DD:EE:01', '1.3.0']]),
+    );
   });
 });

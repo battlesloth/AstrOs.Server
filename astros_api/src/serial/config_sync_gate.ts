@@ -35,8 +35,9 @@ export type SkippedController =
  * DEPLOY_CONFIG string to SD and then drops every Maestro channel entry
  * without exactly 7 fields, so it must never receive the 8-field form.
  * `versions` is MAC → the firmware version from that controller's last
- * POLL_ACK; the master reports the sentinel MAC, which is also the seeded
- * master controller's address. createConfigSync's only caller passes it
+ * POLL_ACK, only if it arrived within the freshness window
+ * (freshFirmwareVersions); the master reports the sentinel MAC, which is also
+ * the seeded master controller's address. createConfigSync's only caller passes it
  * `toSync` from here.
  */
 export function partitionConfigSync(
@@ -66,4 +67,35 @@ export function partitionConfigSync(
   }
 
   return { toSync, skipped };
+}
+
+// A firmware version from a POLL_ACK, and when the server received it
+// (Date.now(), ms).
+export interface ReportedFirmware {
+  version: string;
+  receivedAt: number;
+}
+
+/**
+ * MAC → version for the controllers that reported within the last `maxAgeMs`,
+ * using the watchdog's DOWN rule: older than the timeout is stale, exactly at
+ * it is not. A master that stops polling (discovery mode, or a hang) sends no
+ * POLL_NAK, and the watchdog never tracks a controller with no location, so
+ * age is the one signal that covers every controller. A version stamped after
+ * `now` (the wall clock stepped back) is stale too: the gate fails closed, and
+ * the next POLL_ACK (about 4 s) re-stamps it.
+ */
+export function freshFirmwareVersions(
+  reports: ReadonlyMap<string, ReportedFirmware>,
+  now: number,
+  maxAgeMs: number,
+): Map<string, string> {
+  const fresh = new Map<string, string>();
+  for (const [address, report] of reports) {
+    const age = now - report.receivedAt;
+    if (age >= 0 && age <= maxAgeMs) {
+      fresh.set(address, report.version);
+    }
+  }
+  return fresh;
 }
