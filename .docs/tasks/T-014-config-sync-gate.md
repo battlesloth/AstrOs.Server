@@ -121,6 +121,7 @@ Rig: master (body, 24-channel Maestro) and padawan Ashoka (core) on ESP `develop
 - **Wire format:** the master's `AstrOs RX` line for `DEPLOY_CONFIG` carried 24 Maestro entries of 8 fields; Right Pan (set to 15000 by SQL) was `1:1:1:1300:1830:1300:0:15000`; the master logged `release times: ch1 15000 ms; others 5000 ms`, and after homing released ch1 at 15 s and ch2–7 at 5 s.
 - **`firmware-version-gating.md`:** cases 1–2, 3a, 9, 11 and 3 step 7 passed by hand. Case 10 ran scripted (a sync request fired the instant the restarted API answered: both controllers skipped as `firmware_version_unknown`, nothing reached the master); its toast was seen in case 3 step 7. Case 9: Ashoka on v1.2.2 got one warning, body's config went out alone, Ashoka's console showed no config. Case 3 step 7: Ashoka re-flashed from 1.3.0-dev to v1.1.0-RC.1 with the API running was skipped as unknown, not on the stale version.
 - **`maestro-channel-release.md` case 11:** passed. Slider moves released 14.82 s / 4.82 s after the last received command (~0.18 s short on both; firmware side, noted on ESP QA case 17 for the release regression).
+- **Re-walk after the pre-push fixes (`1e0053dc`):** gating cases 1–2 (both controllers sent), 12 (Ashoka unplugged and DOWN: skipped as `firmware_version_unknown`, "hasn't reported" warning for ~10 s, `DEPLOY_CONFIG` carried only the master), 13 (API stopped: "Controllers sync failed.") and 9 (Ashoka on v1.2.2: one below-minimum warning, master-only `DEPLOY_CONFIG`, no config on Ashoka) all passed.
 - Seen, not T-014: each API start rejects its first POLL_ACK, which arrives with two leading NUL bytes (PLAN.md Backlog).
 
 ## Implementation checklist
@@ -135,5 +136,5 @@ Rig: master (body, 24-channel Maestro) and padawan Ashoka (core) on ESP `develop
 - [x] Pre-commit: api, vue and smoke gates; code review
 - [x] Bench with Jeff (joint with ESP T-010) and the QA walk
 - [x] Pre-push `/pr-review-toolkit:review-pr` (2026-11-30; run after the walk this time, so the walk is partly repeated). Fixed: the cache forgets offline controllers (POLL_NAK incl. during a flash, watchdog DOWN, serial link lost) and "Master Controller" in warnings (both Jeff); `ConfigSyncSkipReason` enum + discriminated union with a Vue drift test; Sync catches request failures (`sync_failed`, except 401 and read-only 503s); 10 s skip warnings; tests for the skip log, the real-seed body gate, polled-before-located, a 1.4.0 minimum and the Vue reply edge cases (all mutation-checked); QA cases 12–13 and doc fixes. Rest to the PLAN.md Backlog
-- [ ] Re-walk with Jeff: gating cases 1–2, 9, 12, 13
+- [x] Re-walk with Jeff: gating cases 1–2, 9, 12, 13 (2026-11-30, on `1e0053dc`)
 - [ ] PLAN.md close-out at merge
