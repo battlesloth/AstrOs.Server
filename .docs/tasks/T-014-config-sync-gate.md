@@ -80,20 +80,20 @@ The warning keys are `module_view.sync_skipped_below_minimum` (`{controller}`, `
 
 ## Acceptance criteria
 
-- [ ] `message_generator.test.ts`: every Maestro entry has 8 fields, and a channel with `releaseMs` 15000 ends `…:15000`.
-- [ ] `config_sync_gate.test.ts` covers:
+- [x] `message_generator.test.ts`: every Maestro entry has 8 fields, and a channel with `releaseMs` 15000 ends `…:15000`.
+- [x] `config_sync_gate.test.ts` covers:
   - below the minimum (`1.2.2`): skipped as `firmware_below_minimum`, with the version
   - no cache entry: skipped as `firmware_version_unknown`
   - `1.3.0`, `1.3.0-dev.5` and `1.3.0-RC.1`: synced
   - the master's sentinel-MAC entry gates the body location
-- [ ] The API test for `syncControllerConfig`:
+- [x] The API test for `syncControllerConfig`:
   - all skipped → no `postMessage` of `DEPLOY_CONFIG`, and `skipped` in the reply
   - mixed → `DEPLOY_CONFIG` carries only the synced locations
   - Mutation check: drop the gate call and see it fail.
-- [ ] The version cache test: a poll sets the entry; a poll without a version clears it.
-- [ ] The Vue spec `views/__tests__/ModulesView.sync.spec.ts` covers both toast outcomes and each warning's text.
-- [ ] Both minimum constants read `1.3.0`.
-- [ ] The QA plan is updated.
+- [x] The version cache test: a poll sets the entry; a poll without a version clears it.
+- [x] The Vue spec `views/__tests__/ModulesView.sync.spec.ts` covers both toast outcomes and each warning's text.
+- [x] Both minimum constants read `1.3.0`.
+- [x] The QA plan is updated.
 
 ## Out of scope
 
@@ -112,6 +112,15 @@ The warning keys are `module_view.sync_skipped_below_minimum` (`{controller}`, `
   - Flash one padawan with 1.2.2 (or fake an old version in the cache): its sync is refused with the warning toast, the others sync, and its SD config is untouched.
 - QA walk with Jeff: `firmware-version-gating.md`, the new cases.
 
+## Bench and QA results (2026-11-30, with Jeff)
+
+Rig: master (body, 24-channel Maestro) and padawan Ashoka (core) on ESP `develop` `1.3.0-dev.177` (contains ESP T-010); API from this branch on a copy of the dev DB.
+
+- **Wire format:** the master's `AstrOs RX` line for `DEPLOY_CONFIG` carried 24 Maestro entries of 8 fields; Right Pan (set to 15000 by SQL) was `1:1:1:1300:1830:1300:0:15000`; the master logged `release times: ch1 15000 ms; others 5000 ms`, and after homing released ch1 at 15 s and ch2–7 at 5 s.
+- **`firmware-version-gating.md`:** cases 1–2, 3a, 9, 11 and 3 step 7 passed by hand. Case 10 ran scripted (a sync request fired the instant the restarted API answered: both controllers skipped as `firmware_version_unknown`, nothing reached the master); its toast was seen in case 3 step 7. Case 9: Ashoka on v1.2.2 got one warning, body's config went out alone, Ashoka's console showed no config. Case 3 step 7: Ashoka re-flashed from 1.3.0-dev to v1.1.0-RC.1 with the API running was skipped as unknown, not on the stale version.
+- **`maestro-channel-release.md` case 11:** passed. Slider moves released 14.82 s / 4.82 s after the last received command (~0.18 s short on both; firmware side, noted on ESP QA case 17 for the release regression).
+- Seen, not T-014: each API start rejects its first POLL_ACK, which arrives with two leading NUL bytes (PLAN.md Backlog).
+
 ## Implementation checklist
 
 - [x] RED → GREEN: the generator emits 8 fields (`message_generator.test.ts`; a channel at 15000 ends `…:15000`)
@@ -122,5 +131,5 @@ The warning keys are `module_view.sync_skipped_below_minimum` (`{controller}`, `
 - [x] Vue: `syncModuleSettings` toasts and i18n keys; `views/__tests__/ModulesView.sync.spec.ts`
 - [x] Docs: QA `firmware-version-gating.md` (preconditions and the new cases); `maestro-channel-release.md` intro and case 11 → 8 fields
 - [x] Pre-commit: api, vue and smoke gates; code review
-- [ ] Bench with Jeff (joint with ESP T-010) and the QA walk
+- [x] Bench with Jeff (joint with ESP T-010) and the QA walk
 - [ ] Pre-push `/pr-review-toolkit:review-pr`; PLAN.md close-out at merge

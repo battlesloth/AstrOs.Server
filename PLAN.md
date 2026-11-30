@@ -68,6 +68,8 @@ Spec: `.docs/specs/20261122-0847-per-channel-servo-release-design.md` (approved 
 
 ## Backlog (unscheduled candidates)
 
+- **First POLL_ACK after an API start arrives with two leading NUL bytes** and is rejected as invalid (`Invalid message: \u0000\u00003…POLL_ACK…`); the next poll parses. Seen on every restart during the T-014 bench (2026-11-30), FTDI link to a 1.3.0-dev master. Harmless (one poll lost); likely line noise on opening the port. Fix would be to drop leading NULs before parsing.
+
 From the 2026-08-06 bench log review (`.tmp/astros.2026-08-06.1.log` analysis):
 
 - ~~POLL_NAK fall-through~~ → promoted to T-001 (2026-08-16)
