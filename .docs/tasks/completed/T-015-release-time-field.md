@@ -1,6 +1,6 @@
 # T-015: Edit a Maestro servo channel's release time
 
-<!-- File: .docs/tasks/T-015-release-time-field.md. Branch: feature/T-015-release-time-field. PR title: "T-015: Edit a Maestro servo channel's release time". -->
+<!-- File: .docs/tasks/completed/T-015-release-time-field.md. Branch: feature/T-015-release-time-field. PR title: "T-015: Edit a Maestro servo channel's release time". -->
 
 ## Context
 
@@ -102,4 +102,4 @@ Builder's choices (2026-12-01): this form has no error style yet, so the range e
 - [x] Pre-push `/pr-review-toolkit:review-pr` (2026-12-01, five agents). Fixed: an unedited field rewrote a stored value off the 100 ms grid on blur (1250 → 1300; three agents); Save blocked while a release field shows an error (Jeff); the load fix skipped after a failed load; unknown codes and unnamed positions ask for a reload, with a console warning; the refusal's message and entry fields pinned against the API source; board walks guarded; the save sends a copy, so edits during the request can't move positions; `aria-errormessage` dropped (announced three times); tests for core/dome mapping, array index vs `channelNumber`, every board, the save after the load fix, rounding and the error staying while the text is invalid. Each code fix mutation-checked. The rest went to the PLAN.md Backlog
 - [x] Storybook check (2026-12-01, headless Chromium, re-run after the pre-push fixes and again after the QA layout change): Default shows 5.0 and Actuator 15.0; typing 150 and pressing Tab shows the range error directly under the field, at 900 and 560 px; the alert's `WithDetails` story lists both lines; no console errors
 - [x] Bench and QA walk with Jeff: `maestro-channel-release.md` cases 13–20 (2026-12-01, all passed; see results)
-- [ ] PLAN.md close-out at merge
+- [x] PLAN.md close-out at merge (PR #144, merged 2026-12-01)
