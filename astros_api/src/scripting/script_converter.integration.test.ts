@@ -78,6 +78,7 @@ describe('script conversion, save → convert', () => {
   // A UART module holding one board holding Maestro channel 6.
   async function addMaestroChannel(
     isServo: boolean,
+    enabled = true,
   ): Promise<{ moduleId: string; channel: MaestroChannel; idx: number }> {
     const moduleId = uuid();
     const boardId = uuid();
@@ -85,7 +86,7 @@ describe('script conversion, save → convert', () => {
       uuid(),
       boardId,
       'Channel 6',
-      true,
+      enabled,
       6,
       isServo,
       500,
@@ -177,10 +178,33 @@ describe('script conversion, save → convert', () => {
     expect(warnSpy).toHaveBeenCalledWith(
       expect.stringContaining(`GPIO channel 3 (${gpioChannel.id}) is disabled`),
     );
-    // Vue words this reason differently: the fix is on the Modules page
+    // getGpioChannelMap holds enabled channels only, so a disabled one reports
+    // SPAN_CHANNEL_NOT_FOUND; Vue's warning for it points to the Modules page
     expect(converter.skippedSpans()).toEqual([
       { eventId: span.id, scriptChannelId: gpioCh.id, reason: 'SPAN_CHANNEL_NOT_FOUND' },
     ]);
+  });
+
+  // The repository loads a disabled Maestro channel (unlike a GPIO one, which
+  // getGpioChannelMap leaves out), so the converter must check it.
+  it('a span on a disabled maestro channel is skipped and reports SPAN_CHANNEL_NOT_FOUND', async () => {
+    const maestro = await addMaestroChannel(true, false);
+
+    const maestroCh = scriptChannel(
+      uuid(),
+      maestro.moduleId,
+      maestro.channel,
+      ScriptChannelType.SERVO,
+    );
+    const span = addEvent(maestroCh, 0, 14, { ...SERVO_SPAN });
+
+    expect(await saveAndConvert(maestroCh)).toBe('0|14000|0;0|0|0');
+    expect(converter.skippedSpans()).toEqual([
+      { eventId: span.id, scriptChannelId: maestroCh.id, reason: 'SPAN_CHANNEL_NOT_FOUND' },
+    ]);
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining(`Maestro channel 6 (${maestro.channel.id}) is disabled`),
+    );
   });
 
   it('a maestro channel stored as digital sends the digital form', async () => {

@@ -4,8 +4,9 @@ import { createI18n } from 'vue-i18n';
 import { createPinia, setActivePinia } from 'pinia';
 
 vi.mock('@/api/apiService', () => ({ default: { post: vi.fn(), get: vi.fn(), put: vi.fn() } }));
-// AstrosLayout, imported through '@/components', imports '@/router', which
-// calls createRouter on import.
+// Keep vue-router's real exports, since AstrosLayout (imported through
+// '@/components') imports '@/router', which calls createRouter on import. Only
+// useRouter is stubbed.
 vi.mock('vue-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('vue-router')>()),
   useRouter: () => ({ push: vi.fn() }),
@@ -46,11 +47,15 @@ const SCRIPT_TEXT = (count: number) =>
 const CHANNEL_TEXT = (count: number) =>
   `${count} random span(s) won't play: their channel is disabled or missing. Check the Modules page`;
 
-// `reply` is what the upload request resolves with.
+// `reply` is what the upload request resolves with; an Error makes it reject,
+// as apiService does for any non-2xx answer.
 async function clickUpload(reply: unknown) {
   apiGet.mockImplementation(async (url: string) => {
     if (url === SCRIPTS_ALL) return [SCRIPT];
-    if (url === SCRIPTS_UPLOAD) return reply;
+    if (url === SCRIPTS_UPLOAD) {
+      if (reply instanceof Error) throw reply;
+      return reply;
+    }
     throw new Error(`unexpected GET ${url}`);
   });
   const wrapper = mount(ScriptsView, {
@@ -122,6 +127,16 @@ describe('ScriptsView upload', () => {
 
     expect(toast.warning).toHaveBeenCalledTimes(1);
     expect(toast.warning).toHaveBeenCalledWith(SCRIPT_TEXT(1), 10_000);
+  });
+
+  it('shows the upload error and no warning when the request fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await clickUpload(new Error('Request failed with status code 500'));
+
+    expect(toast.error).toHaveBeenCalledWith('Error requesting upload. Check logs.');
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.warning).not.toHaveBeenCalled();
   });
 
   it('does not warn when no span was skipped', async () => {

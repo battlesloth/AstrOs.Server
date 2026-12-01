@@ -105,9 +105,23 @@ describe('scripts store uploadScript', () => {
   });
 
   // A reply from a server before T-010 has no list: nothing was reported skipped.
-  it('returns an empty list when the reply has none', async () => {
-    apiGet.mockResolvedValue({ message: 'success' });
+  it.each([
+    ['has no list', { message: 'success' }],
+    ['is empty', undefined],
+    ['has a list that is not an array', { message: 'success', skipped: {} }],
+  ])('returns an empty list when the reply %s', async (_label, reply) => {
+    apiGet.mockResolvedValue(reply);
 
     expect(await useScriptsStore().uploadScript('s1')).toEqual({ success: true, skipped: [] });
+  });
+
+  it('returns the error message when the request fails', async () => {
+    apiGet.mockRejectedValue(new Error('Request failed with status code 500'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    expect(await useScriptsStore().uploadScript('s1')).toEqual({
+      success: false,
+      error: 'Request failed with status code 500',
+    });
   });
 });

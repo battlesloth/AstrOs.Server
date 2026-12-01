@@ -33,14 +33,14 @@ interface IUartValues {
   baud: number;
 }
 
-// Why a random span can't be sent: the code reported in the upload reply, and
-// the details for the warn line only.
-interface SpanSkip {
+// Why a random span can't be sent: the code reported in the upload reply (as
+// a SkippedSpan), and the details for the warn line only.
+interface SpanSkipCause {
   reason: SpanSkipReason;
   details: string[];
 }
 
-function spanSkip(reason: SpanSkipReason, details: string[]): SpanSkip {
+function skipCause(reason: SpanSkipReason, details: string[]): SpanSkipCause {
   return { reason, details };
 }
 
@@ -177,7 +177,8 @@ export class ScriptConverter {
   }
 
   // The random spans the last convertScript call sent as buffers. Empty when
-  // the conversion threw: no controller gets any command then (an empty map).
+  // the conversion threw: it returns an empty map then, and the upload sends
+  // every controller an empty script.
   public skippedSpans(): readonly SkippedSpan[] {
     return this.skipped;
   }
@@ -226,7 +227,10 @@ export class ScriptConverter {
     } catch (err) {
       // spans recorded before the throw weren't sent as buffers either
       this.skipped = [];
-      logger.error(`Exception converting script${scriptId}: ${err}`);
+      logger.error(
+        { err },
+        `Exception converting script ${scriptId}: returning no commands for any controller`,
+      );
       return new Map<string, string>();
     }
   }
@@ -654,14 +658,14 @@ export class ScriptConverter {
     // both already ms; rounded once, so validation and the wire see the same value
     const spanMs = Math.round(Number(evt.endTime) - evt.time);
 
-    let result: string | SpanSkip;
+    let result: string | SpanSkipCause;
     try {
       result = this.randomSpanCommand(evt, spanMs, timeTillNextEvent);
     } catch (err) {
       // stored JSON can hold values that throw on Math.round or interpolation;
       // logged at error with the stack in case it is a converter bug instead
       logger.error({ err }, `${this.TAG}: converting random span ${evt.id} threw`);
-      result = spanSkip(SpanSkipReason.SPAN_CONVERSION_ERROR, [
+      result = skipCause(SpanSkipReason.ConversionError, [
         `unexpected error: ${err instanceof Error ? err.message : 'unknown'}`,
       ]);
     }
@@ -681,9 +685,13 @@ export class ScriptConverter {
   }
 
   // The span's command, or why it can't be sent.
-  private randomSpanCommand(evt: ScriptEvent, spanMs: number, next: number): string | SpanSkip {
+  private randomSpanCommand(
+    evt: ScriptEvent,
+    spanMs: number,
+    next: number,
+  ): string | SpanSkipCause {
     if (evt.event === null || typeof evt.event !== 'object') {
-      return spanSkip(SpanSkipReason.SPAN_PAYLOAD_INVALID, [
+      return skipCause(SpanSkipReason.PayloadInvalid, [
         `payload ${JSON.stringify(evt.event)} is not an object`,
       ]);
     }
@@ -692,8 +700,14 @@ export class ScriptConverter {
       case ModuleSubType.genericGpio: {
         const gpioChannel = this.getGpioChannelNumber(evt.scriptChannel);
         if (gpioChannel === undefined) {
-          return spanSkip(SpanSkipReason.SPAN_CHANNEL_NOT_FOUND, [
+          return skipCause(SpanSkipReason.ChannelNotFound, [
             this.missingGpioChannelReason(evt.scriptChannel),
+          ]);
+        }
+        // module config, fixed on the Modules page like a missing channel
+        if (!(Number.isInteger(gpioChannel) && gpioChannel >= 0)) {
+          return skipCause(SpanSkipReason.ChannelNotFound, [
+            `GPIO channel ${gpioChannel} is not an integer ≥ 0`,
           ]);
         }
 
@@ -704,24 +718,32 @@ export class ScriptConverter {
         };
 
         const problems = randomSpanProblems(spanMs, sent, false);
-        if (!(Number.isInteger(gpioChannel) && gpioChannel >= 0)) {
-          problems.push(`GPIO channel ${gpioChannel} is not an integer ≥ 0`);
-        }
-
         return problems.length > 0
-          ? spanSkip(SpanSkipReason.SPAN_PARAMETERS_INVALID, problems)
+          ? skipCause(SpanSkipReason.ParametersInvalid, problems)
           : this.randomGpioAsString(sent, gpioChannel, spanMs, next);
       }
       case ModuleSubType.maestro: {
         const uart = this.getUartValues(evt.scriptChannel);
         if (uart === undefined) {
-          return spanSkip(SpanSkipReason.SPAN_CHANNEL_NOT_FOUND, ['no UART module found']);
+          return skipCause(SpanSkipReason.ChannelNotFound, ['no UART module found']);
+        }
+        if (!(Number.isInteger(uart.idx) && uart.idx >= 0)) {
+          return skipCause(SpanSkipReason.ChannelNotFound, [
+            `UART idx ${uart.idx} is not an integer ≥ 0`,
+          ]);
         }
 
-        const isServo = this.getMaestroIsServo(evt.scriptChannel);
-        if (isServo === undefined) {
-          return spanSkip(SpanSkipReason.SPAN_CHANNEL_NOT_FOUND, ['no Maestro channel found']);
+        const maestroChannel = this.getMaestroChannel(evt.scriptChannel);
+        if (maestroChannel === undefined) {
+          return skipCause(SpanSkipReason.ChannelNotFound, ['no Maestro channel found']);
         }
+        // the firmware refuses a span on a disabled channel (DISABLED_CHANNEL)
+        if (!maestroChannel.enabled) {
+          return skipCause(SpanSkipReason.ChannelNotFound, [
+            `Maestro channel ${maestroChannel.channelNumber} (${maestroChannel.id}) is disabled`,
+          ]);
+        }
+        const isServo = maestroChannel.isServo;
 
         // Copy each wire field by name. Without isServo, the validator knows a
         // Maestro payload by its channel key, so naming channel here gets it
@@ -743,16 +765,12 @@ export class ScriptConverter {
         };
 
         const problems = randomSpanProblems(spanMs, sent, isServo);
-        if (!(Number.isInteger(uart.idx) && uart.idx >= 0)) {
-          problems.push(`UART idx ${uart.idx} is not an integer ≥ 0`);
-        }
-
         return problems.length > 0
-          ? spanSkip(SpanSkipReason.SPAN_PARAMETERS_INVALID, problems)
+          ? skipCause(SpanSkipReason.ParametersInvalid, problems)
           : this.randomMaestroAsString(sent, uart, spanMs, next);
       }
       default:
-        return spanSkip(SpanSkipReason.SPAN_UNSUPPORTED_SUBTYPE, [
+        return skipCause(SpanSkipReason.UnsupportedSubtype, [
           `moduleSubType ${evt.moduleSubType} has no random span`,
         ]);
     }
@@ -852,14 +870,10 @@ export class ScriptConverter {
     return `no GPIO channel found for ${channel?.id || 'an unknown channel'}`;
   }
 
-  getMaestroIsServo(scriptCh: string): boolean | undefined {
+  getMaestroChannel(scriptCh: string): MaestroChannel | undefined {
     const channel = this.scriptChannelMap.get(scriptCh)?.moduleChannel;
 
-    if (!(channel instanceof MaestroChannel)) {
-      return undefined;
-    }
-
-    return channel.isServo;
+    return channel instanceof MaestroChannel ? channel : undefined;
   }
 
   getI2cChannel(scriptCh: string): number | undefined {

@@ -7,6 +7,9 @@ WebSocket connected and the console open.
 
 ## Test cases
 
+Skipped random spans (the upload's warning toasts, shown over this modal) are
+covered by `random-span-events.md` case 15.
+
 1. **Test on a previously uploaded script.** Precondition: the Scripts page shows
    green Body/Core badges with dates for this script (it has been uploaded
    before). Click **Test**. Expected: "Saving script..." interrupt, then the
@@ -49,9 +52,13 @@ WebSocket connected and the console open.
   location to "Success" early in the new run. Known gap (Backlog, from the T-002
   review); avoid back-to-back Test clicks when reading results.
 - **Upload request rejected** (serial port unavailable → 503 without a reason
-  code, a 500, or offline): the modal stays at "Uploading script..." with Run
-  disabled and only a console error is logged; use Cancel. Known gap (Backlog,
-  from the T-002 review).
+  code, a 500, a 423 during a firmware flash, or offline; e.g. stop the serial
+  link or the API, then click **Test**): the status line and each assigned
+  location's caption read "Failed", an unassigned location keeps "Not
+  Assigned", Run stays disabled (a late ack doesn't change that), and no
+  skipped-span warning shows. Before
+  T-010 the modal stayed at "Uploading script..." (its catch could never run,
+  since the store answers a failure instead of throwing).
 - **No assigned locations** (degenerate — migration_0 seeds Body → master, but the
   assignment can be cleared through the locations API): the modal stays at
   "Uploading script..." with Run disabled; use Cancel. Known gap (Backlog).

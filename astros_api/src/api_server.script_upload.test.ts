@@ -6,7 +6,8 @@ import { getDb } from './dal/database.js';
 import { LocationsRepository } from './dal/repositories/locations_repository.js';
 import { ScriptRepository } from './dal/repositories/script_repository.js';
 import { SerialMessageType } from './serial/serial_message.js';
-// The specifier script_converter.ts imports the logger by (CLAUDE.md Vitest gotchas).
+// Relative, as script_converter.ts imports it, so the spy is on the converter's
+// logger instance (CLAUDE.md Vitest gotchas).
 import { logger } from './logger.js';
 import {
   GpioChannel,
@@ -23,8 +24,9 @@ function mockRes() {
   return res;
 }
 
-// GET /api/scripts/upload (T-010): a GPIO span on core's seeded channel 3,
-// enabled here.
+// GET /api/scripts/upload (T-010): a GPIO span on body's seeded channel 3,
+// enabled here. Body is the location seeded with a controller (the master),
+// so its script is the one deployed.
 describe('ApiServer script upload', () => {
   let server: ApiServer;
   let postMessage: Mock;
@@ -40,19 +42,19 @@ describe('ApiServer script upload', () => {
       },
     });
     const db = getDb();
-    const core = (await new LocationsRepository(db).getLocations()).find(
-      (l) => l.locationName === 'core',
+    const body = (await new LocationsRepository(db).getLocations()).find(
+      (l) => l.locationName === 'body',
     );
-    if (core === undefined) throw new Error('seed failed: core location missing');
+    if (body === undefined) throw new Error('seed failed: body location missing');
     const row = await db
       .updateTable('gpio_channels')
       .set({ enabled: 1 })
-      .where('location_id', '=', core.id)
+      .where('location_id', '=', body.id)
       .where('channel_number', '=', 3)
       .returning('id')
       .executeTakeFirst();
-    if (row === undefined) throw new Error('seed failed: core GPIO channel 3 missing');
-    gpioChannel = new GpioChannel(row.id, core.id, 3, true, 'GPIO 3', false);
+    if (row === undefined) throw new Error('seed failed: body GPIO channel 3 missing');
+    gpioChannel = new GpioChannel(row.id, body.id, 3, true, 'GPIO 3', false);
 
     // the converter warns for each skipped span; asserted in the skip case
     vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
@@ -149,5 +151,11 @@ describe('ApiServer script upload', () => {
 
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith({ message: 'success', skipped: [] });
+    // an empty list after a failed conversion would look the same: check the
+    // span went out
+    expect(postMessage).toHaveBeenCalledTimes(1);
+    const deployed = postMessage.mock.calls[0][0];
+    expect(deployed.type).toBe(SerialMessageType.DEPLOY_SCRIPT);
+    expect(JSON.stringify(deployed.data)).toContain('7|14000|3|14000|50|400');
   });
 });

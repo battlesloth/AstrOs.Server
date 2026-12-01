@@ -233,11 +233,11 @@ get > /tmp/astros-t009-before.json
 
 ## Upload report
 
-T-010: `GET /api/scripts/upload` answers `{ message: 'success', skipped }`, one entry per span the converter sent as a no-op, each with a `SpanSkipReason` code. The Scripts page and the scripter's Test modal warn with the count. Read the reply in the browser's DevTools → Network tab (the `upload?id=…` request).
+T-010: `GET /api/scripts/upload` answers `{ message: 'success', skipped }`, one entry per span the converter sent as a no-op (`[]` when the whole conversion throws), each with a `SpanSkipReason` code. The Scripts page and the scripter's Test modal warn with a count per group: spans with no usable channel ("Check the Modules page") and the rest ("open the script"). Read the reply in the browser's DevTools → Network tab (the `upload?id=…` request).
 
 ### 15. An upload that skips spans warns with the count
 
-Continues on case 9's script, with `qa-t008-bad-span` still stored and the case 10 channel back on servo.
+Continues on case 9's script. Cases 10–14 leave it as case 9 did: `qa-t008-bad-span` still stored (T-009's save checks don't look at gaps), and the case 10 Maestro channel back on servo.
 
 1. On the Scripts page, upload `T-008 QA`.
 2. **Pass:**
@@ -248,7 +248,7 @@ Continues on case 9's script, with `qa-t008-bad-span` still stored and the case 
    `sqlite3 $DB "UPDATE script_events SET data = json_set(data, '$.minMove', 45) WHERE id = 'qa-t008-maestro-span'"`
 4. **Pass:** "2 random span(s) won't play: …", and the reply lists both spans, each with `SPAN_PARAMETERS_INVALID`.
 5. Open the script in the scripter and press Test (it saves the script first).
-6. **Pass:** the same two-span warning shows while the test modal is open, drawn above the modal's dimmed backdrop, and its ✕ closes it. The modal's statuses and Run work as before. Both span rows survive the save: `sqlite3 $DB "SELECT id FROM script_events WHERE id IN ('qa-t008-bad-span', 'qa-t008-maestro-span')"` prints both.
+6. **Pass:** the same two-span warning shows while the test modal is open, drawn above the modal's dimmed backdrop, and its ✕ closes it. The modal's statuses and Run work as before. Both span rows survive the save: `sqlite3 $DB "SELECT id FROM script_events WHERE id IN ('qa-t008-bad-span', 'qa-t008-maestro-span')"` prints both. Then shrink the viewport to a phone (DevTools device toolbar, 390 × 844) and press Test again: the warning may sit over Run/Cancel, but its ✕ closes it and it is gone after about 10 s.
 7. Put a span on a GPIO channel, then disable the channel. Enable core GPIO channel 1, reload the scripter, add `QA gpio 2` to `T-008 QA` and save:
    `sqlite3 $DB "UPDATE gpio_channels SET enabled = 1, name = 'QA gpio 2' WHERE location_id = (SELECT id FROM locations WHERE name = 'core') AND channel_number = 1"`
    Note its script channel id: `sqlite3 $DB "SELECT sc.id FROM script_channels sc JOIN gpio_channels g ON g.id = sc.module_channel_id WHERE sc.script_id = '<script id>' AND g.name = 'QA gpio 2'"`. Then insert a span from 3.0 to 5.0 s on it, disable the channel, and upload from the Scripts page:
@@ -256,27 +256,29 @@ Continues on case 9's script, with `qa-t008-bad-span` still stored and the case 
    sqlite3 $DB "INSERT INTO script_events (id, script_id, script_channel_id, module_type, module_sub_type, time, end_time, data) VALUES ('qa-t010-channel-span', '<script id>', '<QA gpio 2 script channel id>', 3, 301, 30, 50, '{\"minGapMs\":50,\"maxGapMs\":400}');
      UPDATE gpio_channels SET enabled = 0 WHERE name = 'QA gpio 2'"
    ```
-   Don't disable `QA gpio` (channel 0) for this: its point at 1.0 s makes the whole conversion throw, so no controller gets anything and nothing is reported (PLAN.md Backlog: converter throw).
+   Don't disable `QA gpio` (channel 0) for this: its point at 1.0 s makes the whole conversion throw, so every controller is sent an empty script (overwriting its stored one) and nothing is reported (PLAN.md Backlog: converter throw).
 8. **Pass:** two warnings, about 10 s each: "2 random span(s) won't play: open the script to fix them" and "1 random span(s) won't play: their channel is disabled or missing. Check the Modules page". The reply lists `qa-t010-channel-span` with `SPAN_CHANNEL_NOT_FOUND`, and the API log has `GPIO channel 1 (<id>) is disabled`.
-9. Restore the Maestro span, delete the two bad spans, and upload from the Scripts page again:
-   `sqlite3 $DB "UPDATE script_events SET data = json_set(data, '$.minMove', 15) WHERE id = 'qa-t008-maestro-span'; DELETE FROM script_events WHERE id IN ('qa-t008-bad-span', 'qa-t010-channel-span'); UPDATE scripts SET duration_ds = 160 WHERE id = '<script id>'"`
-10. **Pass:** only "Script upload started!", and the reply's `skipped` is `[]`.
-11. **Fail:** no warning while a span is skipped, a warning when none is, a count that differs from the reply's list, a channel problem counted under the script text (or the reverse), an upload reported as failed, a warning hidden behind the Test modal, or a span row lost by a scripter save.
+9. Disable the case 8 Maestro channel and upload again:
+   `sqlite3 $DB "UPDATE maestro_channels SET enabled = 0 WHERE id = '<Maestro module_channel_id>'"`
+10. **Pass:** "1 random span(s) won't play: open the script to fix them" and "2 random span(s) won't play: their channel is disabled or missing. Check the Modules page". The reply now lists `qa-t008-maestro-span` with `SPAN_CHANNEL_NOT_FOUND` (a channel problem is reported before the span's own rules), and the API log has `Maestro channel <channel number> (<Maestro module_channel_id>) is disabled`. Without this check the span was sent, and the firmware (once the disabled channel was synced to it) refused it with `DISABLED_CHANNEL` on the ESP console only.
+11. Restore the Maestro channel and span, delete the two bad spans, and upload from the Scripts page again:
+   `sqlite3 $DB "UPDATE maestro_channels SET enabled = 1 WHERE id = '<Maestro module_channel_id>'; UPDATE script_events SET data = json_set(data, '$.minMove', 15) WHERE id = 'qa-t008-maestro-span'; DELETE FROM script_events WHERE id IN ('qa-t008-bad-span', 'qa-t010-channel-span'); UPDATE scripts SET duration_ds = 160 WHERE id = '<script id>'"`
+12. **Pass:** only "Script upload started!", and the reply's `skipped` is `[]`.
+13. **Fail:** no warning while a span is skipped, a warning when none is, a count that differs from the reply's list, a channel problem counted under the script text (or the reverse), an upload reported as failed, a warning hidden behind the Test modal or that can't be closed, or a span row lost by a scripter save.
 
 ## Edge cases covered by tests
 
 - Every validation range in `.docs/protocol.md` § C has a boundary pair (`random_span_validation.test.ts`).
 - Gaps and span lengths are rounded to whole ms before validation and sending: a 2.01 s gap is sent as `2010`, and a 16.1 → 16.2 s span with a 100 ms min gap is valid (`script_converter.test.ts`).
-- A span is skipped with a warning, and other locations still convert, when (`script_converter.test.ts`; the `SpanSkipReason` that `skippedSpans()` reports for it follows each case):
-  - its payload is `null` or not an object (`SPAN_PAYLOAD_INVALID`);
-  - its GPIO channel, UART module or Maestro channel setting is missing (`SPAN_CHANNEL_NOT_FOUND`);
-  - its GPIO channel number or UART index is not an integer ≥ 0 (`SPAN_PARAMETERS_INVALID`);
+- A span is skipped with a warning, and other locations still convert, when (`script_converter.test.ts`; the code each case maps to follows it, and the `skippedSpans` tests pin at least one case per code):
+  - its payload is `null` or not an object (`SPAN_PAYLOAD_INVALID`; `null`, a string and a number are each pinned);
+  - its GPIO channel, UART module or Maestro channel setting is missing, or its Maestro channel is disabled (`SPAN_CHANNEL_NOT_FOUND`);
+  - its GPIO channel number or UART index is not an integer ≥ 0 (`SPAN_CHANNEL_NOT_FOUND`: module config, fixed on the Modules page);
   - its Maestro channel is still `-1`, or missing from the payload (`SPAN_PARAMETERS_INVALID`);
-  - its sub-type has no span payload (`SPAN_UNSUPPORTED_SUBTYPE`; only a hand-built script reaches it, since `readScriptEvents` drops such rows first, so no upload reports it).
-- `skippedSpans()` reports every skipped span in the script, nothing for a valid one, nothing left over from the previous conversion, and nothing when the conversion throws (no controller gets anything then); a list already read is not changed by the next conversion (`script_converter.test.ts`). A span on a disabled GPIO channel reports `SPAN_CHANNEL_NOT_FOUND` through the real repository (`script_converter.integration.test.ts`). The upload reply carries the list, `[]` when nothing was skipped, the upload still goes out, and the warn line keeps the detail (`api_server.script_upload.test.ts`).
-- Vue warns only when `skipped` isn't empty, on the Scripts page and in the Test modal: `SPAN_CHANNEL_NOT_FOUND` spans get the "channel is disabled or missing" warning with their own count, and every other code, including one Vue doesn't know, the "open the script" warning; a reply without `skipped` counts as none (`scripts.spec.ts`, `ScriptsView.upload.spec.ts`, `AstrosScriptTestModal.spec.ts`). Vue's `SpanSkipReason` matches the API's codes (`spanSkipReason.spec.ts`).
+  - its sub-type has no span payload (`SPAN_UNSUPPORTED_SUBTYPE`; only a script passed to the converter directly, as the unit test does, reaches it: `readScriptEvents` drops such rows on load (case 6), so no upload reports it).
+- `skippedSpans()` reports every skipped span in the script, nothing for a valid one, nothing left over from the previous conversion (whose commands are checked, so a throw can't pass for "nothing skipped"), and nothing when the conversion throws (every controller is sent an empty script then); a list already read is not changed by the next conversion (`script_converter.test.ts`). A span on a disabled GPIO or Maestro channel is skipped with `GPIO channel <n> (<id>) is disabled` or `Maestro channel <n> (<id>) is disabled` and reports `SPAN_CHANNEL_NOT_FOUND`, through the real repository too (`script_converter.test.ts`, `script_converter.integration.test.ts`). The upload reply carries the list, `[]` when nothing was skipped, the upload still goes out (with the span's command when nothing was skipped), and the warn line keeps the detail (`api_server.script_upload.test.ts`).
+- Vue warns only when `skipped` isn't empty, on the Scripts page and in the Test modal: `SPAN_CHANNEL_NOT_FOUND` spans get the "channel is disabled or missing" warning with their own count, and every other code, including one Vue doesn't know, the "open the script" warning; a reply without `skipped`, an empty reply or a `skipped` that isn't an array counts as none. A failed upload shows the upload error on the Scripts page and Failed for each assigned location in the Test modal (an unassigned one keeps Not Assigned), with no warning (`scripts.spec.ts`, `ScriptsView.upload.spec.ts`, `AstrosScriptTestModal.spec.ts`). Vue's `SpanSkipReason` matches the API's codes (`spanSkipReason.spec.ts`).
 - A span whose end is before its start, `NaN` or `Infinity` counts as ending at its start, and an event with a `NaN` start is left out of the script's end, so one bad row can't extend or poison the other locations' end buffers; the bad row's own controller still gets a `NaN` delta (PLAN.md Backlog: non-finite event times) (`script_converter.test.ts`).
-- A span on a disabled GPIO channel is skipped with `GPIO channel <n> (<id>) is disabled` (`script_converter.test.ts`, `script_converter.integration.test.ts`).
 - A span whose payload throws on conversion (JSON such as `{"toString": 1, "valueOf": 1}` in a field) is skipped with `unexpected error: …` instead of emptying the upload, and reported as `SPAN_CONVERSION_ERROR` (`script_converter.test.ts`).
 - Spans and points sharing a start time: only the last command of the group in wire order carries the delta, a skipped span in the group carries `0`, and a span followed by a point sends the delta to the point, not its span length (`script_converter.test.ts`).
 - Save → load → convert through a real in-memory database gives the expected strings: the GPIO channel lookup, a disabled GPIO channel, the save's `-1` → channel-number overwrite, and a Maestro channel stored as servo or as digital all match what the repository actually returns (`script_converter.integration.test.ts`).

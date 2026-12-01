@@ -4,9 +4,10 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { SpanSkipReason } from '@/enums/spanSkipReason';
 
-// The API module can't be imported here (its `src/...` specifiers don't
-// resolve in this project), so its enum is read from the source text. A code
-// added on one side only would get the general warning text.
+// Read from the API source text, as configSyncSkipReason.spec.ts does, so the
+// Vue project never imports API files (an API module's `src/...` imports don't
+// resolve here). A code added on one side only would get the general warning
+// text.
 const apiSource = readFileSync(
   fileURLToPath(
     new URL('../../../../astros_api/src/scripting/span_skip_reason.ts', import.meta.url),

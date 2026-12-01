@@ -8,9 +8,10 @@ import type { SkippedSpan } from '@/models';
 const SKIPPED_SPANS_WARNING_MS = 10_000;
 
 // Warns after an upload when the server sent random spans as no-ops (T-010):
-// one warning for spans whose channel is missing or disabled, fixed on the
-// Modules page, and one for the rest, fixed in the script (amendment, Jeff,
-// 2026-12-01). A code from a newer server counts with the rest. Call from setup.
+// one warning for spans with no usable channel, fixed on the Modules page, and
+// one for the rest, fixed in the script (barring a converter bug behind
+// SPAN_CONVERSION_ERROR). A code from a newer server counts with the rest.
+// Call from setup.
 export function useSkippedSpansWarning() {
   const { t } = useI18n();
   const { warning } = useToast();

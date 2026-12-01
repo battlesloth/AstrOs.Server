@@ -19,9 +19,18 @@ const getAlertClass = (type: string) => {
 </script>
 
 <template>
-  <!-- Above DaisyUI's open modal (z-index 999), so a toast raised while a modal
-       is open isn't dimmed behind its backdrop with ✕ unclickable. -->
-  <div class="toast toast-center z-[1000]">
+  <!-- Above DaisyUI's `modal-open` modals (z-index 999), so a toast raised while
+       one is open isn't dimmed behind its backdrop with ✕ unclickable. A dialog
+       opened with showModal() is in the top layer, above any z-index, so a
+       toast still draws under that one.
+       aria-live: toasts are status messages, announced without moving focus;
+       not atomic, so a new toast is read alone rather than with every visible
+       one and its Close button. -->
+  <div
+    class="toast toast-center z-[1000]"
+    aria-live="polite"
+    aria-atomic="false"
+  >
     <div
       v-for="toast in toasts"
       :key="toast.id"

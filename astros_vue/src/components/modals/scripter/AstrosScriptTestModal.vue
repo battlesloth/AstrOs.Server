@@ -27,6 +27,8 @@ const emit = defineEmits<{
 // Local state
 const uploadInProgress = ref(true);
 const runDisabled = ref(true);
+// Set when this run's upload request failed: later acks are ignored.
+const uploadFailed = ref(false);
 const status = ref(t('modals.script_test.uploading'));
 
 const coreUpload = ref<TransmissionStatus>(TransmissionStatus.SENDING);
@@ -106,6 +108,28 @@ const setInitialUploadStatus = (hasBody: boolean, hasCore: boolean, hasDome: boo
   }
 };
 
+// The upload request failed (or there was no script to upload): each assigned
+// location shows Failed, an unassigned one keeps Not Assigned, and Run stays
+// disabled, since the watcher ignores any later ack.
+const markUploadFailed = (hasBody: boolean, hasCore: boolean, hasDome: boolean) => {
+  uploadFailed.value = true;
+  status.value = t('modals.script_test.failed');
+  uploadInProgress.value = false;
+
+  if (hasBody) {
+    bodyUpload.value = TransmissionStatus.FAILED;
+    bodyCaption.value.str = t('modals.script_test.failed');
+  }
+  if (hasCore) {
+    coreUpload.value = TransmissionStatus.FAILED;
+    coreCaption.value.str = t('modals.script_test.failed');
+  }
+  if (hasDome) {
+    domeUpload.value = TransmissionStatus.FAILED;
+    domeCaption.value.str = t('modals.script_test.failed');
+  }
+};
+
 const setCaption = (caption: Caption, uploadStatus: TransmissionStatus) => {
   switch (uploadStatus) {
     case TransmissionStatus.SUCCESS:
@@ -124,7 +148,9 @@ const setCaption = (caption: Caption, uploadStatus: TransmissionStatus) => {
 watch(
   () => scripterStore.script?.deploymentStatus,
   (deploymentStatus) => {
-    if (!deploymentStatus) return;
+    // After a failed request an ack can only be stale, and the completion
+    // check below would count FAILED as done and enable Run.
+    if (!deploymentStatus || uploadFailed.value) return;
 
     // Update Body status
     const bodyStatus = deploymentStatus[Location.BODY];
@@ -182,23 +208,16 @@ onMounted(async () => {
     if (domeAssigned) assigned.push(Location.DOME);
     scripterStore.markUploading(assigned);
 
-    try {
-      const result = await scriptStore.uploadScript(props.scriptId);
-      if (result.success) {
-        warnSkippedSpans(result.skipped);
-      }
-    } catch (err) {
-      console.error(err);
-      status.value = t('modals.script_test.failed');
-      coreUpload.value = TransmissionStatus.FAILED;
-      coreCaption.value.str = t('modals.script_test.failed');
-      domeUpload.value = TransmissionStatus.FAILED;
-      domeCaption.value.str = t('modals.script_test.failed');
-      bodyUpload.value = TransmissionStatus.FAILED;
-      bodyCaption.value.str = t('modals.script_test.failed');
+    // The store answers a failed request with { success: false } (it logs the
+    // error) rather than throwing.
+    const result = await scriptStore.uploadScript(props.scriptId);
+    if (result.success) {
+      warnSkippedSpans(result.skipped);
+    } else {
+      markUploadFailed(bodyAssigned, coreAssigned, domeAssigned);
     }
   } else {
-    status.value = t('modals.script_test.failed');
+    markUploadFailed(bodyAssigned, coreAssigned, domeAssigned);
   }
 });
 

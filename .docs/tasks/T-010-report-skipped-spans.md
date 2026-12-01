@@ -21,6 +21,8 @@
   | `SPAN_CONVERSION_ERROR` | the conversion threw |
 
   The `warn` line keeps today's detail (the reason strings) for the log only.
+
+  **Amendment (Jeff, 2026-12-01, pre-push review):** `SPAN_CHANNEL_NOT_FOUND` means no usable channel, which is fixed on the Modules page. It covers a GPIO channel that is missing or disabled; a missing UART module; a Maestro channel that is missing or **disabled** (the firmware refuses such a span with `DISABLED_CHANNEL`, so it is now sent as a no-op and reported); and a GPIO channel number or UART `idx` that isn't an integer ≥ 0. `SPAN_PARAMETERS_INVALID` is `randomSpanProblems`' broken rules only.
 - **`ScriptConverter#skippedSpans(): readonly SkippedSpan[]`** returns the spans skipped by the last `convertScript` call.
   - `SkippedSpan = { eventId: string; scriptChannelId: string; reason: SpanSkipReason }`.
   - `convertScript`'s signature is unchanged.
@@ -57,9 +59,10 @@
 
 ## Out of scope
 
-- Skipped Maestro point events (a point without a numeric `position`). Same mechanism, but not a span; Backlog.
+- Skipped Maestro point events (a point without a numeric `position`). Same mechanism, but not a span; Backlog. Points on a disabled Maestro channel are still sent, as before.
 - A converter throw outside the span path, which empties every controller's upload (spec § Backlog notes).
 - Showing per-span detail in the UI. The counts are enough: the scripter's dialogs (T-022) prevent invalid spans, and the channel warning says where to look for the rest (amended 2026-12-01).
+- ~~The Test modal ignoring a failed upload~~: folded in (Jeff, 2026-12-01, pre-push review). The store never throws, so the modal's `catch` was dead and a failed upload stayed on "Uploading…"; it now marks each assigned location Failed (PLAN.md Backlog line, closed by this task).
 
 ## Verification
 
@@ -73,19 +76,20 @@
 
 Builder's choices (2026-12-01):
 
-- A GPIO channel number or UART `idx` that isn't an integer ≥ 0 joins `randomSpanProblems`' list today, so it is tagged `SPAN_PARAMETERS_INVALID`. The table has no row for it, and both come from module config, which holds integers in practice.
-- `randomSpanCommand` returns the command or `{ reason, details }`. The details are the existing log strings, so the `warn` line doesn't change.
+- ~~A GPIO channel number or UART `idx` that isn't an integer ≥ 0 is tagged `SPAN_PARAMETERS_INVALID`~~: superseded by the pre-push amendment (`SPAN_CHANNEL_NOT_FOUND`). The channel checks now run before the span rules, so a span with both problems logs only the channel one.
+- `randomSpanCommand` returns the command or a `SpanSkipCause` (`{ reason, details }`). The details are the existing log strings, so the `warn` line doesn't change.
 - `skippedSpans()` hands out the array of the last call, and `convertScript` replaces it instead of emptying it, so a list already read isn't changed by the next call.
 - ~~Vue doesn't mirror `SpanSkipReason`~~: superseded by the amendment, which makes Vue read the reason. A reply without `skipped` counts as none, as T-014's sync does.
-- The warnings stay up 10 s, like T-014's sync warnings: they are the only sign that a span won't play. Both keys (`scripts_view.upload_skipped_spans`, `…_channel`) and the grouping live in `composables/useSkippedSpansWarning.ts`, which both callers use.
-- `convertScript` empties the list when it throws (pre-commit review): no controller gets any command then, so a partial list would claim a count of spans "skipped" when nothing plays. The throw itself stays out of scope (Backlog).
+- The warnings stay up 10 s, like T-014's sync warnings: they are the only sign that a span won't play. The grouping, and the only use of both keys (`scripts_view.upload_skipped_spans`, `…_channel`), are in `composables/useSkippedSpansWarning.ts`, which both callers use.
+- `convertScript` empties the list when it throws (pre-commit review): it returns an empty map then, and the upload sends every controller an empty script, so a partial list would report a count of spans "skipped" when nothing plays. The throw itself stays out of scope (Backlog).
+- A failed upload marks only the assigned locations Failed in the Test modal; an unassigned one keeps "Not Assigned" (the dead `catch` had marked all three). The modal then ignores later acks: writing the failure into the store instead would map to `FAILED`, which the sum-based completion check counts as done, enabling Run. The no-`scriptId` branch marks Failed the same way.
 - ~~To check in the QA walk: the toast's layering under the open modal~~: the review confirmed the warning drew behind the backdrop; the container is now `z-[1000]` (Jeff).
 
 - [x] RED → GREEN: `SpanSkipReason` and `SkippedSpan`; `skippedSpans()` reports each reason from a staged span (`script_converter.test.ts`), nothing for a valid span, every skip in a script, and a reset between calls. Mutations: drop the reset; empty the list in place instead of replacing it
 - [x] RED → GREEN: `uploadScript` answers `{ message: 'success', skipped }` (route test)
 - [x] RED → GREEN: the store returns `skipped` (empty when absent); `ScriptsView` and `AstrosScriptTestModal` warn only when it isn't empty. Mutation: drop the empty check
 - [x] i18n keys; QA case 15 in `.docs/qa/random-span-events.md`
-- [x] Pre-commit: API, Vue and smoke gates; code review (2026-12-01): nothing Critical or Important. Jeff's calls: the channel warning (contract amendment, with the Vue enum mirror and its drift spec) and toasts above modals. Fixed: the list emptied when `convertScript` throws; the route test asserts the warn line; the disabled-GPIO case reports `SPAN_CHANNEL_NOT_FOUND` through the real repository; `convertRandomSpanEvent` private; `SPAN_UNSUPPORTED_SUBTYPE` noted as unreachable from an upload (the repository drops those rows). Each fix mutation-checked, and the grouping (no channel group, unknown codes to the channel text, a Vue enum member dropped). Kept: the keys under `scripts_view.*` (both callers are script-upload UI)
-- [ ] Pre-push `/pr-review-toolkit:review-pr`
+- [x] Pre-commit: API, Vue and smoke gates; code review (2026-12-01): nothing Critical or Important. Jeff's calls: the channel warning (contract amendment, with the Vue enum mirror and its drift spec) and toasts above modals. Fixed: the list emptied when `convertScript` throws; the route test asserts the warn line; the disabled-GPIO case reports `SPAN_CHANNEL_NOT_FOUND` through the real repository; `convertRandomSpanEvent` private; `SPAN_UNSUPPORTED_SUBTYPE` noted as unreachable from an upload (the repository drops those rows). Each behavioral fix mutation-checked (the reset on throw, the warn line, the disabled-GPIO reason), and the grouping (no channel group, unknown codes to the channel text, a Vue enum member dropped). Kept: the keys under `scripts_view.*` (both callers are script-upload UI)
+- [x] Pre-push `/pr-review-toolkit:review-pr` (2026-12-01, five agents): nothing Critical. Jeff's calls: a disabled Maestro channel and a bad GPIO channel number / UART idx are `SPAN_CHANNEL_NOT_FOUND` (contract amendment); the Test modal's failed upload folded in; toasts stay at the bottom, with a phone-height QA check. Fixed: the shared repository maps in the converter unit tests (a second conversion on one converter ran with no modules, so the reset test's second half was vacuous; the tests now check the commands too); the route test's clean path checks the span was deployed (on body, the seeded controller); every non-object payload; the store's empty and malformed replies and failure shape; the Scripts page's failure branch; the converter's catch log (`{ err }`, and the empty-script consequence); the toast container's `aria-live`; the API enum's keys in PascalCase and `SpanSkipCause` (type review); comment and QA doc drift (a converter throw sends every controller an empty script, not nothing). New tests failed first (RED); the surviving mutations from the test review (`reply?.`, a non-array list, a warning on failure, the modal marking an unassigned location) now fail. Backlog: spans that never reach the converter, the Vue wire types' open set. Fix-pass review (2026-12-01): fixed the channel-before-rules order, now pinned by three tests (each mutation caught); a late ack after a failed upload no longer turns the modal to "Upload Complete." with Run enabled; the no-`scriptId` branch; a false PLAN Backlog bullet (a gone Maestro channel row throws in `getScript`, it isn't dropped); the toast region not atomic (`role="status"` implied atomic, so every visible toast was re-read); QA wording
 - [ ] By-hand Verification on a dev-DB copy; QA walk with Jeff
 - [ ] PLAN.md close-out at merge

@@ -208,6 +208,45 @@ describe('AstrosScriptTestModal', () => {
     );
   });
 
+  // The store answers a failed request with { success: false } rather than
+  // throwing (a 500 when serial is down, a 503, a 423 flash lock).
+  it('shows Failed and no warning when the upload request fails', async () => {
+    scripterStore.script = makeScript({});
+    apiGet.mockRejectedValue(new Error('Request failed with status code 500'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const wrapper = mountModal();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Body: Failed');
+    expect(wrapper.text()).toContain('Core: Failed');
+    // dome has no controller here: it was never uploading
+    expect(wrapper.text()).toContain('Dome: Not Assigned');
+    expect(wrapper.text()).not.toContain('Uploading');
+    expect(wrapper.get('[data-testid="run-button"]').attributes('disabled')).toBeDefined();
+    expect(toast.warning).not.toHaveBeenCalled();
+  });
+
+  // A late ack (from a cancelled earlier run, or a request that failed after
+  // the server posted) must not turn a failed run into "Upload Complete." with
+  // Run enabled: the sum check would count FAILED as done.
+  it('keeps Failed and Run disabled when acks arrive after a failed upload', async () => {
+    scripterStore.script = makeScript({});
+    apiGet.mockRejectedValue(new Error('Request failed with status code 500'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const wrapper = mountModal();
+    await flushPromises();
+    ack(scripterStore, Location.BODY);
+    ack(scripterStore, Location.CORE);
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Body: Failed');
+    expect(wrapper.text()).toContain('Core: Failed');
+    expect(wrapper.text()).not.toContain('Upload Complete.');
+    expect(wrapper.get('[data-testid="run-button"]').attributes('disabled')).toBeDefined();
+  });
+
   it('does not warn when no span was skipped', async () => {
     scripterStore.script = makeScript({});
     apiGet.mockResolvedValue({ message: 'success', skipped: [] });
@@ -318,8 +357,9 @@ describe('AstrosScriptTestModal', () => {
     });
     await flushPromises();
 
-    expect(wrapper.text()).toContain('Failed');
-    expect(wrapper.text()).not.toContain('Uploading script...');
+    expect(wrapper.text()).toContain('Body: Failed');
+    expect(wrapper.text()).toContain('Core: Failed');
+    expect(wrapper.text()).not.toContain('Uploading');
     expect(apiGet).not.toHaveBeenCalled();
   });
 

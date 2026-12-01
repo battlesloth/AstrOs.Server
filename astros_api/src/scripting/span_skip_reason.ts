@@ -3,22 +3,27 @@
 // The converter's warn line keeps the detail.
 export enum SpanSkipReason {
   // the payload isn't an object
-  SPAN_PAYLOAD_INVALID = 'SPAN_PAYLOAD_INVALID',
-  // no GPIO channel, UART module or Maestro channel for the span
-  SPAN_CHANNEL_NOT_FOUND = 'SPAN_CHANNEL_NOT_FOUND',
-  // randomSpanProblems found a broken rule, or the GPIO channel number or
-  // UART idx isn't an integer ≥ 0
-  SPAN_PARAMETERS_INVALID = 'SPAN_PARAMETERS_INVALID',
+  PayloadInvalid = 'SPAN_PAYLOAD_INVALID',
+  // no usable channel, fixed on the Modules page: no GPIO channel (missing, or
+  // disabled: getGpioChannelMap holds enabled channels only), UART module or
+  // Maestro channel; a disabled Maestro channel; or a GPIO channel number or
+  // UART idx that isn't an integer ≥ 0
+  ChannelNotFound = 'SPAN_CHANNEL_NOT_FOUND',
+  // randomSpanProblems found a broken rule
+  ParametersInvalid = 'SPAN_PARAMETERS_INVALID',
   // a span on a sub-type without span support. ScriptRepository.readScriptEvents
-  // drops such rows before the converter sees them, so an upload doesn't
-  // report it today.
-  SPAN_UNSUPPORTED_SUBTYPE = 'SPAN_UNSUPPORTED_SUBTYPE',
-  // the conversion threw
-  SPAN_CONVERSION_ERROR = 'SPAN_CONVERSION_ERROR',
+  // drops such rows, and spans whose sub-type isn't their channel's, before the
+  // converter sees them, so an upload doesn't report it today.
+  UnsupportedSubtype = 'SPAN_UNSUPPORTED_SUBTYPE',
+  // converting this span threw (caught per span; a throw elsewhere in
+  // convertScript reports nothing)
+  ConversionError = 'SPAN_CONVERSION_ERROR',
 }
 
 export interface SkippedSpan {
   eventId: string;
+  // the script channel's id (script_events.script_channel_id), not its
+  // module channel's
   scriptChannelId: string;
   reason: SpanSkipReason;
 }

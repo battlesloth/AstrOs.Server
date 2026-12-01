@@ -58,19 +58,18 @@ export const useScriptsStore = defineStore('scripts', () => {
     }
   }
 
-  async function uploadScript(scriptId: string) {
+  async function uploadScript(
+    scriptId: string,
+  ): Promise<{ success: true; skipped: SkippedSpan[] } | { success: false; error: string }> {
     try {
       const reply = await apiService.get(SCRIPTS_UPLOAD, { id: scriptId });
       // Random spans the server sent as buffers (T-010). A server from before
       // T-010 sends no list, which means none were reported.
       const skipped: SkippedSpan[] = Array.isArray(reply?.skipped) ? reply.skipped : [];
-      return { success: true as const, skipped };
+      return { success: true, skipped };
     } catch (error) {
       console.error('Failed to upload script:', error);
-      return {
-        success: false as const,
-        error: error instanceof Error ? error.message : String(error),
-      };
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
     }
   }
 

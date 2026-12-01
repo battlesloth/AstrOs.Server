@@ -4,12 +4,14 @@
 export enum SpanSkipReason {
   // the payload isn't an object
   PayloadInvalid = 'SPAN_PAYLOAD_INVALID',
-  // no GPIO channel (missing or disabled), UART module or Maestro channel
+  // no usable channel, fixed on the Modules page: a GPIO or Maestro channel
+  // missing or disabled, no UART module, or a GPIO channel number or UART idx
+  // that isn't an integer ≥ 0
   ChannelNotFound = 'SPAN_CHANNEL_NOT_FOUND',
   // a broken span rule
   ParametersInvalid = 'SPAN_PARAMETERS_INVALID',
   // a sub-type without span support
   UnsupportedSubtype = 'SPAN_UNSUPPORTED_SUBTYPE',
-  // the conversion threw
+  // converting this span threw
   ConversionError = 'SPAN_CONVERSION_ERROR',
 }

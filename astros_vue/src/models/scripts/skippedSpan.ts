@@ -6,6 +6,7 @@ import type { SpanSkipReason } from '@/enums/spanSkipReason';
 // the list by `reason`; a code from a newer server gets the general text.
 export interface SkippedSpan {
   eventId: string;
+  // the script channel's id, not its module channel's
   scriptChannelId: string;
   reason: SpanSkipReason;
 }
