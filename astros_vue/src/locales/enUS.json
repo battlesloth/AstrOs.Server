@@ -425,6 +425,8 @@
     "master": "Master Controller",
     "sync_successful": "Controllers sync queued!",
     "sync_failed": "Controllers sync failed.",
+    "sync_skipped_below_minimum": "{controller}: firmware {version} is older than {minimum}, update its firmware first",
+    "sync_skipped_version_unknown": "{controller} hasn't reported its firmware version. Check that it's connected, then try again.",
     "controller_select": "Controller Select"
   },
   "modules": {

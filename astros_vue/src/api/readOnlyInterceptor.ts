@@ -9,7 +9,7 @@ import type { ReadOnlyReasonCode } from '@/types/systemStatus';
 // per write_guard.ts on the API. Treating "any 503 with a reasonCode field"
 // as the signal keeps us robust if a future server adds 503s for unrelated
 // reasons without that envelope.
-function readOnlyReasonCodeFrom(error: AxiosError): ReadOnlyReasonCode | null {
+export function readOnlyReasonCodeFrom(error: AxiosError): ReadOnlyReasonCode | null {
   if (error.response?.status !== 503) return null;
   const body = error.response.data as { reasonCode?: string } | undefined;
   return (body?.reasonCode as ReadOnlyReasonCode | undefined) ?? null;

@@ -58,6 +58,11 @@ import {
 } from './models/index.js';
 import { ControllerRepository } from './dal/repositories/controller_repository.js';
 import { createConfigSync } from './models/config/config_sync.js';
+import {
+  freshFirmwareVersions,
+  partitionConfigSync,
+  type ReportedFirmware,
+} from './serial/config_sync_gate.js';
 import { createScriptRun } from './models/scripts/script_run.js';
 import { logger } from './logger.js';
 import { registerRemoteConfigRoutes } from './controllers/remote_config_controller.js';
@@ -107,6 +112,7 @@ import { decideLateJoinSnapshot } from './firmware/late_join_snapshot.js';
 import {
   ControllerWatchdog,
   buildDownStatus,
+  STATUS_STALE_TIMEOUT_MS,
   STATUS_SWEEP_INTERVAL_MS,
 } from 'src/serial/controller_watchdog.js';
 
@@ -222,6 +228,12 @@ export class ApiServer {
   // POLL_ACK-fed variant cache keyed by controller MAC. Entries never expire;
   // operator recovers stale state via syncControllers (re-poll).
   private readonly controllerVariantCache = new Map<string, string>();
+  // MAC → firmware version from that controller's last POLL_ACK, and when it
+  // arrived (the master reports the sentinel MAC). The config sync gate trusts
+  // only versions received within the watchdog timeout (T-014). An entry goes
+  // at once on a POLL_ACK without a version (older firmware) or a POLL_NAK, and
+  // a serial port error or close clears them all.
+  private readonly controllerFirmwareCache = new Map<string, ReportedFirmware>();
 
   private readonly controllerWatchdog = new ControllerWatchdog();
 
@@ -705,9 +717,7 @@ export class ApiServer {
       this.serialPort.on('error', (err: any) => {
         logger.error(`Serial port error: ${err}`);
         try {
-          for (const id of this.controllerWatchdog.markAllDown()) {
-            this.updateClients(buildDownStatus(id));
-          }
+          this.handleSerialLinkLost();
         } catch (e) {
           logger.error({ err: e }, 'markAllDown broadcast (serial error) failed');
         }
@@ -716,9 +726,7 @@ export class ApiServer {
       this.serialPort.on('close', () => {
         logger.warn('Serial port closed');
         try {
-          for (const id of this.controllerWatchdog.markAllDown()) {
-            this.updateClients(buildDownStatus(id));
-          }
+          this.handleSerialLinkLost();
         } catch (e) {
           logger.error({ err: e }, 'markAllDown broadcast (serial close) failed');
         }
@@ -1041,6 +1049,19 @@ export class ApiServer {
       if (typeof variant === 'string' && variant.length > 0) {
         this.controllerVariantCache.set(val.controller.address, variant);
       }
+      // Unlike the variant cache above: firmware 1.2.0+ always reports a
+      // version, so a POLL_ACK without one means older firmware on that
+      // controller (or a pre-1.2.0 master relaying it), and the config sync
+      // gate must stop trusting a version an earlier poll reported.
+      const reportedVersion = val.controller.firmwareVersion;
+      if (typeof reportedVersion === 'string' && reportedVersion.length > 0) {
+        this.controllerFirmwareCache.set(val.controller.address, {
+          version: reportedVersion,
+          receivedAt: Date.now(),
+        });
+      } else {
+        this.controllerFirmwareCache.delete(val.controller.address);
+      }
 
       // Only the master's post-deploy POLL_ACK (sentinel MAC, version
       // matches target) releases the flash lock — padawans polling during
@@ -1129,11 +1150,27 @@ export class ApiServer {
     }
   }
 
+  // The serial link to the master is gone: every controller is DOWN, and no
+  // cached firmware version can be trusted until polls resume (T-014).
+  private handleSerialLinkLost() {
+    this.controllerFirmwareCache.clear();
+    for (const id of this.controllerWatchdog.markAllDown()) {
+      this.updateClients(buildDownStatus(id));
+    }
+  }
+
   // Master reported a padawan unreachable (POLL_NAK). Broadcast DOWN once per
   // outage: recordNak is edge-triggered, and a later POLL_ACK re-arms it. The
   // 10s watchdog stale sweep stays as the backstop for a silent master.
   async handlePollNak(msg: PollNakResponse) {
     try {
+      // First, before the flash-lock return (a padawan being re-flashed must
+      // not keep the version it reported before the flash) and before the
+      // controller/location lookups, which an unregistered or unassigned
+      // controller never passes. Sync would stop trusting the version after
+      // the watchdog timeout anyway; this forgets it at once (T-014).
+      this.controllerFirmwareCache.delete(msg.controller.address);
+
       // Suppressed during an OTA flash for the same reason as the stale
       // sweep: controllers reboot mid-flash and the firmware-stages board
       // owns status then. Dropping the edge is safe — after the lock
@@ -1303,15 +1340,32 @@ export class ApiServer {
       }
     }
 
-    const configSync = createConfigSync(toSync);
+    // Controllers below the minimum, or with no version reported within the
+    // watchdog timeout, get nothing: firmware 1.2.x overwrites its SD Maestro
+    // config with the 8-field entries and then drops every one on parse (T-014).
+    const minimum = FirmwareConfig.MINIMUM_FIRMWARE_VERSION;
+    const versions = freshFirmwareVersions(
+      this.controllerFirmwareCache,
+      Date.now(),
+      STATUS_STALE_TIMEOUT_MS,
+    );
+    const gated = partitionConfigSync(toSync, versions, minimum);
+    for (const skip of gated.skipped) {
+      logger.info(
+        `config sync: skipping ${skip.location} (${skip.controllerName}): ${skip.reason}, ` +
+          `firmware ${skip.firmwareVersion ?? 'unknown'}, minimum ${minimum}`,
+      );
+    }
 
-    this.serialWorker.postMessage({
-      type: SerialMessageType.DEPLOY_CONFIG,
-      data: configSync,
-    });
+    if (gated.toSync.length > 0) {
+      this.serialWorker.postMessage({
+        type: SerialMessageType.DEPLOY_CONFIG,
+        data: createConfigSync(gated.toSync),
+      });
+    }
 
     res.status(200);
-    res.json({ message: 'success' });
+    res.json({ message: 'success', skipped: gated.skipped });
   }
 
   private async uploadScript(req: any, res: any, next: any) {

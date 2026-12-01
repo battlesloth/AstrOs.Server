@@ -5,3 +5,4 @@ export * from './controllerLocation';
 export * from './locationCollection';
 export * from './moduleChannels';
 export * from './modules';
+export * from './skippedController';

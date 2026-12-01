@@ -5,7 +5,7 @@ Workflow rules: `CLAUDE.md` (Workflow section). Rationale and templates: `.docs/
 ## Status
 
 Active:  Random span events (Phase B, the scripter UI: T-010, T-021–T-025) and Per-channel servo release time (T-014–T-015), both ahead of the AstrOs.ESP v1.3.0 release
-Now:     No task in progress. T-013 (PR #141) and T-017 (PR #142) merged 2026-11-27; `develop` green after both (API 1423/1423, Vue 789, smoke typecheck). The next server release carries migrations 9 and `m010` with T-017's name-order check. AstrOs.ESP's T-010 (PR #66), T-011 (PR #67) and T-012 (PR #68) are merged; its v1.3.0 is held for this repo's T-014 and the release regression (which includes T-010's joint bench)
+Now:     T-014 done on `feature/T-014-config-sync-gate`, awaiting push and PR: benched with ESP T-010 and QA-walked 2026-11-30, pre-push review fixes in `1e0053dc` (offline controllers' versions forgotten, "Master Controller" in warnings, Sync failure toast), re-walk passed. T-013 (PR #141) and T-017 (PR #142) merged 2026-11-27; `develop` green after both (API 1423/1423, Vue 789, smoke typecheck). The next server release carries migrations 9 and `m010` with T-017's name-order check. AstrOs.ESP's T-010 (PR #66), T-011 (PR #67) and T-012 (PR #68) are merged; its v1.3.0 is held for this repo's T-014 and the release regression (which includes T-010's joint bench)
 Next:    the server work for both features before any firmware release (Jeff, 2026-11-27: the UI may turn up changes the firmware needs). Random spans: T-010 → T-021 → T-022 → T-023 → T-024 → T-025. Per-channel release: T-014 (8 fields + sync gate) and T-015 (UI field), in any order relative to the span tasks. Then the ESP release regression (the per-channel joint bench and the random-span end-to-end bench) → ESP v1.3.0 → the server release (it carries migrations 9 and `m010` with T-017's check). After the server release: T-018 → T-019; T-020. Inserting spans by SQL for a bench: also set `scripts.duration_ds` to `MAX(COALESCE(end_time, time))` (or open and save the script once, since `duration_ds` is only recomputed on save), and keep each span row within `0 ≤ time < end_time ≤ 6000` ds, because since T-009 a stored span outside that makes every save of its script answer 400. Check: `SELECT id FROM script_events WHERE end_time IS NOT NULL AND (end_time <= time OR time < 0 OR end_time > 6000)` returns nothing
 Blocked: none. A server release carrying T-014 must wait for AstrOs.ESP v1.3.0 to be published: its gate refuses config sync to anything older
 Last:    2026-11-27 — T-013 merged (PR #141; refused release times reported as codes and positions, Jeff) and T-017 merged (PR #142); CLAUDE.md updated; T-019 and T-020 authored; 2026-11-26 — T-012 and T-016 closed out; T-018 authored; 2026-11-25 — T-016 merged (PR #140); develop at `1.0.3-dev.0`
@@ -67,6 +67,18 @@ Spec: `.docs/specs/20261122-0847-per-channel-servo-release-design.md` (approved 
 - [ ] T-020 — Prune backups by the migration they hold, not by file time (`.docs/tasks/T-020-prune-backups-by-migration.md`, branch `feature/T-020-prune-backups-by-migration`; Jeff, 2026-11-27) — after the next server release. A clock that is behind at upgrade can prune the backup just taken; also takes the sidecar and prune-throw Backlog items
 
 ## Backlog (unscheduled candidates)
+
+From the T-014 bench (2026-11-30):
+
+- **First POLL_ACK after an API start arrives with two leading NUL bytes** and is rejected as invalid (`Invalid message: \u0000\u00003…POLL_ACK…`); the next poll parses. Seen on every restart during the T-014 bench (2026-11-30), FTDI link to a 1.3.0-dev master. Harmless (one poll lost); likely line noise on opening the port. Fix would be to drop leading NULs before parsing.
+
+From the T-014 pre-push review (2026-11-30; Jeff: Backlog):
+
+- **A connected controller older than 1.2.0 gets the "check that it's connected" Sync warning**, though it needs flashing (its POLL_ACK carries no version, so it's skipped as `firmware_version_unknown`; the Modules tooltip does say "Firmware unknown (minimum 1.3.0 required)"). A proper message needs a third skip reason; an unparseable version (reported as "older than") would fit the same change.
+- **Double-clicking Sync sends two `DEPLOY_CONFIG`s** and shows every warning twice: no in-flight guard on the button.
+- **A crashed serial worker leaves Sync answering success**: the worker's `exit` handler only logs, `serialWorker` stays set, so `withSerialGuard` never answers 503 and `postMessage` to the dead worker drops the message (pre-existing).
+- **Every poll from a controller with no location logs two errors** (about every 4 s): `handlePollResponse`'s `getLocationByController` uses `executeTakeFirstOrThrow`, so it throws into the catch, and the `location === null` branch after it is dead. Use the `find*` variant, as `handlePollNak` does (PR #143 review).
+- **`AstrosToastContainer` has no `aria-live`/`role`**, so toasts (including the Sync warnings) aren't announced: for the a11y pass.
 
 From the 2026-08-06 bench log review (`.tmp/astros.2026-08-06.1.log` analysis):
 

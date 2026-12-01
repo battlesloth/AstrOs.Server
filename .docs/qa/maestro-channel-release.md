@@ -4,9 +4,10 @@ Each Maestro channel stores `release_ms`, the minimum time (ms) it stays
 powered after a move; firmware 1.3.0 releases a servo channel at
 max(release time, modeled travel + 10 %). The default, 5000, is the 5 s floor
 firmware 1.2.1–1.2.2 uses for every channel (ESP T-005). T-013 stores and
-round-trips the value; the config sync string stays at 7 fields until T-014,
-and the Modules page has no field for it until T-015 (which adds its cases
-here).
+round-trips the value; T-014 sends it as the 8th field of each Maestro
+channel entry in the config sync (to firmware 1.3.0+ only, see
+`firmware-version-gating.md` cases 9–11), and the Modules page has no field
+for it until T-015 (which adds its cases here).
 
 ## Preconditions
 
@@ -110,10 +111,18 @@ const channels = (c) => c.bodyModule.uartModules.find((m) => m.moduleSubType ===
       `problems` holds 24 entries of codes and positions only (the reply has no
       run of `x`s, such as `xxxx`, and is a few KB); the API log's warn entry
       lists the first 10, then `… and 14 more`, as one short line.
-11. **Sync is unchanged (until T-014).** With a controller connected, click
-    **Sync**. Expected: the success toast, and the controller's Maestro servos
-    still respond to the servo test. The config string keeps 7 fields per
-    Maestro channel (pinned by `message_generator.test.ts`).
+11. **Sync sends the release time (T-014).** Every controller runs a build
+    with ESP T-010 (1.3.0+). With the API stopped, reset every channel (case 8
+    left channels 0 and 1 at 1000 and 120000) and set one to 15 s by SQL,
+    `sqlite3 $DB "UPDATE maestro_channels SET release_ms = 5000; UPDATE maestro_channels SET release_ms = 15000 WHERE id = '<channel id>'"`,
+    then start it, wait until each controller's icon on the Modules page turns
+    from grey to yellow (its first poll; the saves above left the config out of
+    date. Before that poll, Sync skips the controller as version unknown),
+    and click **Sync**. Expected: the success toast; the
+    master's serial log shows a `DEPLOY_CONFIG` whose Maestro channel entries
+    have 8 fields, ending `:5000`, and that channel's entry ends `:15000`; the
+    controller's Maestro servos still respond to the servo test. The 8-field
+    form is pinned by `message_generator.test.ts`.
 12. **An older build refuses the migrated database.** Stop the API and run
     `sha256sum $DB > /tmp/astros-release-qa.sha256` and `ls /tmp/astros-release-qa`. In a separate worktree,
     build develop from before T-013 merged: `git worktree add /tmp/astros-pre-t013 34e575ba`,
