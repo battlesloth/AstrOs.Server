@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
+import { ref } from 'vue';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import enUS from '@/locales/enUS.json';
 import AstrosServoSettings from '@/components/modules/shared/AstrosServoSettings.vue';
+import { provideInvalidFields, type InvalidFields } from '@/composables/useInvalidFields';
 
 function mountSettings(props: Record<string, unknown> = {}): VueWrapper {
   return mount(AstrosServoSettings, {
@@ -220,6 +222,109 @@ describe('AstrosServoSettings — release time', () => {
     await field(wrapper).trigger('blur');
     await field(wrapper).setValue('15');
 
+    expect(emitted(wrapper)).toEqual([]);
+  });
+
+  // The field shows one decimal; re-reading that text would round the value.
+  it.each([1250, 15050, 1040])(
+    'leaves a stored %d alone when the field is left unedited',
+    async (ms) => {
+      const wrapper = mountSettings({ releaseMs: ms });
+
+      await field(wrapper).trigger('blur');
+      await field(wrapper).trigger('change');
+
+      expect(emitted(wrapper)).toEqual([]);
+    },
+  );
+
+  it('leaves a typed 1.25 alone after the field is hidden and shown again', async () => {
+    const wrapper = mountSettings();
+    await field(wrapper).setValue('1.25');
+    await wrapper.setProps({ releaseMs: 1250 });
+
+    await wrapper.setProps({ isServo: false });
+    await wrapper.setProps({ isServo: true });
+    await field(wrapper).trigger('blur');
+
+    expect(emitted(wrapper)).toEqual([[1250]]);
+  });
+
+  it('keeps the error while the text is still out of range', async () => {
+    const wrapper = mountSettings();
+
+    await keystroke(wrapper, '0.9');
+    await field(wrapper).trigger('change');
+    await keystroke(wrapper, '0.95');
+
+    expect(error(wrapper).exists()).toBe(true);
+  });
+
+  it.each([
+    ['0.9996', 1000],
+    ['120.0004', 120000],
+  ])('judges the range on the rounded ms: %s emits %d', async (text, ms) => {
+    const wrapper = mountSettings();
+
+    await field(wrapper).setValue(text);
+
+    expect(emitted(wrapper)).toEqual([[ms]]);
+  });
+
+  it('refuses 0.9994, which rounds to 999 ms', async () => {
+    const wrapper = mountSettings();
+
+    await field(wrapper).setValue('0.9994');
+
+    expect(emitted(wrapper)).toEqual([]);
+    expect(error(wrapper).exists()).toBe(true);
+  });
+
+  it('reports its error to the page, so the page can block Save', async () => {
+    let page!: InvalidFields;
+    const wrapper = mount(
+      {
+        components: { AstrosServoSettings },
+        setup() {
+          page = provideInvalidFields();
+          return { isServo: ref(true) };
+        },
+        template:
+          '<AstrosServoSettings test-id="ch1" enabled :is-servo="isServo" :release-ms="5000" />',
+      },
+      {
+        global: {
+          plugins: [
+            createI18n({
+              legacy: false,
+              locale: 'enUS',
+              fallbackLocale: 'enUS',
+              messages: { enUS },
+            }),
+          ],
+        },
+      },
+    );
+    const input = wrapper.find('[data-testid="ch1-releaseMs"]');
+
+    await input.setValue('150');
+    expect(page.count).toBe(1);
+    await input.setValue('2.5');
+    expect(page.count).toBe(0);
+    await input.setValue('0.5');
+    (wrapper.vm as unknown as { isServo: boolean }).isServo = false;
+    await wrapper.vm.$nextTick();
+    expect(page.count).toBe(0);
+  });
+
+  it('drops an uncommitted edit when the value changes from outside', async () => {
+    const wrapper = mountSettings();
+
+    await keystroke(wrapper, '7');
+    await wrapper.setProps({ releaseMs: 1250 });
+    await field(wrapper).trigger('blur');
+
+    expect((field(wrapper).element as HTMLInputElement).value).toBe('1.3');
     expect(emitted(wrapper)).toEqual([]);
   });
 });

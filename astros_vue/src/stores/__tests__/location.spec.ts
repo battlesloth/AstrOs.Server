@@ -5,6 +5,7 @@ vi.mock('@/api/apiService', () => ({ default: { get: vi.fn(), put: vi.fn() } }))
 
 import apiService from '@/api/apiService';
 import { useLocationStore } from '@/stores/location';
+import { LOCATIONS } from '@/api/endpoints';
 import { Location, ModuleSubType, ModuleType, ReleaseMsProblem } from '@/enums';
 import type { ControllerLocation } from '@/models';
 
@@ -113,5 +114,31 @@ describe('location store — saveLocationsToApi', () => {
     apiPut.mockResolvedValue({ message: 'success' });
 
     expect(await storeWithBody().saveLocationsToApi()).toEqual({ success: true });
+  });
+
+  it('sends every location', async () => {
+    apiPut.mockResolvedValue({ message: 'success' });
+
+    await storeWithBody().saveLocationsToApi();
+
+    expect(apiPut).toHaveBeenCalledWith(LOCATIONS, {
+      coreModule: null,
+      domeModule: null,
+      bodyModule: bodyWithMaestro(),
+    });
+  });
+
+  it('names a refused channel as it was sent, despite edits during the request', async () => {
+    const store = storeWithBody();
+    apiPut.mockImplementation(async () => {
+      store.bodyLocation!.uartModules[0]!.name = 'Renamed meanwhile';
+      throw axiosError(400, refusal);
+    });
+
+    const result = await store.saveLocationsToApi();
+
+    expect(result.success === false && result.releaseMsProblems?.[0]?.channel?.moduleName).toBe(
+      'Maestro A',
+    );
   });
 });

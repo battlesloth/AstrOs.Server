@@ -27,6 +27,8 @@ import AstrosLoadingModal from '@/components/modals/modules/AstrosLoadingModal.v
 import AstrosAddModuleModal from '@/components/modals/modules/AstrosAddModuleModal.vue';
 import AstrosEspModule from '@/components/modules/AstrosEspModule.vue';
 import { useLocationStore } from '@/stores/location';
+import { reportInvalidField } from '@/composables/useInvalidFields';
+import { ref } from 'vue';
 import { Location, ModuleSubType, ModuleType } from '@/enums';
 import type { ControllerLocation, MaestroChannel, MaestroModule } from '@/models';
 import enUS from '@/locales/enUS.json';
@@ -100,7 +102,18 @@ function body(): ControllerLocation {
   } as unknown as ControllerLocation;
 }
 
-function mountView(): VueWrapper {
+// Stands in for the location modules, with one release field per location
+// reporting `invalid`.
+function fieldsReporting(invalid: boolean) {
+  return {
+    setup() {
+      reportInvalidField(ref(invalid));
+      return () => null;
+    },
+  };
+}
+
+function mountView(stubs: Record<string, unknown> = {}): VueWrapper {
   const pinia = createPinia();
   setActivePinia(pinia);
   useLocationStore().setLocation(Location.BODY, body());
@@ -109,6 +122,7 @@ function mountView(): VueWrapper {
     global: {
       plugins: [pinia, i18n],
       stubs: {
+        ...stubs,
         AstrosLayout: { template: '<div><slot name="main" /></div>' },
         AstrosWriteButton: {
           emits: ['click'],
@@ -135,7 +149,7 @@ describe('ModulesView — a stored release time the server would refuse', () => 
   it('is set to 5.0 s once the locations load, with a warning naming each channel', async () => {
     const wrapper = mountView();
 
-    wrapper.findComponent(AstrosLoadingModal).vm.$emit('loaded');
+    wrapper.findComponent(AstrosLoadingModal).vm.$emit('loaded', true);
     await flushPromises();
 
     expect(bodyChannels().map((c) => c.releaseMs)).toEqual([5000, 5000, 5000, 5000]);
@@ -155,11 +169,43 @@ describe('ModulesView — a stored release time the server would refuse', () => 
     ]);
   });
 
+  it('changes nothing after a failed load, whose data may be stale', async () => {
+    const wrapper = mountView();
+
+    wrapper.findComponent(AstrosLoadingModal).vm.$emit('loaded', false);
+    await flushPromises();
+
+    expect(bodyChannels().map((c) => c.releaseMs)).toEqual([5000, 200000, 999, 1500.5]);
+    expect(toast.warning).not.toHaveBeenCalled();
+  });
+
+  it('sends the reset values with the next save', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      apiPut.mockReset().mockResolvedValue({ message: 'success' });
+      const wrapper = mountView();
+      wrapper.findComponent(AstrosLoadingModal).vm.$emit('loaded', true);
+      await flushPromises();
+
+      await wrapper.find('[data-testid="save_module_settings"]').trigger('click');
+      await flushPromises();
+      await vi.advanceTimersByTimeAsync(1000);
+      await flushPromises();
+
+      const body = apiPut.mock.calls[0]![1].bodyModule;
+      const channels = body.uartModules[0].subModule.boards[0].channels;
+      expect(channels.map((c: MaestroChannel) => c.releaseMs)).toEqual([5000, 5000, 5000, 5000]);
+      expect(wrapper.findComponent(AstrosAlertModal).exists()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('warns about nothing when every stored value is accepted', async () => {
     const wrapper = mountView();
     bodyChannels().forEach((c) => (c.releaseMs = 5000));
 
-    wrapper.findComponent(AstrosLoadingModal).vm.$emit('loaded');
+    wrapper.findComponent(AstrosLoadingModal).vm.$emit('loaded', true);
     await flushPromises();
 
     expect(toast.warning).not.toHaveBeenCalled();
@@ -196,6 +242,7 @@ describe('ModulesView — a refused save', () => {
   }
 
   it('lists one message per refused channel', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     const position = { location: 'body', moduleIndex: 0, boardIndex: 0 };
     const alert = await clickSave(
       axiosError(400, {
@@ -222,12 +269,10 @@ describe('ModulesView — a refused save', () => {
       'Body Module, Maestro A, channel 1 (Right Pan): must be from 1.0 to 120.0 s',
       'Body Module, Maestro A, channel 0 (Left Pan): must be a whole number of milliseconds',
       'Body Module, Maestro A, channel 2: must be from 1.0 to 120.0 s',
-      // positions that don't index a channel: the location alone
-      'Body Module: must be from 1.0 to 120.0 s',
-      // an unknown location and code: the closest text
-      'A Maestro channel: must be from 1.0 to 120.0 s',
-      // a code that names an inherited object key
-      'Body Module, Maestro A, channel 1 (Right Pan): must be from 1.0 to 120.0 s',
+      // what the page can't fully name, it can't ask to be fixed: reload
+      'Body Module: the server refused this release time. Reload the page, then try again.',
+      'A Maestro channel: the server refused this release time. Reload the page, then try again.',
+      'Body Module, Maestro A, channel 1 (Right Pan): the server refused this release time. Reload the page, then try again.',
     ]);
   });
 
@@ -241,7 +286,7 @@ describe('ModulesView — a refused save', () => {
     expect(alert.props('details')).toEqual([]);
   });
 
-  it("keeps today's message for any other failure", async () => {
+  it('keeps the axios error message for any other failure', async () => {
     const alert = await clickSave(axiosError(500, { message: 'error' }));
 
     expect(alert.props('message')).toBe('Request failed with status code 500');
@@ -283,5 +328,33 @@ describe('ModulesView — a refused save', () => {
     const alert = wrapper.findComponent(AstrosAlertModal);
     expect(alert.props('message')).toBe('add failed');
     expect(alert.props('details')).toEqual([]);
+  });
+
+  it('refuses to save while a release field shows an error', async () => {
+    apiPut.mockResolvedValue({ message: 'success' });
+    const wrapper = mountView({ AstrosEspModule: fieldsReporting(true) });
+    await flushPromises();
+
+    await wrapper.find('[data-testid="save_module_settings"]').trigger('click');
+    await flushPromises();
+
+    expect(apiPut).not.toHaveBeenCalled();
+    expect(wrapper.findComponent(AstrosAlertModal).props('message')).toBe(
+      'module_view.save_blocked_invalid_release_ms',
+    );
+  });
+
+  it('saves when every release field is valid', async () => {
+    apiPut.mockResolvedValue({ message: 'success' });
+    const wrapper = mountView({ AstrosEspModule: fieldsReporting(false) });
+    await flushPromises();
+
+    await wrapper.find('[data-testid="save_module_settings"]').trigger('click');
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(1000);
+    await flushPromises();
+
+    expect(apiPut).toHaveBeenCalledTimes(1);
+    expect(wrapper.findComponent(AstrosAlertModal).exists()).toBe(false);
   });
 });

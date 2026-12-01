@@ -435,10 +435,12 @@
     "release_ms_channel_named": "{location}, {module}, channel {channel} ({name})",
     "release_ms_unknown_channel": "A Maestro channel",
     "release_ms_reset": "{channel}: the stored release time wasn't valid, so it's now {default} s. Save to keep it.",
-    "save_refused_release_ms": "Nothing was saved. Fix these release times, then save again:",
+    "save_blocked_invalid_release_ms": "Nothing was saved: fix the release times marked in red, then save again.",
+    "save_refused_release_ms": "Nothing was saved. These release times were refused:",
     "save_refused_release_ms_unlisted": "Nothing was saved: the server refused a release time. Reload the page, then try again.",
     "release_ms_out_of_range": "{channel}: must be from {min} to {max} s",
-    "release_ms_not_integer": "{channel}: must be a whole number of milliseconds"
+    "release_ms_not_integer": "{channel}: must be a whole number of milliseconds",
+    "release_ms_refused": "{channel}: the server refused this release time. Reload the page, then try again."
   },
   "modules": {
     "firmware": {

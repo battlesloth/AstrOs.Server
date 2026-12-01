@@ -2,6 +2,7 @@
 import { computed, ref, useId, watch } from 'vue';
 import { RELEASE_MS_DEFAULT, RELEASE_MS_MAX, RELEASE_MS_MIN } from '@/constants/maestro';
 import { msToSecondsText, releaseMsProblem, secondsTextToMs } from '@/utils/maestroReleaseMs';
+import { reportInvalidField } from '@/composables/useInvalidFields';
 
 const props = defineProps({
   testId: {
@@ -36,7 +37,7 @@ const props = defineProps({
     type: Number,
     default: 1500,
   },
-  // whole ms; edited as seconds with one decimal
+  // whole ms; shown as seconds with one decimal, typed seconds round to whole ms
   releaseMs: {
     type: Number,
     default: RELEASE_MS_DEFAULT,
@@ -91,11 +92,16 @@ const releaseRange = {
 // edit is committed (`change`: blur or Enter, which comes before a click on
 // Save) and is in range, so out-of-range text never does, nor an in-range
 // prefix typed on the way to it ("120" on the way to "120.1"). Blur commits
-// too, since editing back to the text the field had on focus fires no
-// `change`, and the error must come back for it.
+// too, since editing back to the text last committed (or held on focus)
+// fires no `change`, and the error must come back for it. Only edited text
+// is committed: the shown text has one decimal, so re-reading an unedited
+// "1.3" would round a stored 1250 to 1300.
 const releaseText = ref(msToSecondsText(props.releaseMs));
 const releaseInvalid = ref(false);
+let releaseEdited = false;
 let lastEmittedReleaseMs: number | null = null;
+// The Modules page blocks Save while this shows an error.
+reportInvalidField(releaseInvalid);
 
 function inRangeMs(text: string): number | null {
   const ms = secondsTextToMs(text);
@@ -106,6 +112,7 @@ function showReleaseMs(ms: number) {
   lastEmittedReleaseMs = null;
   releaseText.value = msToSecondsText(ms);
   releaseInvalid.value = false;
+  releaseEdited = false;
 }
 
 watch(
@@ -128,6 +135,7 @@ watch(
 
 function onReleaseInput(event: Event) {
   releaseText.value = (event.target as HTMLInputElement).value;
+  releaseEdited = true;
   // The error shows on commit and clears as soon as the text is valid.
   if (releaseInvalid.value && inRangeMs(releaseText.value) !== null) {
     releaseInvalid.value = false;
@@ -135,6 +143,9 @@ function onReleaseInput(event: Event) {
 }
 
 function onReleaseChange() {
+  // Unedited and valid: nothing to commit. An error re-checks, so it stays.
+  if (!releaseEdited && !releaseInvalid.value) return;
+  releaseEdited = false;
   const ms = inRangeMs(releaseText.value);
   if (ms === null) {
     releaseInvalid.value = true;
@@ -239,7 +250,6 @@ function onReleaseChange() {
             releaseInvalid ? `${releaseId}-help ${releaseId}-error` : `${releaseId}-help`
           "
           :aria-invalid="releaseInvalid"
-          :aria-errormessage="releaseInvalid ? `${releaseId}-error` : undefined"
           class="input input-bordered input-sm w-20 text-center"
           :class="{ 'input-error': releaseInvalid }"
           @input="onReleaseInput"

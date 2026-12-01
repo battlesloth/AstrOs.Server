@@ -11,9 +11,12 @@ export const RELEASE_MS_MIN = 1000;
 export const RELEASE_MS_MAX = 120000;
 
 // Why a releaseMs is refused. The values are wire codes (the 400 reply and its
-// warn line), mapped to messages by the Vue side (T-015): the server sends
-// codes, not English, and the 400 reply and its warn line never echo the
-// request's own text.
+// warn line): the server sends codes, not English, and the 400 reply and its
+// warn line never echo the request's own text. Mirrored in
+// astros_vue/src/enums/releaseMsProblem.ts; the Modules page maps each code
+// to a message. The Vue specs read this file to pin the codes and
+// ReleaseMsProblemEntry's fields, and locations_controller.ts for the reply's
+// message.
 export enum ReleaseMsProblem {
   // not a finite whole number: a string, null, a fraction, NaN, Infinity…
   NotInteger = 'RELEASE_MS_NOT_INTEGER',

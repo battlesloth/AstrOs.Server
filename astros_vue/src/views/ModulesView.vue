@@ -27,6 +27,7 @@ import { readOnlyReasonCodeFrom } from '@/api/readOnlyInterceptor';
 import { isAxiosError } from 'axios';
 import { SYNC_CONFIG } from '@/api/endpoints';
 import { useToast } from '@/composables/useToast';
+import { provideInvalidFields } from '@/composables/useInvalidFields';
 import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
 import { MINIMUM_FIRMWARE_VERSION } from '@/constants/firmware';
@@ -44,6 +45,8 @@ const { t } = useI18n();
 const showModal = ref<ModalType>(ModalType.LOADING);
 const modalMessage = ref<string>('');
 const modalDetails = ref<string[]>([]);
+// Release fields showing an error; Save is blocked while there are any.
+const invalidFields = provideInvalidFields();
 
 // The error alert, with any lines listed under the message. Every error goes
 // through here, so one alert's lines never show under the next one's message.
@@ -163,27 +166,28 @@ const RELEASE_MS_PROBLEM_KEYS: Record<ReleaseMsProblem, string> = {
 };
 
 function refusedReleaseMsMessage(problem: RefusedReleaseMs): string {
-  let channel: string;
-  if (problem.channel) {
-    channel = releaseMsChannelLabel(problem.channel);
-  } else if (problem.location) {
-    channel = t(`module_view.${problem.location}`);
-  } else {
-    channel = t('module_view.release_ms_unknown_channel');
+  if (problem.code === null || problem.channel === null) {
+    // An unknown code (a newer server) or positions that name no channel:
+    // nothing on the page to fix, so reload.
+    const channel = problem.channel
+      ? releaseMsChannelLabel(problem.channel)
+      : problem.location
+        ? t(`module_view.${problem.location}`)
+        : t('module_view.release_ms_unknown_channel');
+    return t('module_view.release_ms_refused', { channel });
   }
-  // A code from a newer server gets the closest text, out of range.
-  const key = Object.prototype.hasOwnProperty.call(RELEASE_MS_PROBLEM_KEYS, problem.code)
-    ? RELEASE_MS_PROBLEM_KEYS[problem.code as ReleaseMsProblem]
-    : RELEASE_MS_PROBLEM_KEYS[ReleaseMsProblem.OutOfRange];
-  return t(key, {
-    channel,
+  return t(RELEASE_MS_PROBLEM_KEYS[problem.code], {
+    channel: releaseMsChannelLabel(problem.channel),
     min: msToSecondsText(RELEASE_MS_MIN),
     max: msToSecondsText(RELEASE_MS_MAX),
   });
 }
 
-function onLocationsLoaded() {
+// `locationsLoaded` is false when the load failed and the user chose to
+// continue: the store may then hold stale data, which isn't touched.
+function onLocationsLoaded(locationsLoaded: boolean) {
   showModal.value = ModalType.CLOSE_ALL;
+  if (!locationsLoaded) return;
 
   // A stored release time the server would refuse (set by SQL) makes every
   // save answer 400, even on a channel whose field is hidden. Reset it here,
@@ -200,6 +204,12 @@ function onLocationsLoaded() {
 }
 
 async function saveModuleSettings() {
+  // Saving past a field's error would keep the channel's old value while the
+  // field shows the new text (Jeff, 2026-12-01: block it).
+  if (invalidFields.count > 0) {
+    showError('module_view.save_blocked_invalid_release_ms');
+    return;
+  }
   modalMessage.value = 'module_view.saving';
   showModal.value = ModalType.INTERRUPT;
   const result = await locationStore.saveLocationsToApi();
@@ -210,14 +220,16 @@ async function saveModuleSettings() {
   if (result.success) {
     showModal.value = ModalType.CLOSE_ALL;
     modalMessage.value = '';
-  } else if (result.releaseMsProblems?.length === 0) {
-    // The refusal, with no entry this page can read: no empty list.
-    showError('module_view.save_refused_release_ms_unlisted');
   } else if (result.releaseMsProblems) {
-    showError(
-      'module_view.save_refused_release_ms',
-      result.releaseMsProblems.map(refusedReleaseMsMessage),
-    );
+    if (result.releaseMsProblems.length === 0) {
+      // The refusal, with no entry this page can read: no empty list.
+      showError('module_view.save_refused_release_ms_unlisted');
+    } else {
+      showError(
+        'module_view.save_refused_release_ms',
+        result.releaseMsProblems.map(refusedReleaseMsMessage),
+      );
+    }
   } else {
     showError(result.error);
   }

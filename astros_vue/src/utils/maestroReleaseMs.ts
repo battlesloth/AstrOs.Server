@@ -1,14 +1,31 @@
 import { RELEASE_MS_DEFAULT, RELEASE_MS_MAX, RELEASE_MS_MIN } from '@/constants/maestro';
 import { Location, ModuleSubType, ReleaseMsProblem } from '@/enums';
-import type { ControllerLocation, MaestroChannel, MaestroModule } from '@/models';
+import type {
+  LocationCollection,
+  MaestroBoard,
+  MaestroChannel,
+  MaestroModule,
+  UartModule,
+} from '@/models';
+
+// The refused save's envelope, as `PUT /api/locations/` answers it
+// (locations_controller.ts) and each entry's fields (`ReleaseMsProblemEntry`
+// in the API's release_ms.ts). Pinned against the API source by
+// utils/__tests__/maestroReleaseMs.contract.spec.ts.
+export const INVALID_RELEASE_MS_MESSAGE = 'invalid_release_ms';
+export const RELEASE_MS_ENTRY_FIELDS = [
+  'code',
+  'location',
+  'moduleIndex',
+  'boardIndex',
+  'channelIndex',
+] as const;
 
 // The locations the Modules page holds, or sent in a save. The store's refs
 // start as null.
-export interface ReleaseMsLocations {
-  bodyModule?: ControllerLocation | null;
-  coreModule?: ControllerLocation | null;
-  domeModule?: ControllerLocation | null;
-}
+export type ReleaseMsLocations = {
+  [K in keyof LocationCollection]?: LocationCollection[K] | null;
+};
 
 // A Maestro channel, named for a message.
 export interface ReleaseMsChannel {
@@ -18,14 +35,20 @@ export interface ReleaseMsChannel {
   channelName: string;
 }
 
-// One entry of a refused save. `code` is a ReleaseMsProblem unless a newer
-// server sent one this page doesn't know. `location` is null for a location
-// name this page doesn't know; `channel` is null then too, and when the
-// entry's positions don't index a Maestro channel in what was sent.
+// One entry of a refused save. `code` is null for a code this page doesn't
+// know (a newer server). `location` is null for a location name this page
+// doesn't know; `channel` is null then too, and when the entry's positions
+// don't index a Maestro channel in what was sent.
 export interface RefusedReleaseMs {
-  code: ReleaseMsProblem | string;
+  code: ReleaseMsProblem | null;
   location: Location | null;
   channel: ReleaseMsChannel | null;
+}
+
+const PROBLEM_CODES = new Set<unknown>(Object.values(ReleaseMsProblem));
+
+function isReleaseMsProblem(value: unknown): value is ReleaseMsProblem {
+  return PROBLEM_CODES.has(value);
 }
 
 const LOCATION_KEYS = [
@@ -72,9 +95,9 @@ export function resetInvalidReleaseMs(locations: ReleaseMsLocations): ReleaseMsC
 
   for (const [location, key] of LOCATION_KEYS) {
     for (const module of locations[key]?.uartModules ?? []) {
-      if (module.moduleSubType !== ModuleSubType.MAESTRO) continue;
-      for (const board of (module.subModule as MaestroModule).boards) {
-        for (const channel of board.channels) {
+      for (const board of maestroBoards(module)) {
+        for (const channel of board?.channels ?? []) {
+          if (!channel) continue;
           if (channel.releaseMs === undefined || releaseMsProblem(channel.releaseMs) === null) {
             continue;
           }
@@ -92,41 +115,57 @@ export function resetInvalidReleaseMs(locations: ReleaseMsLocations): ReleaseMsC
  * Reads a refused save's reply (`400 { message: 'invalid_release_ms',
  * problems }`, T-013) and finds each problem's channel by its positions in
  * `sent`: the location, then indexes into its `uartModules`, the module's
- * boards and the board's channels. Null when the reply isn't that refusal.
+ * boards and the board's channels. Null when the reply isn't that refusal;
+ * an empty list when it is but holds no entry this page can read (no
+ * `problems` list, or only entries that aren't objects, which are skipped).
+ * An entry it can't fully name (an unknown code, location or position) is
+ * kept, with a console warning.
  */
 export function refusedReleaseMs(
   sent: ReleaseMsLocations,
   reply: unknown,
 ): RefusedReleaseMs[] | null {
   const body = asRecord(reply);
-  if (body?.message !== 'invalid_release_ms') return null;
+  if (body?.message !== INVALID_RELEASE_MS_MESSAGE) return null;
   if (!Array.isArray(body.problems)) return [];
 
   const refused: RefusedReleaseMs[] = [];
   for (const entry of body.problems) {
-    const problem = asRecord(entry);
+    // Read only through the pinned field names, so a renamed field fails to compile here.
+    const problem: RefusalEntry | undefined = asRecord(entry);
     if (!problem) continue;
 
     const known = LOCATION_KEYS.find(([location]) => location === problem.location);
-    refused.push({
-      code: String(problem.code),
+    const refusal: RefusedReleaseMs = {
+      code: isReleaseMsProblem(problem.code) ? problem.code : null,
       location: known ? known[0] : null,
       channel: known ? findChannel(known[0], sent[known[1]], problem) : null,
-    });
+    };
+    if (refusal.code === null || refusal.channel === null) {
+      console.warn('Refused release time the page cannot fully name:', problem);
+    }
+    refused.push(refusal);
   }
   return refused;
 }
 
+// A Maestro module's boards; none for another module, or for one missing them.
+function maestroBoards(module: UartModule | undefined): MaestroBoard[] {
+  if (module?.moduleSubType !== ModuleSubType.MAESTRO) return [];
+  return (module.subModule as MaestroModule | null)?.boards ?? [];
+}
+
+type RefusalEntry = Partial<Record<(typeof RELEASE_MS_ENTRY_FIELDS)[number], unknown>>;
+
 function findChannel(
   location: Location,
-  sentLocation: ControllerLocation | null | undefined,
-  problem: Record<string, unknown>,
+  sentLocation: ReleaseMsLocations[keyof ReleaseMsLocations],
+  problem: RefusalEntry,
 ): ReleaseMsChannel | null {
   const module = sentLocation?.uartModules?.[index(problem.moduleIndex)];
-  if (module?.moduleSubType !== ModuleSubType.MAESTRO) return null;
-  const board = (module.subModule as MaestroModule).boards?.[index(problem.boardIndex)];
+  const board = maestroBoards(module)[index(problem.boardIndex)];
   const channel = board?.channels?.[index(problem.channelIndex)];
-  return channel ? nameChannel(location, module.name, channel) : null;
+  return module && channel ? nameChannel(location, module.name, channel) : null;
 }
 
 // A non-number index reads as -1, which indexes nothing.
@@ -134,7 +173,11 @@ function index(value: unknown): number {
   return typeof value === 'number' ? value : -1;
 }
 
-function nameChannel(location: Location, moduleName: string, channel: MaestroChannel) {
+function nameChannel(
+  location: Location,
+  moduleName: string,
+  channel: MaestroChannel,
+): ReleaseMsChannel {
   return {
     location,
     moduleName,

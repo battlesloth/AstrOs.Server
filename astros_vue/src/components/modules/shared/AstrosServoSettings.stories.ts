@@ -85,7 +85,7 @@ export const Default: Story = {
 };
 
 /**
- * Linear actuator that stays powered 15 s after each move to finish its stroke
+ * Linear actuator that stays powered at least 15 s after each move to finish its stroke
  */
 export const Actuator: Story = {
   args: {

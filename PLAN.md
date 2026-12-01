@@ -68,11 +68,19 @@ Spec: `.docs/specs/20261122-0847-per-channel-servo-release-design.md` (approved 
 
 ## Backlog (unscheduled candidates)
 
-From the T-015 pre-commit review (2026-12-01):
+From the T-015 pre-commit and pre-push reviews (2026-12-01):
 
+- **A load reset is an unsaved change shown only by toasts, and Sync ignores it.** After the Modules page resets a stored refused release time to 5.0 s, nothing marks the page unsaved, and Sync (which reads the database) sends the stored value. The toast doesn't show the old value either (an actuator set to 200 s by SQL loses it on save). A banner kept until the save succeeds, the old value in the text, or a warning on Sync before Save would close it.
+- **Save failures other than the release-time refusal show raw axios text** ("Request failed with status code 500"), and a 500 can follow a partial save (each location is written separately). A read-only 503 or a 401 also gets this alert on top of the interceptor's own handling, which `syncModuleSettings` already filters. Pre-existing.
+- **A refusal with some unreadable entries lists only the readable ones**, so the next save is refused again with the "unlisted" text. Count the skipped entries in the list.
+- **The blocked-save alert doesn't name the channels or open their accordion.** The field knows only its own text, not its location or module.
+- **The Modules page's messages assume Save works.** "Save to keep it" shows even when Save is disabled (read-only mode or a job lock), and "Reload the page" doesn't say unsaved edits are lost.
+- **The alert modal isn't announced** (no `role="alertdialog"`, `aria-labelledby` or focus move), and every release field has the same accessible name across 24 channels × N modules. For the a11y pass.
+- **`UartModule.subModule` is `unknown`**, so every `subModule as MaestroModule` is unchecked. A union keyed on `moduleSubType` would remove the casts.
+- **The release-time refusal rules are copied by hand** (Vue's `releaseMsProblem` and `resetInvalidReleaseMs` mirror the API's); only the constants, codes, message and entry fields are pinned. A shared value → code table read by both projects' specs would pin the rules too.
 - **Many reset release times stack many toasts.** The Modules page's load fix shows one 10 s warning per channel (Jeff, 2026-12-01). A bulk SQL value across 24×N channels stacks dozens. Cap at a few named channels plus one summary, if it ever bites.
 - **Channel labels repeat default names.** Channels made by `useModuleManagement` are named `Channel N`, so release-time messages read "…, channel 1 (Channel 1)".
-- **Lowering a Maestro's channel count leaves one hidden channel enabled.** `onChannelCountChange` (`AstrosMaestroModule.vue`) loops `i > listSize`, so index `listSize` stays enabled but is hidden by `v-show`. Pre-existing.
+- **Lowering a Maestro's channel count leaves one hidden channel enabled.** `onChannelCountChange` (`AstrosMaestroModule.vue`) loops `i > listSize`, so index `listSize` stays enabled but is hidden by `v-show`, and probably still reaches the saved config. Pre-existing. Since T-015 it can also block Save invisibly: a release error typed on that channel before lowering the count stays registered, and nothing on screen is red until the count is raised again.
 - **The Maestro servo row overflows at phone width.** At 375 px the Min/Max/Home inputs run past the edge (seen in the T-015 Storybook check). Pre-existing.
 - **The toast container has no `aria-live`**, so screen readers don't announce toasts. Pre-existing; for the a11y pass.
 

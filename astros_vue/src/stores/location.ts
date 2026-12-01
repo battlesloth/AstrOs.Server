@@ -5,7 +5,11 @@ import { Location } from '@/enums';
 import apiService from '@/api/apiService';
 import { LOCATIONS, LOCATIONS_LOAD } from '@/api/endpoints';
 import { isAxiosError } from 'axios';
-import { refusedReleaseMs, type RefusedReleaseMs } from '@/utils/maestroReleaseMs';
+import {
+  refusedReleaseMs,
+  type RefusedReleaseMs,
+  type ReleaseMsLocations,
+} from '@/utils/maestroReleaseMs';
 
 export type SaveLocationsResult =
   | { success: true }
@@ -44,13 +48,15 @@ export const useLocationStore = defineStore('location', () => {
   }
 
   async function saveLocationsToApi(): Promise<SaveLocationsResult> {
-    // A refusal's positions index what was sent. The page's saving modal
-    // blocks edits until the reply arrives.
-    const sent = {
-      coreModule: coreLocation.value,
-      domeModule: domeLocation.value,
-      bodyModule: bodyLocation.value,
-    };
+    // A refusal's positions index what was sent, so send a copy: the saving
+    // overlay stops the mouse, but not edits made from the keyboard.
+    const sent: ReleaseMsLocations = JSON.parse(
+      JSON.stringify({
+        coreModule: coreLocation.value,
+        domeModule: domeLocation.value,
+        bodyModule: bodyLocation.value,
+      }),
+    );
     try {
       isSaving.value = true;
 

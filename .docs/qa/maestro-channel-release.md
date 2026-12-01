@@ -155,23 +155,30 @@ freshly loaded Modules page with the body location's accordion open.
     `:15000`. Move the channel with the servo test, then leave it. Expected:
     the master logs `Turning off servo <n>` about 15 s after the last move; a
     channel left at 5.0 still turns off about 5 s after its move.
-15. **Out of range is refused in the form.** On a servo channel showing
-    `5.0`, type `0.9` and press Tab. Expected: a red outline and "Enter a time
-    from 1.0 to 120.0 s." under the field (a screen reader announces it). Type
-    `120.1` (passing through `1`, `12` and `120` on the way) and press Tab: the
-    same error. Click **Save** while it shows. Expected: the save succeeds and
-    the SQL in case 14 still gives `5000`. No part of the edit reached the
-    page's data, not even the `120` typed on the way. Type `2.5`. Expected:
-    the error clears as you type. Press Tab and **Save**: `2500`.
+15. **Out of range is refused, and blocks Save.** On a servo channel
+    showing `5.0`, type `0.9` and press Tab. Expected: a red outline and
+    "Enter a time from 1.0 to 120.0 s." under the field (a screen reader
+    announces it). Type `120.1` (passing through `1`, `12` and `120` on the
+    way) and press Tab: the same error. Click **Save**. Expected: an alert,
+    "Nothing was saved: fix the release times marked in red, then save
+    again.", and case 14's query with this channel's id still gives `5000`.
+    Close the alert, collapse that location's accordion and click **Save**
+    again: the same alert. Close it and reopen the accordion. Switch the
+    channel to Output and back to Servo. Expected: `5.0` and no error (not
+    even the `120` typed on the way reached the page's data). Type `0.9`,
+    press Tab, then type `2.5`. Expected: the error clears as you type. Press
+    Tab and **Save**: `2500`.
 16. **Hiding the field keeps the value.** Set a channel to `15.0`, switch it to
     **Output**, then back to **Servo**. Expected: the field shows `15.0`.
-    Switch to Output, click **Save**, and check the SQL in case 14: still
-    `15000`. Back on Servo, type `0.9` and press Tab (the error shows), then
+    Switch to Output, click **Save**, and run case 14's query with this
+    channel's id: `15000`. Back on Servo, type `0.9` and press Tab (the error shows), then
     switch to Output and back to Servo. Expected: `15.0` and no error.
 17. **A reload shows what was saved.** Type `7.5`, **Save**, reload. Expected:
     `7.5`. Then type `1.25`, **Save**, reload. Expected: `1.3` on screen,
     while the SQL gives `1250` (the field shows one decimal; the stored value
-    is the rounded ms).
+    is the rounded ms). Click into the field, press Tab without typing, and
+    **Save**. Expected: the SQL still gives `1250` (an unedited field writes
+    nothing).
 18. **Keyboard and labels.** Click the "Release after (s)" label. Expected: the
     field takes focus. With a screen reader, the field is read with its label
     and the help text.
@@ -190,8 +197,8 @@ freshly loaded Modules page with the body location's accordion open.
     The form and case 19 keep bad values out, so set one through the page's
     store in the browser console (dev server only):
     `const s = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('location'); s.bodyLocation.uartModules.find((m) => m.moduleSubType === 104).subModule.boards[0].channels[1].releaseMs = 999;`
-    then click **Save**. Expected: an alert, "Nothing was saved. Fix these
-    release times, then save again:", listing "Body Module, <module>, channel
+    then click **Save**. Expected: an alert, "Nothing was saved. These
+    release times were refused:", listing "Body Module, <module>, channel
     1 (<name>): must be from 1.0 to 120.0 s"; every location still reads
     `qa-marker` (case 9's check). Close it and, without reloading, make a
     different save fail: stop the API and click **Save**. Expected: the alert
