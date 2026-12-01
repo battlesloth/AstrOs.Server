@@ -66,4 +66,20 @@
 
 ## Implementation checklist
 
-<!-- Added when work starts. -->
+Builder's choices (2026-12-01):
+
+- A GPIO channel number or UART `idx` that isn't an integer ≥ 0 joins `randomSpanProblems`' list today, so it is tagged `SPAN_PARAMETERS_INVALID`. The table has no row for it, and both come from module config, which holds integers in practice.
+- `randomSpanCommand` returns the command or `{ reason, details }`. The details are the existing log strings, so the `warn` line doesn't change.
+- `skippedSpans()` hands out the array of the last call, and `convertScript` replaces it instead of emptying it, so a list already read isn't changed by the next call.
+- Vue doesn't mirror `SpanSkipReason`: nothing in Vue reads the reason (per-span detail is out of scope), so `SkippedSpan.reason` is a `string` there. A reply without `skipped` counts as none, as T-014's sync does.
+- The warning stays up 10 s, like T-014's sync warnings: it is the only sign that a span won't play. One i18n key, `scripts_view.upload_skipped_spans`, serves both callers.
+- To check in the QA walk: the toast container (`z-50`) sits under DaisyUI's open modal (`z-index: 999`), so the test modal's warning may show behind its backdrop.
+
+- [ ] RED → GREEN: `SpanSkipReason` and `SkippedSpan`; `skippedSpans()` reports each reason from a staged span (`script_converter.test.ts`), nothing for a valid span, every skip in a script, and a reset between calls. Mutation: drop the reset
+- [ ] RED → GREEN: `uploadScript` answers `{ message: 'success', skipped }` (route test)
+- [ ] RED → GREEN: the store returns `skipped` (empty when absent); `ScriptsView` and `AstrosScriptTestModal` warn only when it isn't empty
+- [ ] i18n key; QA case in `.docs/qa/random-span-events.md`
+- [ ] Pre-commit: API, Vue and smoke gates; code review
+- [ ] Pre-push `/pr-review-toolkit:review-pr`
+- [ ] By-hand Verification on a dev-DB copy; QA walk with Jeff
+- [ ] PLAN.md close-out at merge
