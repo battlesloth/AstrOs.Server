@@ -1,6 +1,6 @@
 # T-014: Send release times, and refuse config sync to firmware older than 1.3.0
 
-<!-- File: .docs/tasks/T-014-config-sync-gate.md. Branch: feature/T-014-config-sync-gate. PR title: "T-014: Send release times, and refuse config sync to firmware older than 1.3.0". -->
+<!-- File: .docs/tasks/completed/T-014-config-sync-gate.md. Branch: feature/T-014-config-sync-gate. PR title: "T-014: Send release times, and refuse config sync to firmware older than 1.3.0". -->
 
 ## Context
 
@@ -140,4 +140,4 @@ Rig: master (body, 24-channel Maestro) and padawan Ashoka (core) on ESP `develop
 - [x] Re-walk with Jeff: gating cases 1–2, 9, 12, 13 (2026-11-30, on `1e0053dc`)
 - [x] PR #143 review (Copilot): a test that an unassigned controller the master NAKs is forgotten; sync trusts only versions received within the watchdog timeout (`freshFirmwareVersions`, replacing the watchdog-DOWN delete; Jeff, option A). Mutation-checked: the age check dropped, and `<` for `<=`
 - [x] Bench with Jeff: QA case 14 (Sync with the master in discovery mode, after polls from an unassigned padawan; 2026-11-30, on `75854524`)
-- [ ] PLAN.md close-out at merge
+- [x] PLAN.md close-out at merge (PR #143, merged 2026-12-01)
