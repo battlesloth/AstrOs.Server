@@ -31,6 +31,7 @@
 - **Spec file:** `components/modules/shared/__tests__/AstrosServoSettings.spec.ts`.
 - **From the T-013 reviews (2026-11-26):**
   - **The refused save.** `stores/location.ts` `saveLocationsToApi` keeps only the axios message, so a 400 `invalid_release_ms` shows as "Request failed with status code 400". Show an i18n message for each problem in the 400 (its code, and the channel found by its positions), not the axios message. A stored value outside the range (set by SQL before this task) loads into the model, and the page sends it back, so every save of every location answers 400 until it is fixed. That includes a digital or disabled channel, where the field is hidden. Give the operator a way out.
+    - **The way out (Jeff, 2026-12-01): fix it on load.** When the Modules page has loaded its locations, every Maestro channel whose stored `releaseMs` the server would refuse (not a whole number, or outside the range) is set to `RELEASE_MS_DEFAULT` (5.0 s) in the page. That covers servo, digital and disabled channels, and channels past the board's channel count. A warning toast names each channel, and the next save writes the value. Chosen over a "Reset to 5.0 s" button in the refusal, and over showing the field on hidden channels, which can't reach a channel past the channel count. The refusal message stays as the backstop.
   - **The components' local channel types.** `AstrosMaestroChannel.vue` (`MaestroChannel`) and `AstrosMaestroModule.vue` (`MaestroChannelType`, `MaestroBoard`, `MaestroModule`) declare their own interfaces without `releaseMs`. Replace them with `import type { … } from '@/models'`, not by adding the field to the copies. The server stores 5000 for a channel saved without the field, so a rebuild that drops it would reset a custom value with no error: today the type select spreads the channel and the other fields are edited in place.
   - **A component test that an edit keeps `releaseMs`:** e.g. switching a channel's type keeps `releaseMs: 15000`.
 - **QA plan:** add the UI cases to `.docs/qa/maestro-channel-release.md` (created by T-013 with the API-level cases):
@@ -52,7 +53,7 @@
   - loading `releaseMs: 15000` shows 15.0
 - [ ] Mutation check: drop the range guard and see the 0.9 test fail.
 - [ ] The Vue mirror of `ReleaseMsProblem` matches the API's (a spec reading the API source, as `constants/__tests__/maestro.spec.ts` does).
-- [ ] A refused save (`invalid_release_ms`) shows a message per code naming the channel found by its positions, and a stored out-of-range value on a channel whose field is hidden can still be fixed from the page.
+- [ ] A refused save (`invalid_release_ms`) shows a message per code naming the channel found by its positions, and a stored out-of-range value on a channel whose field is hidden can still be fixed from the page (on load, set to 5.0 s with a warning naming the channel; Jeff, 2026-12-01).
 - [ ] The Maestro components use the model types, and a spec shows that editing a channel keeps its `releaseMs`.
 - [ ] Both stories render.
 - [ ] The QA plan's UI cases are added.
@@ -72,4 +73,17 @@
 
 ## Implementation checklist
 
-<!-- Added when work starts. -->
+Builder's choices (2026-12-01): this form has no error style yet, so the range error uses DaisyUI's `input-error` and a line of text with `role="alert"`. The range is judged on the rounded ms, the value the server checks, so 0.9996 s saves as 1000. The refusal's problems are listed in the existing save-error alert, which gains an optional list. The load fix runs in the Modules page's `onLocationsLoaded`, not the store, because the scripter loads locations through the same store and never saves them.
+
+- [ ] RED → GREEN: `enums/releaseMsProblem.ts` mirrors the API's `ReleaseMsProblem` (`enums/__tests__/releaseMsProblem.spec.ts` reads the API source)
+- [ ] RED → GREEN: pure helpers in `utils/maestroReleaseMs.ts`: `releaseMsProblem`, seconds text ↔ ms, `resetInvalidReleaseMs` (every channel, including past the channel count), and resolving a refusal's positions to a channel
+- [ ] RED → GREEN: the field in `AstrosServoSettings.vue` (`__tests__/AstrosServoSettings.spec.ts`): hidden or shown with `isServo`, 7.5 → 7500, 1.25 → 1250, 0.9 and 120.1 emit nothing and show the error, 15000 shows 15.0. Mutation: drop the range guard
+- [ ] RED → GREEN: the Maestro components use the model types; switching a channel's type keeps `releaseMs: 15000`
+- [ ] RED → GREEN: the refused save: the store returns the problems resolved to channels; the Modules page lists one message per problem; other failures keep today's message
+- [ ] RED → GREEN: the load fix in `ModulesView`: a refused value becomes 5000, with one warning per channel
+- [ ] i18n keys; stories (default 5.0, actuator 15.0)
+- [ ] QA plan `.docs/qa/maestro-channel-release.md`: preconditions and the UI cases, plus the load fix
+- [ ] Pre-commit: vue gates (format, lint, build, tests); code review
+- [ ] Pre-push `/pr-review-toolkit:review-pr`
+- [ ] Storybook check; bench and QA walk with Jeff
+- [ ] PLAN.md close-out at merge
