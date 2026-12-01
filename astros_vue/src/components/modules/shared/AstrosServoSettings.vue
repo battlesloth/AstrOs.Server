@@ -186,10 +186,10 @@ function onReleaseChange() {
       </div>
     </div>
 
-    <!-- Second Row: Servo Settings (only if isServo) -->
+    <!-- Second Row: Servo Settings (only if isServo); wraps on narrow screens -->
     <div
       v-if="isServo"
-      class="flex items-center gap-4 min-w-87.5 grow"
+      class="flex flex-wrap items-start gap-x-4 gap-y-2 min-w-87.5 grow"
     >
       <div class="flex items-center gap-2">
         <span class="text-sm">{{ $t('servo.min_pulse') }}</span>
@@ -223,55 +223,58 @@ function onReleaseChange() {
           class="input input-bordered input-sm w-16 text-center"
         />
       </div>
-    </div>
-
-    <!-- Third Row: release time (only if isServo) -->
-    <div
-      v-if="isServo"
-      class="w-full"
-    >
-      <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <label
-          :for="releaseId"
-          class="text-sm"
+      <div class="grow"></div>
+      <!-- The release field and its error, stacked so the error sits under
+           the field. The help text is the browser's own tooltip (`title`):
+           the channel list scrolls inside collapsing panels, which clip CSS
+           tooltips. The sr-only copy is what aria-describedby reads. -->
+      <div class="flex flex-col gap-1">
+        <div
+          class="flex items-center gap-2"
+          :title="$t('servo.release_help')"
         >
-          {{ $t('servo.release_after') }}
-        </label>
-        <input
-          :id="releaseId"
-          :data-testid="`${testId}-releaseMs`"
-          :value="releaseText"
-          type="number"
-          inputmode="decimal"
-          :min="releaseRange.min"
-          :max="releaseRange.max"
-          step="0.1"
-          :aria-describedby="
-            releaseInvalid ? `${releaseId}-help ${releaseId}-error` : `${releaseId}-help`
-          "
-          :aria-invalid="releaseInvalid"
-          class="input input-bordered input-sm w-20 text-center"
-          :class="{ 'input-error': releaseInvalid }"
-          @input="onReleaseInput"
-          @change="onReleaseChange"
-          @blur="onReleaseChange"
-        />
-        <span
-          :id="`${releaseId}-help`"
-          class="text-xs opacity-70"
+          <label
+            :for="releaseId"
+            class="text-sm cursor-help"
+          >
+            {{ $t('servo.release_after') }}
+          </label>
+          <input
+            :id="releaseId"
+            :data-testid="`${testId}-releaseMs`"
+            :value="releaseText"
+            type="number"
+            inputmode="decimal"
+            :min="releaseRange.min"
+            :max="releaseRange.max"
+            step="0.1"
+            :aria-describedby="
+              releaseInvalid ? `${releaseId}-help ${releaseId}-error` : `${releaseId}-help`
+            "
+            :aria-invalid="releaseInvalid"
+            class="input input-bordered input-sm w-20 text-center"
+            :class="{ 'input-error': releaseInvalid }"
+            @input="onReleaseInput"
+            @change="onReleaseChange"
+            @blur="onReleaseChange"
+          />
+          <span
+            :id="`${releaseId}-help`"
+            class="sr-only"
+          >
+            {{ $t('servo.release_help') }}
+          </span>
+        </div>
+        <p
+          v-if="releaseInvalid"
+          :id="`${releaseId}-error`"
+          :data-testid="`${testId}-releaseMs-error`"
+          role="alert"
+          class="text-error text-xs"
         >
-          {{ $t('servo.release_help') }}
-        </span>
+          {{ $t('servo.release_range_error', releaseRange) }}
+        </p>
       </div>
-      <p
-        v-if="releaseInvalid"
-        :id="`${releaseId}-error`"
-        :data-testid="`${testId}-releaseMs-error`"
-        role="alert"
-        class="text-error text-xs mt-1"
-      >
-        {{ $t('servo.release_range_error', releaseRange) }}
-      </p>
     </div>
   </div>
 </template>

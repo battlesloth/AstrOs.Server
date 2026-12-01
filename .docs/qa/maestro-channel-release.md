@@ -144,9 +144,11 @@ ESP T-010 (1.3.0+) for case 14, and the setup above. Each case starts on a
 freshly loaded Modules page with the body location's accordion open.
 
 13. **Shown on servo channels only.** On a Maestro channel set to **Servo**,
-    expected: a "Release after (s)" field under Min/Max/Home showing `5.0`,
-    with the help text beside it. Set the type to **Output**. Expected: the
-    field is hidden (the inverted checkbox reads "Default High"). Set it to
+    expected: a "Release after (s)" field at the end of the Min/Max/Home row
+    showing `5.0` (on a narrow screen it may wrap to the next line).
+    Hovering over the label or field shows the help text as the browser's
+    tooltip, fully on screen. Set the type to **Output**. Expected: the field
+    is hidden (the inverted checkbox reads "Default High"). Set it to
     **Disabled**. Expected: no settings at all.
 14. **A longer release reaches the controller.** On a servo channel (e.g.
     Right Pan), type `15`, click **Save**, then **Sync**. Expected: no error;
@@ -181,7 +183,7 @@ freshly loaded Modules page with the body location's accordion open.
     nothing).
 18. **Keyboard and labels.** Click the "Release after (s)" label. Expected: the
     field takes focus. With a screen reader, the field is read with its label
-    and the help text.
+    and the help text, the help text once.
 19. **A stored refused value is reset on load.** With the API running, set
     three values the server refuses, one on a servo channel, one on an Output
     channel, and one on a channel past the board's channel count (lower the

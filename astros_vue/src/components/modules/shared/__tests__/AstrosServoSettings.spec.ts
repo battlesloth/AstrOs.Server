@@ -41,6 +41,12 @@ describe('AstrosServoSettings — release time', () => {
     expect(label.text()).toBe(enUS.servo.release_after);
     const help = wrapper.find(`#${input.attributes('aria-describedby')}`);
     expect(help.text()).toBe(enUS.servo.release_help);
+    // On screen it's the browser's tooltip over the label and field; the
+    // described-by copy is for screen readers.
+    expect(help.classes()).toContain('sr-only');
+    for (const el of [label.element, input.element]) {
+      expect(el.closest('[title]')?.getAttribute('title')).toBe(enUS.servo.release_help);
+    }
   });
 
   it('shows a loaded 15000 ms as 15.0', () => {
