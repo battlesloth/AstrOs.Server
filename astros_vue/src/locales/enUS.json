@@ -378,7 +378,10 @@
     "home_position": "Home µs",
     "min_pulse": "Min µs",
     "max_pulse": "Max µs",
-    "name": "Name"
+    "name": "Name",
+    "release_after": "Release after (s)",
+    "release_help": "Stays powered at least this long after each move; slower moves stay on for their travel time.",
+    "release_range_error": "Enter a time from {min} to {max} s."
   },
   "uart": {
     "channel_1": "Channel 1",
@@ -427,7 +430,17 @@
     "sync_failed": "Controllers sync failed.",
     "sync_skipped_below_minimum": "{controller}: firmware {version} is older than {minimum}, update its firmware first",
     "sync_skipped_version_unknown": "{controller} hasn't reported its firmware version. Check that it's connected, then try again.",
-    "controller_select": "Controller Select"
+    "controller_select": "Controller Select",
+    "release_ms_channel": "{location}, {module}, channel {channel}",
+    "release_ms_channel_named": "{location}, {module}, channel {channel} ({name})",
+    "release_ms_unknown_channel": "A Maestro channel",
+    "release_ms_reset": "{channel}: the stored release time wasn't valid, so it's now {default} s. Save to keep it.",
+    "save_blocked_invalid_release_ms": "Nothing was saved: fix the release times marked in red, then save again.",
+    "save_refused_release_ms": "Nothing was saved. These release times were refused:",
+    "save_refused_release_ms_unlisted": "Nothing was saved: the server refused a release time. Reload the page, then try again.",
+    "release_ms_out_of_range": "{channel}: must be from {min} to {max} s",
+    "release_ms_not_integer": "{channel}: must be a whole number of milliseconds",
+    "release_ms_refused": "{channel}: the server refused this release time. Reload the page, then try again."
   },
   "modules": {
     "firmware": {

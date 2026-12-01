@@ -3,9 +3,12 @@ withDefaults(
   defineProps<{
     message: string;
     title?: string;
+    // already-translated lines listed under the message
+    details?: string[];
   }>(),
   {
     title: 'modals.alert.title',
+    details: () => [],
   },
 );
 
@@ -26,6 +29,17 @@ const closeModal = () => {
         <div class="flex justify-center">
           <span class="text-lg text-center">{{ $t(message) }}</span>
         </div>
+        <ul
+          v-if="details.length"
+          class="list-disc pl-5 mt-4 space-y-1 text-sm"
+        >
+          <li
+            v-for="(detail, i) in details"
+            :key="i"
+          >
+            {{ detail }}
+          </li>
+        </ul>
       </div>
       <div class="modal-action">
         <button

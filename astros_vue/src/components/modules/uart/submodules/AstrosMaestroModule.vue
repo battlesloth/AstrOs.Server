@@ -1,32 +1,9 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
+import type { MaestroModule } from '@/models';
 import type { UartModule } from '@/models/controllers/modules/uart/uartModule';
 import type { ServoTestEvent } from '@/models/events';
 import AstrosMaestroChannel from './AstrosMaestroChannel.vue';
-
-// MaestroChannel interface
-interface MaestroChannelType {
-  id: string;
-  channelNumber: number;
-  enabled: boolean;
-  channelName: string;
-  isServo: boolean;
-  inverted: boolean;
-  minPos: number;
-  maxPos: number;
-  homePos: number;
-}
-
-// MaestroBoard interface
-interface MaestroBoard {
-  channelCount: number;
-  channels: MaestroChannelType[];
-}
-
-// MaestroModule interface
-interface MaestroModule {
-  boards: MaestroBoard[];
-}
 
 const module = defineModel<UartModule>('module', { required: true });
 

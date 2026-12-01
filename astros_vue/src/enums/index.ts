@@ -7,3 +7,4 @@ export * from './modules';
 export * from './scripter';
 export * from './scripts';
 export * from './configSyncSkipReason';
+export * from './releaseMsProblem';

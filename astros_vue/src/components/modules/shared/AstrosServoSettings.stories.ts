@@ -20,6 +20,7 @@ const meta = {
     minPulse: 500,
     maxPulse: 2500,
     homePosition: 1500,
+    releaseMs: 5000,
   },
   tags: ['autodocs'],
   argTypes: {
@@ -51,6 +52,10 @@ const meta = {
       control: 'number',
       description: 'Home position pulse width in microseconds',
     },
+    releaseMs: {
+      control: 'number',
+      description: 'Minimum powered time after each move, in ms (edited as seconds)',
+    },
     testId: {
       control: 'text',
       description: 'Test ID prefix for testing',
@@ -74,6 +79,24 @@ export const Default: Story = {
     minPulse: 500,
     maxPulse: 2500,
     homePosition: 1500,
+    releaseMs: 5000,
+    testId: 'test',
+  },
+};
+
+/**
+ * Linear actuator that stays powered at least 15 s after each move to finish its stroke
+ */
+export const Actuator: Story = {
+  args: {
+    enabled: true,
+    name: 'Periscope lift',
+    invert: false,
+    isServo: true,
+    minPulse: 1000,
+    maxPulse: 2000,
+    homePosition: 1000,
+    releaseMs: 15000,
     testId: 'test',
   },
 };
@@ -157,6 +180,7 @@ export const Interactive: Story = {
         minPulse: { value: 500 },
         maxPulse: { value: 2500 },
         homePosition: { value: 1500 },
+        releaseMs: { value: 5000 },
       };
 
       return { settings };
@@ -172,6 +196,7 @@ export const Interactive: Story = {
                         v-model:min-pulse="settings.minPulse.value"
                         v-model:max-pulse="settings.maxPulse.value"
                         v-model:home-position="settings.homePosition.value"
+                        v-model:release-ms="settings.releaseMs.value"
                         test-id="test"
                     />
                 </div>
@@ -183,6 +208,7 @@ export const Interactive: Story = {
                         <li>Min Pulse: {{ settings.minPulse.value }}μS</li>
                         <li>Max Pulse: {{ settings.maxPulse.value }}μS</li>
                         <li>Home: {{ settings.homePosition.value }}μS</li>
+                        <li>Release: {{ settings.releaseMs.value }} ms</li>
                     </ul>
                 </div>
             </div>
