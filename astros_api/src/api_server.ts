@@ -1397,8 +1397,9 @@ export class ApiServer {
       data: msg,
     });
 
+    // Spans sent as buffers (T-010): the upload still goes out, and Vue warns.
     res.status(200);
-    res.json({ message: 'success' });
+    res.json({ message: 'success', skipped: cvtr.skippedSpans() });
   }
 
   private async runPlaylist(req: any, res: any, next: any) {

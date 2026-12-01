@@ -7,8 +7,10 @@ import { useScripterStore } from '@/stores/scripter';
 import { useLocationStore } from '@/stores/location';
 import { useI18n } from 'vue-i18n';
 import AstrosWriteButton from '@/components/common/AstrosWriteButton.vue';
+import { useSkippedSpansWarning } from '@/composables/useSkippedSpansWarning';
 
 const { t } = useI18n();
+const warnSkippedSpans = useSkippedSpansWarning();
 
 interface Caption {
   str: string;
@@ -181,7 +183,10 @@ onMounted(async () => {
     scripterStore.markUploading(assigned);
 
     try {
-      await scriptStore.uploadScript(props.scriptId);
+      const result = await scriptStore.uploadScript(props.scriptId);
+      if (result.success) {
+        warnSkippedSpans(result.skipped);
+      }
     } catch (err) {
       console.error(err);
       status.value = t('modals.script_test.failed');

@@ -1,6 +1,6 @@
 import apiService from '@/api/apiService';
 import { SCRIPTS, SCRIPTS_ALL, SCRIPTS_COPY, SCRIPTS_RUN, SCRIPTS_UPLOAD } from '@/api/endpoints';
-import type { Script, ScriptStatus } from '@/models';
+import type { Script, ScriptStatus, SkippedSpan } from '@/models';
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 
@@ -60,11 +60,17 @@ export const useScriptsStore = defineStore('scripts', () => {
 
   async function uploadScript(scriptId: string) {
     try {
-      await apiService.get(SCRIPTS_UPLOAD, { id: scriptId });
-      return { success: true };
+      const reply = await apiService.get(SCRIPTS_UPLOAD, { id: scriptId });
+      // Random spans the server sent as buffers (T-010). A server from before
+      // T-010 sends no list, which means none were reported.
+      const skipped: SkippedSpan[] = Array.isArray(reply?.skipped) ? reply.skipped : [];
+      return { success: true as const, skipped };
     } catch (error) {
       console.error('Failed to upload script:', error);
-      return { success: false, error: error instanceof Error ? error.message : String(error) };
+      return {
+        success: false as const,
+        error: error instanceof Error ? error.message : String(error),
+      };
     }
   }
 

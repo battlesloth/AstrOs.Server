@@ -25,11 +25,23 @@ import { v4 as uuid } from 'uuid';
 import { logger } from '../logger.js';
 import { ScriptRepository } from '../dal/repositories/script_repository.js';
 import { randomSpanProblems } from './random_span_validation.js';
+import { SkippedSpan, SpanSkipReason } from './span_skip_reason.js';
 
 interface IUartValues {
   idx: number;
   ch: number;
   baud: number;
+}
+
+// Why a random span can't be sent: the code reported in the upload reply, and
+// the details for the warn line only.
+interface SpanSkip {
+  reason: SpanSkipReason;
+  details: string[];
+}
+
+function spanSkip(reason: SpanSkipReason, details: string[]): SpanSkip {
+  return { reason, details };
 }
 
 export interface ISingleCommand {
@@ -65,6 +77,9 @@ export class ScriptConverter {
   gpioChannelNumberMap: Map<string, number>;
   // the script being converted, for log lines
   private scriptId = '';
+  // convertScript replaces this list rather than emptying it, so one already
+  // handed out by skippedSpans() doesn't change
+  private skipped: SkippedSpan[] = [];
   modulesMap: Map<string, ModuleClassType>;
 
   constructor(private readonly scriptRepo: ScriptRepository) {
@@ -161,6 +176,12 @@ export class ScriptConverter {
     return script;
   }
 
+  // The random spans the last convertScript call sent as buffers. Empty when
+  // the conversion threw: no controller gets any command then (an empty map).
+  public skippedSpans(): readonly SkippedSpan[] {
+    return this.skipped;
+  }
+
   /**
    * Convert a script to a string of commands for uploading to the controllers
    * @param scriptId
@@ -171,6 +192,7 @@ export class ScriptConverter {
     const eventMap = new Map<string, Map<number, Array<ScriptEvent>>>();
 
     this.scriptId = scriptId;
+    this.skipped = [];
     this.gpioChannelNumberMap.clear();
     this.scriptChannelMap.clear();
     this.scriptChannelModuleMap.clear();
@@ -202,6 +224,8 @@ export class ScriptConverter {
 
       return result;
     } catch (err) {
+      // spans recorded before the throw weren't sent as buffers either
+      this.skipped = [];
       logger.error(`Exception converting script${scriptId}: ${err}`);
       return new Map<string, string>();
     }
@@ -626,40 +650,51 @@ export class ScriptConverter {
   // A span that can't be sent becomes a buffer with the same delay, so the
   // events after it keep their times. Never throws: a throw in convertScript
   // empties every controller's upload.
-  convertRandomSpanEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
+  private convertRandomSpanEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
     // both already ms; rounded once, so validation and the wire see the same value
     const spanMs = Math.round(Number(evt.endTime) - evt.time);
 
-    let result: string | string[];
+    let result: string | SpanSkip;
     try {
       result = this.randomSpanCommand(evt, spanMs, timeTillNextEvent);
     } catch (err) {
       // stored JSON can hold values that throw on Math.round or interpolation;
       // logged at error with the stack in case it is a converter bug instead
       logger.error({ err }, `${this.TAG}: converting random span ${evt.id} threw`);
-      result = [`unexpected error: ${err instanceof Error ? err.message : 'unknown'}`];
+      result = spanSkip(SpanSkipReason.SPAN_CONVERSION_ERROR, [
+        `unexpected error: ${err instanceof Error ? err.message : 'unknown'}`,
+      ]);
     }
     if (typeof result === 'string') {
       return result;
     }
 
+    this.skipped.push({
+      eventId: evt.id,
+      scriptChannelId: evt.scriptChannel,
+      reason: result.reason,
+    });
     logger.warn(
-      `${this.TAG}: skipping random span ${evt.id} on channel ${evt.scriptChannel} in script ${this.scriptId}: ${result.join('; ')}`,
+      `${this.TAG}: skipping random span ${evt.id} on channel ${evt.scriptChannel} in script ${this.scriptId}: ${result.details.join('; ')}`,
     );
     return this.noneAsString(timeTillNextEvent);
   }
 
-  // The span's command, or the reasons it can't be sent.
-  private randomSpanCommand(evt: ScriptEvent, spanMs: number, next: number): string | string[] {
+  // The span's command, or why it can't be sent.
+  private randomSpanCommand(evt: ScriptEvent, spanMs: number, next: number): string | SpanSkip {
     if (evt.event === null || typeof evt.event !== 'object') {
-      return [`payload ${JSON.stringify(evt.event)} is not an object`];
+      return spanSkip(SpanSkipReason.SPAN_PAYLOAD_INVALID, [
+        `payload ${JSON.stringify(evt.event)} is not an object`,
+      ]);
     }
 
     switch (evt.moduleSubType) {
       case ModuleSubType.genericGpio: {
         const gpioChannel = this.getGpioChannelNumber(evt.scriptChannel);
         if (gpioChannel === undefined) {
-          return [this.missingGpioChannelReason(evt.scriptChannel)];
+          return spanSkip(SpanSkipReason.SPAN_CHANNEL_NOT_FOUND, [
+            this.missingGpioChannelReason(evt.scriptChannel),
+          ]);
         }
 
         const span = evt.event as RandomGpioEvent;
@@ -674,18 +709,18 @@ export class ScriptConverter {
         }
 
         return problems.length > 0
-          ? problems
+          ? spanSkip(SpanSkipReason.SPAN_PARAMETERS_INVALID, problems)
           : this.randomGpioAsString(sent, gpioChannel, spanMs, next);
       }
       case ModuleSubType.maestro: {
         const uart = this.getUartValues(evt.scriptChannel);
         if (uart === undefined) {
-          return ['no UART module found'];
+          return spanSkip(SpanSkipReason.SPAN_CHANNEL_NOT_FOUND, ['no UART module found']);
         }
 
         const isServo = this.getMaestroIsServo(evt.scriptChannel);
         if (isServo === undefined) {
-          return ['no Maestro channel found'];
+          return spanSkip(SpanSkipReason.SPAN_CHANNEL_NOT_FOUND, ['no Maestro channel found']);
         }
 
         // Copy each wire field by name. Without isServo, the validator knows a
@@ -713,11 +748,13 @@ export class ScriptConverter {
         }
 
         return problems.length > 0
-          ? problems
+          ? spanSkip(SpanSkipReason.SPAN_PARAMETERS_INVALID, problems)
           : this.randomMaestroAsString(sent, uart, spanMs, next);
       }
       default:
-        return [`moduleSubType ${evt.moduleSubType} has no random span`];
+        return spanSkip(SpanSkipReason.SPAN_UNSUPPORTED_SUBTYPE, [
+          `moduleSubType ${evt.moduleSubType} has no random span`,
+        ]);
     }
   }
 

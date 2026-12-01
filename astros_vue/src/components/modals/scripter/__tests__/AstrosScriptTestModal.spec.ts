@@ -12,6 +12,11 @@ vi.mock('@/api/apiService', () => ({
   },
 }));
 
+const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
+vi.mock('@/composables/useToast', () => ({
+  useToast: () => ({ ...toast, addToast: vi.fn(), removeToast: vi.fn(), toasts: { value: [] } }),
+}));
+
 import apiService from '@/api/apiService';
 import AstrosScriptTestModal from '../AstrosScriptTestModal.vue';
 import { useScripterStore } from '@/stores/scripter';
@@ -111,6 +116,7 @@ describe('AstrosScriptTestModal', () => {
     setActivePinia(pinia);
     apiGet.mockReset();
     apiGet.mockResolvedValue(undefined);
+    Object.values(toast).forEach((fn) => fn.mockReset());
 
     scripterStore = useScripterStore();
     locationStore = useLocationStore();
@@ -183,6 +189,34 @@ describe('AstrosScriptTestModal', () => {
     expect(statusAtUpload?.[Location.BODY]?.value).toBe(UploadStatus.UPLOADING);
     expect(statusAtUpload?.[Location.CORE]?.value).toBe(UploadStatus.UPLOADING);
     expect(statusAtUpload?.[Location.DOME]).toBeUndefined();
+  });
+
+  it('warns with the count when the server skipped random spans', async () => {
+    scripterStore.script = makeScript({});
+    apiGet.mockResolvedValue({
+      message: 'success',
+      skipped: [{ eventId: 'e1', scriptChannelId: 'c1', reason: 'SPAN_CHANNEL_NOT_FOUND' }],
+    });
+
+    mountModal();
+    await flushPromises();
+
+    expect(toast.warning).toHaveBeenCalledTimes(1);
+    expect(toast.warning).toHaveBeenCalledWith(
+      "1 random span(s) won't play: their channel is disabled or missing. Check the Modules page",
+      10_000,
+    );
+  });
+
+  it('does not warn when no span was skipped', async () => {
+    scripterStore.script = makeScript({});
+    apiGet.mockResolvedValue({ message: 'success', skipped: [] });
+
+    mountModal();
+    await flushPromises();
+
+    expect(apiGet).toHaveBeenCalledWith(SCRIPTS_UPLOAD, { id: SCRIPT_ID });
+    expect(toast.warning).not.toHaveBeenCalled();
   });
 
   it('shows Not Assigned for a location without a controller and does not wait for it', async () => {

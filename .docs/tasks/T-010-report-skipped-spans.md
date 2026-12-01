@@ -29,7 +29,12 @@
   - Every other response is unchanged.
 - **Vue:**
   - `stores/scripts.ts` `uploadScript` returns `{ success: true, skipped }`.
-  - When `skipped` isn't empty, `ScriptsView.vue` and `AstrosScriptTestModal.vue` show a warning toast from `enUS.json`, with the count: "{count} random span(s) won't play: open the script to fix them". The upload itself still counts as successful.
+  - When `skipped` isn't empty, `ScriptsView.vue` and `AstrosScriptTestModal.vue` show warning toasts from `enUS.json`, with counts. The upload itself still counts as successful.
+  - **Amendment (Jeff, 2026-12-01, pre-commit review):** the spans are grouped by reason, and each group with a count above 0 gets its own warning:
+    - `SPAN_CHANNEL_NOT_FOUND`: "{count} random span(s) won't play: their channel is disabled or missing. Check the Modules page". A GPIO channel disabled after the save is fixed on the Modules page, not in the script.
+    - Every other code, including one Vue doesn't know: "{count} random span(s) won't play: open the script to fix them" (the original text).
+    - Vue mirrors `SpanSkipReason` (`enums/spanSkipReason.ts`), with a spec that reads the API source.
+    - Toasts draw above DaisyUI's open modal (Jeff, same review), so the Test modal's warning isn't dimmed behind its backdrop.
 
 ## Task
 
@@ -47,14 +52,14 @@
 - [ ] Each `SpanSkipReason` is reported for its case; a valid span reports nothing; and `skipped` resets between conversions.
   - Mutation: drop the reset, and the test fails.
 - [ ] `uploadScript` answers with `skipped`.
-- [ ] The Vue store and views show the toast only when `skipped` isn't empty.
+- [ ] The Vue store and views show each group's toast only when its count isn't zero (amended 2026-12-01).
 - [ ] The QA case is added.
 
 ## Out of scope
 
 - Skipped Maestro point events (a point without a numeric `position`). Same mechanism, but not a span; Backlog.
 - A converter throw outside the span path, which empties every controller's upload (spec § Backlog notes).
-- Showing per-span detail in the UI. The count and "open the script" are enough, because the scripter's dialogs (T-022) prevent invalid spans.
+- Showing per-span detail in the UI. The counts are enough: the scripter's dialogs (T-022) prevent invalid spans, and the channel warning says where to look for the rest (amended 2026-12-01).
 
 ## Verification
 
@@ -71,15 +76,16 @@ Builder's choices (2026-12-01):
 - A GPIO channel number or UART `idx` that isn't an integer ≥ 0 joins `randomSpanProblems`' list today, so it is tagged `SPAN_PARAMETERS_INVALID`. The table has no row for it, and both come from module config, which holds integers in practice.
 - `randomSpanCommand` returns the command or `{ reason, details }`. The details are the existing log strings, so the `warn` line doesn't change.
 - `skippedSpans()` hands out the array of the last call, and `convertScript` replaces it instead of emptying it, so a list already read isn't changed by the next call.
-- Vue doesn't mirror `SpanSkipReason`: nothing in Vue reads the reason (per-span detail is out of scope), so `SkippedSpan.reason` is a `string` there. A reply without `skipped` counts as none, as T-014's sync does.
-- The warning stays up 10 s, like T-014's sync warnings: it is the only sign that a span won't play. One i18n key, `scripts_view.upload_skipped_spans`, serves both callers.
-- To check in the QA walk: the toast container (`z-50`) sits under DaisyUI's open modal (`z-index: 999`), so the test modal's warning may show behind its backdrop.
+- ~~Vue doesn't mirror `SpanSkipReason`~~: superseded by the amendment, which makes Vue read the reason. A reply without `skipped` counts as none, as T-014's sync does.
+- The warnings stay up 10 s, like T-014's sync warnings: they are the only sign that a span won't play. Both keys (`scripts_view.upload_skipped_spans`, `…_channel`) and the grouping live in `composables/useSkippedSpansWarning.ts`, which both callers use.
+- `convertScript` empties the list when it throws (pre-commit review): no controller gets any command then, so a partial list would claim a count of spans "skipped" when nothing plays. The throw itself stays out of scope (Backlog).
+- ~~To check in the QA walk: the toast's layering under the open modal~~: the review confirmed the warning drew behind the backdrop; the container is now `z-[1000]` (Jeff).
 
-- [ ] RED → GREEN: `SpanSkipReason` and `SkippedSpan`; `skippedSpans()` reports each reason from a staged span (`script_converter.test.ts`), nothing for a valid span, every skip in a script, and a reset between calls. Mutation: drop the reset
-- [ ] RED → GREEN: `uploadScript` answers `{ message: 'success', skipped }` (route test)
-- [ ] RED → GREEN: the store returns `skipped` (empty when absent); `ScriptsView` and `AstrosScriptTestModal` warn only when it isn't empty
-- [ ] i18n key; QA case in `.docs/qa/random-span-events.md`
-- [ ] Pre-commit: API, Vue and smoke gates; code review
+- [x] RED → GREEN: `SpanSkipReason` and `SkippedSpan`; `skippedSpans()` reports each reason from a staged span (`script_converter.test.ts`), nothing for a valid span, every skip in a script, and a reset between calls. Mutations: drop the reset; empty the list in place instead of replacing it
+- [x] RED → GREEN: `uploadScript` answers `{ message: 'success', skipped }` (route test)
+- [x] RED → GREEN: the store returns `skipped` (empty when absent); `ScriptsView` and `AstrosScriptTestModal` warn only when it isn't empty. Mutation: drop the empty check
+- [x] i18n keys; QA case 15 in `.docs/qa/random-span-events.md`
+- [x] Pre-commit: API, Vue and smoke gates; code review (2026-12-01): nothing Critical or Important. Jeff's calls: the channel warning (contract amendment, with the Vue enum mirror and its drift spec) and toasts above modals. Fixed: the list emptied when `convertScript` throws; the route test asserts the warn line; the disabled-GPIO case reports `SPAN_CHANNEL_NOT_FOUND` through the real repository; `convertRandomSpanEvent` private; `SPAN_UNSUPPORTED_SUBTYPE` noted as unreachable from an upload (the repository drops those rows). Each fix mutation-checked, and the grouping (no channel group, unknown codes to the channel text, a Vue enum member dropped). Kept: the keys under `scripts_view.*` (both callers are script-upload UI)
 - [ ] Pre-push `/pr-review-toolkit:review-pr`
 - [ ] By-hand Verification on a dev-DB copy; QA walk with Jeff
 - [ ] PLAN.md close-out at merge

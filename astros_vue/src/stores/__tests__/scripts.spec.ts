@@ -82,3 +82,32 @@ describe('scripts store copyScript', () => {
     expect(consoleError).toHaveBeenCalledWith('Failed to copy script:', expect.any(Error));
   });
 });
+
+describe('scripts store uploadScript', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    apiGet.mockReset();
+  });
+
+  it('returns the random spans the server skipped', async () => {
+    apiGet.mockResolvedValue({
+      message: 'success',
+      skipped: [{ eventId: 'e1', scriptChannelId: 'c1', reason: 'SPAN_PARAMETERS_INVALID' }],
+    });
+
+    const result = await useScriptsStore().uploadScript('s1');
+
+    expect(apiGet).toHaveBeenCalledWith('api/scripts/upload', { id: 's1' });
+    expect(result).toEqual({
+      success: true,
+      skipped: [{ eventId: 'e1', scriptChannelId: 'c1', reason: 'SPAN_PARAMETERS_INVALID' }],
+    });
+  });
+
+  // A reply from a server before T-010 has no list: nothing was reported skipped.
+  it('returns an empty list when the reply has none', async () => {
+    apiGet.mockResolvedValue({ message: 'success' });
+
+    expect(await useScriptsStore().uploadScript('s1')).toEqual({ success: true, skipped: [] });
+  });
+});

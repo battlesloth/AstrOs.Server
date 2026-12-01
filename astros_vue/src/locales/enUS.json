@@ -537,7 +537,9 @@
     "copy_success": "Script copied successfully!",
     "copy_error": "Error copying script. Check logs.",
     "upload_success": "Script upload started!",
-    "upload_error": "Error requesting upload. Check logs."
+    "upload_error": "Error requesting upload. Check logs.",
+    "upload_skipped_spans": "{count} random span(s) won't play: open the script to fix them",
+    "upload_skipped_spans_channel": "{count} random span(s) won't play: their channel is disabled or missing. Check the Modules page"
   },
   "playlists_view": {
     "title": "Playlists",

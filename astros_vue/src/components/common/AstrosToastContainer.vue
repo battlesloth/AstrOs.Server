@@ -19,7 +19,9 @@ const getAlertClass = (type: string) => {
 </script>
 
 <template>
-  <div class="toast toast-center z-50">
+  <!-- Above DaisyUI's open modal (z-index 999), so a toast raised while a modal
+       is open isn't dimmed behind its backdrop with ✕ unclickable. -->
+  <div class="toast toast-center z-[1000]">
     <div
       v-for="toast in toasts"
       :key="toast.id"

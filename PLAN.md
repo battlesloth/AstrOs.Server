@@ -184,6 +184,7 @@ From the random span events design (2026-10-22):
 - **Converter throw → empty upload**:
   - What happens: any throw inside `ScriptConverter.convertScript` (missing GPIO channel, missing UART/I2C module, Maestro channel < 0) returns an empty map. `uploadScript` only logs it, and `createScriptUpload` sends `''` to every controller, overwriting their stored scripts. The route returns 200, so the UI shows success.
   - Fix: fail the upload visibly, or skip only the bad event (T-008 does the latter for random spans and for Maestro points without a numeric `position`).
+  - Since T-010 the reply's `skipped` is `[]` after a throw (spans recorded before it weren't sent either), so the UI shows only the green upload toast. The commonest trigger: disabling a GPIO channel that carries a point event, which throws for the point (a span on it alone is reported as `SPAN_CHANNEL_NOT_FOUND`).
 - **`.docs/protocol.md` copies have drifted between repos.** The OTA sections differ: master self-flash `FW_PROGRESS` rows on the Server side, `OTA_FLASH_RESULT` on the ESP side. § C was added identically to both on 2026-10-22, but the rest needs reconciling to one text.
 
 From the T-006 implementation (2026-10-23):
