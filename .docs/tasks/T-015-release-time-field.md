@@ -58,7 +58,7 @@
 - [x] The Maestro components use the model types, and a spec shows that editing a channel keeps its `releaseMs`.
 - [x] Both stories render.
 - [x] The QA plan's UI cases are added.
-- [ ] QA walk with Jeff.
+- [x] QA walk with Jeff (2026-12-01).
 
 ## Out of scope
 
@@ -71,6 +71,20 @@
 - `cd astros_vue && npx vitest run`; `npm run format && npm run lint`; `npm run build`.
 - `npm run storybook`: both stories render.
 - Bench with Jeff on the Modules page: set Right Pan to 15.0 and save, then sync and move it (a script move or the servo test; both arm the release). The master logs `Turning off servo 1 on module <n>` ~15 s after the move; a channel left at 5.0 still releases at ~5 s.
+
+## Bench and QA results (2026-12-01, with Jeff)
+
+Rig: master (body, 24-channel Maestro) and padawan Ashoka (core) on ESP `develop` `1.3.0-dev.177` (contains ESP T-010); API and Vue from this branch on a copy of the T-014 bench database, every `release_ms` reset to 5000 first; both ESP consoles logged with host timestamps (opening the USB-JTAG ports rebooted both boards once).
+
+- **Changed during the walk (Jeff):** the help text became a tooltip and the field moved into the Min/Max/Home row (`cd09d602`). DaisyUI's tooltip was clipped by the channel list's scroll box inside the collapses, so it is the browser's own (`title`).
+- **Case 13:** passed.
+- **Case 14:** passed. Right Pan saved as 15000; the master's `DEPLOY_CONFIG` carried `1:1:1:1300:1830:1300:0:15000` with the other entries ending `:5000`, and it logged `release times: ch1 15000 ms; others 5000 ms`. Servo test, timed on the ESP uptime clock: Right Pan released 14.87 s after its last command, Right Tilt (5.0) 5.05 s. Right Pan's ~0.13 s shortfall is the firmware-side gap on ESP QA case 17.
+- **Case 15:** passed (Jeff): both blocked saves showed the alert, and the error cleared while typing. A headless repro on the live page confirmed the blocked save sends no PUT, and that wheel scrolling over the focused field doesn't change it (Chromium).
+- **Case 16:** passed; Channel 7 kept 15000 through the type switches.
+- **Case 17:** passed; 1.25 stored 1250 and showed 1.3; tabbing through the field and saving left 1250.
+- **Case 18:** passed; the label click focuses the field (Jeff, and headless); the field's accessible name is "Release after (s)" (spinbutton) and its description the help text.
+- **Case 19:** passed; 999 (Output channel 0), 200000 (servo channel 6) and 1500.5 (channel 20, past a 12-channel count) gave three warnings naming each channel; after Save no refused value was stored.
+- **Case 20:** passed; the refusal listed "Body Module, Maestro, channel 1 (Right Pan): must be from 1.0 to 120.0 s", every location kept `qa-marker`, and the API logged `saveLocations: refused: body uartModules[0].boards[0].channels[1] RELEASE_MS_OUT_OF_RANGE`; with the API stopped the next save showed its error alone; after a restart a reload showed no warning.
 
 ## Implementation checklist
 
@@ -87,5 +101,5 @@ Builder's choices (2026-12-01): this form has no error style yet, so the range e
 - [x] Pre-commit: vue gates (format, lint, build, tests); code review (2026-12-01). Fixed: an out-of-range edit wrote its in-range prefixes to the model (now committed on `change`/`blur`); duplicate ids with two Maestros in a location (`useId`); invalid text surviving a type switch; a refusal with no readable entries showing an empty list; an exhaustive code-to-message map; a spec and story for the alert's list; QA cases 15, 16 and 20. Each code fix mutation-checked (the exhaustive map by the build). The rest went to the PLAN.md Backlog
 - [x] Pre-push `/pr-review-toolkit:review-pr` (2026-12-01, five agents). Fixed: an unedited field rewrote a stored value off the 100 ms grid on blur (1250 → 1300; three agents); Save blocked while a release field shows an error (Jeff); the load fix skipped after a failed load; unknown codes and unnamed positions ask for a reload, with a console warning; the refusal's message and entry fields pinned against the API source; board walks guarded; the save sends a copy, so edits during the request can't move positions; `aria-errormessage` dropped (announced three times); tests for core/dome mapping, array index vs `channelNumber`, every board, the save after the load fix, rounding and the error staying while the text is invalid. Each code fix mutation-checked. The rest went to the PLAN.md Backlog
 - [x] Storybook check (2026-12-01, headless Chromium, re-run after the pre-push fixes and again after the QA layout change): Default shows 5.0 and Actuator 15.0; typing 150 and pressing Tab shows the range error directly under the field, at 900 and 560 px; the alert's `WithDetails` story lists both lines; no console errors
-- [ ] Bench and QA walk with Jeff: `maestro-channel-release.md` cases 13–20
+- [x] Bench and QA walk with Jeff: `maestro-channel-release.md` cases 13–20 (2026-12-01, all passed; see results)
 - [ ] PLAN.md close-out at merge
