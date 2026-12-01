@@ -68,6 +68,14 @@ Spec: `.docs/specs/20261122-0847-per-channel-servo-release-design.md` (approved 
 
 ## Backlog (unscheduled candidates)
 
+From the T-015 pre-commit review (2026-12-01):
+
+- **Many reset release times stack many toasts.** The Modules page's load fix shows one 10 s warning per channel (Jeff, 2026-12-01). A bulk SQL value across 24×N channels stacks dozens. Cap at a few named channels plus one summary, if it ever bites.
+- **Channel labels repeat default names.** Channels made by `useModuleManagement` are named `Channel N`, so release-time messages read "…, channel 1 (Channel 1)".
+- **Lowering a Maestro's channel count leaves one hidden channel enabled.** `onChannelCountChange` (`AstrosMaestroModule.vue`) loops `i > listSize`, so index `listSize` stays enabled but is hidden by `v-show`. Pre-existing.
+- **The Maestro servo row overflows at phone width.** At 375 px the Min/Max/Home inputs run past the edge (seen in the T-015 Storybook check). Pre-existing.
+- **The toast container has no `aria-live`**, so screen readers don't announce toasts. Pre-existing; for the a11y pass.
+
 From the T-014 bench (2026-11-30):
 
 - **First POLL_ACK after an API start arrives with two leading NUL bytes** and is rejected as invalid (`Invalid message: \u0000\u00003…POLL_ACK…`); the next poll parses. Seen on every restart during the T-014 bench (2026-11-30), FTDI link to a 1.3.0-dev master. Harmless (one poll lost); likely line noise on opening the port. Fix would be to drop leading NULs before parsing.

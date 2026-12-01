@@ -6,8 +6,8 @@ max(release time, modeled travel + 10 %). The default, 5000, is the 5 s floor
 firmware 1.2.1–1.2.2 uses for every channel (ESP T-005). T-013 stores and
 round-trips the value; T-014 sends it as the 8th field of each Maestro
 channel entry in the config sync (to firmware 1.3.0+ only, see
-`firmware-version-gating.md` cases 9–11), and the Modules page has no field
-for it until T-015 (which adds its cases here).
+`firmware-version-gating.md` cases 9–11). T-015 adds the "Release after (s)"
+field to each Maestro servo channel on the Modules page (cases 13–20).
 
 ## Preconditions
 
@@ -25,11 +25,12 @@ for it until T-015 (which adds its cases here).
   Vue dev server (`cd astros_vue && npm run dev`); log in; open the Modules page
   with the browser console and the API log visible. The API log is JSON lines
   from pino: a `warn` is `"level":40`, and the text is in `"msg"`.
-- **Values set by SQL must be whole numbers in range.** Until T-015 adds the
-  field, a bench sets `release_ms` by SQL. A stored value outside 1000–120000,
-  or not a whole number (SQLite keeps `1500.5` as REAL), makes every Modules
-  page save answer 400 ("Request failed with status code 400"), since the page
-  sends it back. Check that this returns nothing:
+- **Values set by SQL must be whole numbers in range.** A stored value outside
+  1000–120000, or not a whole number (SQLite keeps `1500.5` as REAL), is
+  refused by every save that sends it back. Since T-015 the Modules page resets
+  such a value to 5.0 s when it loads, with a warning (case 19), but the
+  console steps below send what `load()` returns. Check that this returns
+  nothing:
   `sqlite3 $DB "SELECT id, release_ms FROM maestro_channels WHERE typeof(release_ms) <> 'integer' OR release_ms NOT BETWEEN 1000 AND 120000"`.
 
 The console steps use this setup (paste it first). `channels(c)` is the first
@@ -135,3 +136,64 @@ const channels = (c) => c.bodyModule.uartModules.find((m) => m.moduleSubType ===
     passes and `ls /tmp/astros-release-qa` lists the same files as before. Remove the
     worktree (`git worktree remove /tmp/astros-pre-t013`) and restart the
     current build.
+
+## The field (T-015)
+
+Preconditions: T-013 and T-014 on the API, every controller on a build with
+ESP T-010 (1.3.0+) for case 14, and the setup above. Each case starts on a
+freshly loaded Modules page with the body location's accordion open.
+
+13. **Shown on servo channels only.** On a Maestro channel set to **Servo**,
+    expected: a "Release after (s)" field under Min/Max/Home showing `5.0`,
+    with the help text beside it. Set the type to **Output**. Expected: the
+    field is hidden (the inverted checkbox reads "Default High"). Set it to
+    **Disabled**. Expected: no settings at all.
+14. **A longer release reaches the controller.** On a servo channel (e.g.
+    Right Pan), type `15`, click **Save**, then **Sync**. Expected: no error;
+    `sqlite3 $DB "SELECT release_ms FROM maestro_channels WHERE id = '<id>'"`
+    is `15000`; the master's `DEPLOY_CONFIG` entry for that channel ends
+    `:15000`. Move the channel with the servo test, then leave it. Expected:
+    the master logs `Turning off servo <n>` about 15 s after the last move; a
+    channel left at 5.0 still turns off about 5 s after its move.
+15. **Out of range is refused in the form.** On a servo channel showing
+    `5.0`, type `0.9` and press Tab. Expected: a red outline and "Enter a time
+    from 1.0 to 120.0 s." under the field (a screen reader announces it). Type
+    `120.1` (passing through `1`, `12` and `120` on the way) and press Tab: the
+    same error. Click **Save** while it shows. Expected: the save succeeds and
+    the SQL in case 14 still gives `5000`. No part of the edit reached the
+    page's data, not even the `120` typed on the way. Type `2.5`. Expected:
+    the error clears as you type. Press Tab and **Save**: `2500`.
+16. **Hiding the field keeps the value.** Set a channel to `15.0`, switch it to
+    **Output**, then back to **Servo**. Expected: the field shows `15.0`.
+    Switch to Output, click **Save**, and check the SQL in case 14: still
+    `15000`. Back on Servo, type `0.9` and press Tab (the error shows), then
+    switch to Output and back to Servo. Expected: `15.0` and no error.
+17. **A reload shows what was saved.** Type `7.5`, **Save**, reload. Expected:
+    `7.5`. Then type `1.25`, **Save**, reload. Expected: `1.3` on screen,
+    while the SQL gives `1250` (the field shows one decimal; the stored value
+    is the rounded ms).
+18. **Keyboard and labels.** Click the "Release after (s)" label. Expected: the
+    field takes focus. With a screen reader, the field is read with its label
+    and the help text.
+19. **A stored refused value is reset on load.** With the API running, set
+    three values the server refuses, one on a servo channel, one on an Output
+    channel, and one on a channel past the board's channel count (lower the
+    count first, then save):
+    `sqlite3 $DB "UPDATE maestro_channels SET release_ms = 200000 WHERE id = '<servo id>'; UPDATE maestro_channels SET release_ms = 999 WHERE id = '<output id>'; UPDATE maestro_channels SET release_ms = 1500.5 WHERE id = '<hidden id>'"`.
+    Reload the page. Expected: one warning per channel, for about 10 s, such
+    as "Body Module, <module>, channel <n> (<name>): the stored release time
+    wasn't valid, so it's now 5.0 s. Save to keep it."; the servo channel's
+    field shows `5.0`. Click **Save**. Expected: no error, and the preconditions'
+    check query returns nothing.
+20. **A refused save lists each channel.** Set case 9's marker first
+    (`sqlite3 $DB "UPDATE locations SET config_fingerprint = 'qa-marker'"`).
+    The form and case 19 keep bad values out, so set one through the page's
+    store in the browser console (dev server only):
+    `const s = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('location'); s.bodyLocation.uartModules.find((m) => m.moduleSubType === 104).subModule.boards[0].channels[1].releaseMs = 999;`
+    then click **Save**. Expected: an alert, "Nothing was saved. Fix these
+    release times, then save again:", listing "Body Module, <module>, channel
+    1 (<name>): must be from 1.0 to 120.0 s"; every location still reads
+    `qa-marker` (case 9's check). Close it and, without reloading, make a
+    different save fail: stop the API and click **Save**. Expected: the alert
+    shows that error alone, without the earlier list. Start the API and reload:
+    no warning (nothing bad was stored).

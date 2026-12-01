@@ -4,6 +4,13 @@ import type { ControllerLocation, LocationCollection } from '@/models';
 import { Location } from '@/enums';
 import apiService from '@/api/apiService';
 import { LOCATIONS, LOCATIONS_LOAD } from '@/api/endpoints';
+import { isAxiosError } from 'axios';
+import { refusedReleaseMs, type RefusedReleaseMs } from '@/utils/maestroReleaseMs';
+
+export type SaveLocationsResult =
+  | { success: true }
+  // releaseMsProblems: present when the server refused release times (T-013's 400)
+  | { success: false; error: string; releaseMsProblems?: RefusedReleaseMs[] };
 
 export const useLocationStore = defineStore('location', () => {
   const coreLocation = ref<ControllerLocation | null>(null);
@@ -36,20 +43,30 @@ export const useLocationStore = defineStore('location', () => {
     }
   }
 
-  async function saveLocationsToApi() {
+  async function saveLocationsToApi(): Promise<SaveLocationsResult> {
+    // A refusal's positions index what was sent. The page's saving modal
+    // blocks edits until the reply arrives.
+    const sent = {
+      coreModule: coreLocation.value,
+      domeModule: domeLocation.value,
+      bodyModule: bodyLocation.value,
+    };
     try {
       isSaving.value = true;
 
-      await apiService.put(LOCATIONS, {
-        coreModule: coreLocation.value,
-        domeModule: domeLocation.value,
-        bodyModule: bodyLocation.value,
-      });
+      await apiService.put(LOCATIONS, sent);
 
       return { success: true };
     } catch (error) {
       console.error('Failed to save locations:', error);
-      return { success: false, error: error instanceof Error ? error.message : String(error) };
+      const message = error instanceof Error ? error.message : String(error);
+      const releaseMsProblems =
+        isAxiosError(error) && error.response?.status === 400
+          ? refusedReleaseMs(sent, error.response.data)
+          : null;
+      return releaseMsProblems
+        ? { success: false, error: message, releaseMsProblems }
+        : { success: false, error: message };
     } finally {
       isSaving.value = false;
     }

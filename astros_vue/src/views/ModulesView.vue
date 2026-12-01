@@ -3,7 +3,13 @@ import { ref, computed } from 'vue';
 import type { AddModuleEvent, RemoveModuleEvent, ServoTestEvent } from '@/models/events';
 import { useLocationStore } from '@/stores/location';
 import { useControllerStore } from '@/stores/controller';
-import { Location, ModalType, ControllerStatus, ConfigSyncSkipReason } from '@/enums';
+import {
+  Location,
+  ModalType,
+  ControllerStatus,
+  ConfigSyncSkipReason,
+  ReleaseMsProblem,
+} from '@/enums';
 import { useModuleManagement } from '@/composables/useModuleManagement';
 import {
   AstrosLayout,
@@ -25,11 +31,27 @@ import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
 import { MINIMUM_FIRMWARE_VERSION } from '@/constants/firmware';
 import type { SkippedController } from '@/models';
+import { RELEASE_MS_DEFAULT, RELEASE_MS_MAX, RELEASE_MS_MIN } from '@/constants/maestro';
+import {
+  msToSecondsText,
+  resetInvalidReleaseMs,
+  type RefusedReleaseMs,
+  type ReleaseMsChannel,
+} from '@/utils/maestroReleaseMs';
 
 const { t } = useI18n();
 
 const showModal = ref<ModalType>(ModalType.LOADING);
 const modalMessage = ref<string>('');
+const modalDetails = ref<string[]>([]);
+
+// The error alert, with any lines listed under the message. Every error goes
+// through here, so one alert's lines never show under the next one's message.
+function showError(message: string, details: string[] = []) {
+  modalMessage.value = message;
+  modalDetails.value = details;
+  showModal.value = ModalType.ERROR;
+}
 
 const selectedLocationId = ref<Location>(Location.UNKNOWN);
 const selectedModuleId = ref<string>('');
@@ -118,8 +140,63 @@ const availableDomeControllers = computed(() =>
   ),
 );
 
+// Release-time warnings name a channel and say what to do: longer than the
+// 3 s default.
+const RELEASE_MS_WARNING_MS = 10_000;
+
+function releaseMsChannelLabel(channel: ReleaseMsChannel): string {
+  const params = {
+    location: t(`module_view.${channel.location}`),
+    module: channel.moduleName,
+    channel: channel.channelNumber,
+    name: channel.channelName,
+  };
+  return channel.channelName
+    ? t('module_view.release_ms_channel_named', params)
+    : t('module_view.release_ms_channel', params);
+}
+
+// One message per code; a code added to the enum fails to type-check here.
+const RELEASE_MS_PROBLEM_KEYS: Record<ReleaseMsProblem, string> = {
+  [ReleaseMsProblem.NotInteger]: 'module_view.release_ms_not_integer',
+  [ReleaseMsProblem.OutOfRange]: 'module_view.release_ms_out_of_range',
+};
+
+function refusedReleaseMsMessage(problem: RefusedReleaseMs): string {
+  let channel: string;
+  if (problem.channel) {
+    channel = releaseMsChannelLabel(problem.channel);
+  } else if (problem.location) {
+    channel = t(`module_view.${problem.location}`);
+  } else {
+    channel = t('module_view.release_ms_unknown_channel');
+  }
+  // A code from a newer server gets the closest text, out of range.
+  const key = Object.prototype.hasOwnProperty.call(RELEASE_MS_PROBLEM_KEYS, problem.code)
+    ? RELEASE_MS_PROBLEM_KEYS[problem.code as ReleaseMsProblem]
+    : RELEASE_MS_PROBLEM_KEYS[ReleaseMsProblem.OutOfRange];
+  return t(key, {
+    channel,
+    min: msToSecondsText(RELEASE_MS_MIN),
+    max: msToSecondsText(RELEASE_MS_MAX),
+  });
+}
+
 function onLocationsLoaded() {
   showModal.value = ModalType.CLOSE_ALL;
+
+  // A stored release time the server would refuse (set by SQL) makes every
+  // save answer 400, even on a channel whose field is hidden. Reset it here,
+  // and the next save writes it (Jeff, 2026-12-01).
+  for (const channel of resetInvalidReleaseMs(locationStore.getLocationCollection())) {
+    warning(
+      t('module_view.release_ms_reset', {
+        channel: releaseMsChannelLabel(channel),
+        default: msToSecondsText(RELEASE_MS_DEFAULT),
+      }),
+      RELEASE_MS_WARNING_MS,
+    );
+  }
 }
 
 async function saveModuleSettings() {
@@ -133,9 +210,16 @@ async function saveModuleSettings() {
   if (result.success) {
     showModal.value = ModalType.CLOSE_ALL;
     modalMessage.value = '';
+  } else if (result.releaseMsProblems?.length === 0) {
+    // The refusal, with no entry this page can read: no empty list.
+    showError('module_view.save_refused_release_ms_unlisted');
+  } else if (result.releaseMsProblems) {
+    showError(
+      'module_view.save_refused_release_ms',
+      result.releaseMsProblems.map(refusedReleaseMsMessage),
+    );
   } else {
-    modalMessage.value = result.error ?? 'module_view.save_failed';
-    showModal.value = ModalType.ERROR;
+    showError(result.error);
   }
 }
 
@@ -210,8 +294,7 @@ function handleAddModule(event: AddModuleEvent) {
     showModal.value = ModalType.CLOSE_ALL;
   } catch (error) {
     console.error('Error adding module:', error);
-    modalMessage.value = (error as Error).message;
-    showModal.value = ModalType.ERROR;
+    showError((error as Error).message);
   }
 }
 
@@ -228,8 +311,7 @@ function handleRemoveModule() {
     showModal.value = ModalType.CLOSE_ALL;
   } catch (error) {
     console.error('Error removing module:', error);
-    modalMessage.value = (error as Error).message;
-    showModal.value = ModalType.ERROR;
+    showError((error as Error).message);
   }
 }
 
@@ -483,6 +565,7 @@ function controllerSelectChanged(location: string) {
       <AstrosAlertModal
         v-if="showModal === ModalType.ERROR"
         :message="modalMessage"
+        :details="modalDetails"
         @close="showModal = ModalType.CLOSE_ALL"
       />
       <AstrosConfirmModal
