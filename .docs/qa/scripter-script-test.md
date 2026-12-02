@@ -60,10 +60,12 @@ covered by `random-span-events.md` case 15.
   T-010 the modal stayed at "Uploading script..." (its catch could never run,
   since the store answers a failure instead of throwing).
 - **Upload refused** (T-026: the server can't convert a point event, so it
-  answers 422 and posts nothing). Open the scripter on a script with a GPIO
-  point (e.g. `T-008 QA`, `scripts-page.md` case 16's script), and only then
-  disable the point's channel:
-  `sqlite3 $DB "UPDATE gpio_channels SET enabled = 0 WHERE name = 'QA gpio'"`.
+  answers 422 and posts nothing). Use the database copy and the `T-008 QA`
+  script of `scripts-page.md` § Refused upload (`$DB` and the API started as
+  its preconditions say). Open the scripter on that script, and only then
+  disable its GPIO point's channel:
+  `sqlite3 $DB "UPDATE gpio_channels SET enabled = 0 WHERE name = 'QA gpio'"`
+  (for another script, disable its point's own channel).
   The scripter can't open a script that uses a disabled channel (Backlog,
   1.4.0 repair wizard), which is why the order matters. Click **Test**: the
   save lands, then the upload is refused. Expected: the captions as above

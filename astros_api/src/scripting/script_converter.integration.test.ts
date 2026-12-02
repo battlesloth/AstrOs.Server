@@ -1,18 +1,24 @@
 import { describe, it, expect, beforeEach, afterEach, vi, MockInstance } from 'vitest';
-import { Kysely } from 'kysely';
+import { Kysely, NoResultError } from 'kysely';
 import { v4 as uuid } from 'uuid';
 import { Database } from '../dal/types.js';
 import { createKyselyConnection, migrateToLatest } from '../dal/database.js';
 import { ScriptRepository } from '../dal/repositories/script_repository.js';
 import { upsertGpioModule } from '../dal/repositories/module_repositories/gpio_repository.js';
-import { upsertUartModules } from '../dal/repositories/module_repositories/uart_repository.js';
+import {
+  removeStaleUartModules,
+  upsertUartModules,
+} from '../dal/repositories/module_repositories/uart_repository.js';
 import { logger } from '../logger.js';
+// the repositories log through this specifier, a separate instance under vitest
+import { logger as repoLogger } from 'src/logger.js';
 import { ScriptConverter } from './script_converter.js';
 import {
   GpioChannel,
   GpioEvent,
   GpioModule,
   MaestroChannel,
+  MaestroEvent,
   MaestroModule,
   ModuleChannelTypes,
   ModuleSubType,
@@ -186,8 +192,7 @@ describe('script conversion, save → convert', () => {
   });
 
   // T-026: the commonest refusal, a GPIO channel disabled on the Modules page
-  // after the script was built. Before T-026 the point threw and every
-  // controller was sent an empty script.
+  // after the script was built.
   it('a point on a disabled gpio channel refuses the script, naming the channel', async () => {
     const gpioChannel = await addGpioChannel(false);
 
@@ -200,6 +205,48 @@ describe('script conversion, save → convert', () => {
     ]);
     expect(warnSpy).toHaveBeenCalledWith(
       expect.stringContaining(`GPIO channel 3 (${gpioChannel.id}) is disabled`),
+    );
+  });
+
+  // A module deleted on the Modules page takes its channel rows with it, so
+  // getScript throws before the converter sees the script: one
+  // SCRIPT_CONVERSION_FAILED, never a script sent without that channel's events.
+  it('a point whose module was deleted refuses the script as SCRIPT_CONVERSION_FAILED', async () => {
+    const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    const repoErrorSpy = vi.spyOn(repoLogger, 'error').mockImplementation(() => undefined);
+    const maestro = await addMaestroChannel(true);
+    const maestroCh = scriptChannel(
+      uuid(),
+      maestro.moduleId,
+      maestro.channel,
+      ScriptChannelType.SERVO,
+    );
+    const point: MaestroEvent = {
+      channel: -1,
+      isServo: true,
+      position: 1500,
+      speed: 0,
+      acceleration: 0,
+    };
+    addEvent(maestroCh, 1, null, point);
+    // it converts while the module is there
+    expect(await saveAndConvert(maestroCh)).toBe(`0|1000|0;1|0|${maestro.idx}|6|1500|0|0`);
+
+    await db.transaction().execute((trx) => removeStaleUartModules(trx, locationId, []));
+    const after = new ScriptConverter(new ScriptRepository(db));
+    const result = await after.convertScript(maestroCh.scriptId);
+
+    expect(result.size).toBe(0);
+    expect(after.uploadProblems()).toEqual([
+      { code: 'SCRIPT_CONVERSION_FAILED', eventId: null, scriptChannelId: null },
+    ]);
+    expect(repoErrorSpy).toHaveBeenCalledWith(
+      'UartRepository.readMaestroChannel',
+      expect.any(NoResultError),
+    );
+    expect(errorSpy).toHaveBeenCalledWith(
+      { err: expect.any(NoResultError) },
+      `Exception converting script ${maestroCh.scriptId}: returning no commands for any controller`,
     );
   });
 

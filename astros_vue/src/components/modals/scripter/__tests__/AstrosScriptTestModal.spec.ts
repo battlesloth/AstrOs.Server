@@ -253,6 +253,7 @@ describe('AstrosScriptTestModal', () => {
     expect(wrapper.text()).toContain('Body: Failed');
     expect(wrapper.text()).toContain('Core: Failed');
     expect(wrapper.text()).toContain('Dome: Not Assigned');
+    expect(wrapper.text()).not.toContain('Uploading');
     expect(wrapper.get('[data-testid="run-button"]').attributes('disabled')).toBeDefined();
     expect(toast.error).toHaveBeenCalledTimes(1);
     expect(toast.error).toHaveBeenCalledWith(

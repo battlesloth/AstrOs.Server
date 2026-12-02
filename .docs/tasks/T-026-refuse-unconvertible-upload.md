@@ -55,7 +55,7 @@
   - Spans on a script that converts are still reported, and a refused script reports no spans.
 - **Vue:** the store, both views' toasts, the i18n keys, the enum mirror and its drift spec, each with specs.
 - **Docs:**
-  - QA `scripts-page.md` (a refused upload) and `scripter-script-test.md` (the rejected-upload case shows the reason).
+  - QA `scripts-page.md` (a refused upload) and `scripter-script-test.md` (the rejected-upload case shows the reason). (Amended 2026-12-02, pre-push review: done as a new Upload refused case, which shows the reason; the rejected-upload case now says no error toast shows.)
   - `random-span-events.md`: case 15 step 7's note about disabling `QA gpio`, and the edge-case list (the T-008 Maestro point skip becomes a refusal).
   - Close the PLAN.md Backlog item.
 
@@ -71,7 +71,7 @@
 ## Out of scope
 
 - Random spans: best-effort (T-010; Jeff, 2026-12-02).
-- `convertCommand` (single test commands from the Modules page servo test and similar).
+- `convertCommand` (single test commands: the scripter's channel Test, `POST api/directcommand`). (Corrected 2026-12-02, pre-push review: this said the Modules page servo test, which goes over the WebSocket instead.)
 - Points on a disabled Maestro channel: the server sends them and the firmware moves the channel anyway (`MaestroModule::QueueCommand` doesn't check `enabled`). Whether "disabled" should mean "never moves" is a firmware question first (PLAN.md Backlog).
 - The scripter store's `UPLOADING` entries after a failed upload (pre-existing for any failure).
 - Spans `readScriptEvents` drops before the converter sees them (PLAN.md Backlog).
@@ -94,7 +94,7 @@ Not needed: the only new failure mode is the user getting an error. The invarian
 Builder's choices (2026-12-02):
 
 - A site with a problem returns a buffer in the event's place and conversion goes on, so every problem is listed. With any problem the map is dropped, so the buffer never reaches a controller.
-- One problem per event. The channel checks run first, as T-010 does for spans: a Maestro point with no UART module and a channel below 0 is `SCRIPT_CHANNEL_UNAVAILABLE`, since the Modules page is the fix to make first.
+- One problem per event. A Maestro point's UART module lookup runs before its payload checks, as the channel checks do for spans in T-010: a Maestro point with no UART module and a channel below 0 is `SCRIPT_CHANNEL_UNAVAILABLE`, since the Modules page is the fix to make first.
 - An unexpected throw keeps the problems recorded before it and adds one `SCRIPT_CONVERSION_FAILED` with both ids `null`.
 - A module with no location id is `SCRIPT_CONVERSION_FAILED`, with the script channel's id. That is module data the converter can't read, and nothing on the Modules page can cause it.
 - A stored event of module type `none` (one that isn't the converter's own buffer) is `SCRIPT_EVENT_INVALID`: a module type the converter has no case for.
@@ -104,6 +104,8 @@ Builder's choices (2026-12-02):
 - Vue: a 422 refusal whose list holds no readable entry (not an array, or only non-objects) counts as any other failure, so `problems` is empty and the generic error shows. A code Vue doesn't know counts with `SCRIPT_CONVERSION_FAILED`.
 - `composables/useUploadRefusal.ts` groups the problems for both callers, as `useSkippedSpansWarning` does for T-010.
 - The toasts count problems, so a channel-level problem counts as one "event" whatever its channel holds. Only the hard-to-reach missing-module site records one (see above).
+- Only generic I2C has a conversion, so an I2C point of another sub-type (an HCR-over-I2C row) is `SCRIPT_EVENT_INVALID`, after the I2C module lookup as for a Maestro point (pre-push review: it sent its missing message as the text `undefined`). UART dispatches on the sub-type first, so an unknown UART sub-type has no module lookup at all.
+- The per-event `convert*Event` methods are private: since T-026 they fail by recording a problem and returning a buffer, so only `convertScript`, which checks the list, may call them (pre-push review; reverses the pre-commit "Kept").
 - A module deleted on the Modules page usually takes its channel rows with it, so `getScript` throws (`NoResultError`) and the refusal is `SCRIPT_CONVERSION_FAILED` with the "couldn't be prepared" text. This follows the Task ("A repository throw is `SCRIPT_CONVERSION_FAILED`") and Jeff's 1.4.0 plan for its own code (PLAN.md § 1.4.0). QA `scripts-page.md` case 20 pins it.
 
 - [x] RED → GREEN: `ScriptUploadProblem` and `UploadProblem`. `uploadProblems()` records each code from each site (`script_converter.test.ts`). A script that converts records none, and every problem is listed. The list resets between calls, the map is empty and `skippedSpans()` is empty. Mutations: drop the reset; send the map when there are problems
@@ -119,6 +121,12 @@ Builder's choices (2026-12-02):
   - Fixed: the `uploadProblems()` docstring; case 19 restores the noted position.
   - Backlog: a Maestro point's channel guard (extends the speed/acceleration item); a Kangaroo event with both actions `none`.
   - Kept: the per-event `convert*Event` methods stay public. That surface predates T-026, and nothing outside the converter calls them.
-- [ ] Pre-push `/pr-review-toolkit:review-pr`
+- [x] Pre-push `/pr-review-toolkit:review-pr` (2026-12-02, 5 agents): nothing Critical.
+  - Fixed: the eight `convert*Event` methods are private; an I2C point of a sub-type with no case is `SCRIPT_EVENT_INVALID` (see Builder's choices).
+  - Tests added, each mutation-checked: a Maestro point on channel 0 converts (`<= 0` survived); a refusal leaves the Scripts page row's status alone and a started upload marks it uploading (a refusal calling `setUploadingStatus` survived); a point whose module was deleted, through the real repository (a repository that skipped the missing row passed every test); the Maestro position warn detail and the refusal summary line; the Test modal shows no "Uploading" on a refusal.
+  - Docs: the QA Maestro point moves to 15.0 s (at 3.0 s it sat inside the Maestro span); case 20 notes the module channel before overwriting it; case 16 expects the span's warn; the QA database copy and `DATABASE_PATH`; the random-span spec's two stale lines struck through; PLAN.md Backlog corrections (the save copies a Maestro point's channel from the request, not the stored channel); the `uploadProblems()` and `@returns` docstrings (channel-level entries, one converter per conversion); both enum comments.
+  - Backlog (pre-existing, outside the Contract): Kangaroo action codes differ from the firmware's; a blank Kangaroo speed or position reboots the controller; a location with no controller drops its events; free-text values with `|` or `;`; the point path's module-config checks.
+  - For Jeff: the Kangaroo both-`none` and blank-field cases would need a Contract amendment to join T-026.
+  - Fix-pass review: nothing Critical or Important. Fixed: the check order is now pinned (a Maestro point with no UART module and no position; an I2C point with no I2C module and a sub-type with no case: moving either payload check first survived); the deleted-module test asserts the repository's `UartRepository.readMaestroChannel` line and a `NoResultError`; `convertCommand`'s caller is the scripter's channel Test (PLAN.md, Out of scope); the docstring says "concurrent"; a PLAN bullet's tense.
 - [ ] By-hand Verification on a dev-DB copy; QA walk with Jeff
 - [ ] PLAN.md close-out at merge

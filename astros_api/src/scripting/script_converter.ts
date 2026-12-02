@@ -187,9 +187,13 @@ export class ScriptConverter {
   // The problems the last convertScript call found (T-026), empty when the
   // script converted. A script plays whole or not at all, so with any problem
   // it returned no commands and the upload is refused. Every point problem is
-  // listed; a read failure or an unexpected throw adds one ConversionFailed
-  // entry. A deleted module usually fails the read (getScript throws when a
-  // module channel row is gone), so it shows as ConversionFailed.
+  // listed. A whole-channel problem (its module is missing, or has no location
+  // id) adds one entry with that channel's id and eventId null. A read failure
+  // or an unexpected throw adds one ConversionFailed entry with both ids null.
+  // A deleted module usually fails the read (getScript throws when a module
+  // channel row is gone), so it shows as ConversionFailed.
+  // This and skippedSpans() describe the last call on this instance: don't
+  // share one instance between concurrent conversions.
   public uploadProblems(): readonly UploadProblem[] {
     return this.problems;
   }
@@ -197,7 +201,8 @@ export class ScriptConverter {
   /**
    * Convert a script to a string of commands for uploading to the controllers
    * @param scriptId
-   * @returns
+   * @returns each location's command string, keyed by location id. Empty when
+   * uploadProblems() isn't: the script is refused and nothing may be sent.
    */
   public async convertScript(scriptId: string): Promise<Map<string, string>> {
     const result = new Map<string, string>();
@@ -489,7 +494,7 @@ export class ScriptConverter {
 
   //#region UART events
 
-  convertUartEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
+  private convertUartEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
     switch (evt.moduleSubType) {
       case ModuleSubType.genericSerial:
         return this.convertGenericSerialEvent(evt, timeTillNextEvent);
@@ -523,7 +528,7 @@ export class ScriptConverter {
 
   // |___|_________|___________|___________|___________;
   //  evt time_till serial ch   baud rate   msg
-  convertGenericSerialEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
+  private convertGenericSerialEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
     const serial = evt.event as GenericSerialEvent;
 
     const uart = this.getUartValues(evt.scriptChannel);
@@ -548,7 +553,7 @@ export class ScriptConverter {
 
   // |___|_________|___________|___________|___________;
   //  evt time_till serial ch   baud rate   msg
-  convertHcrEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
+  private convertHcrEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
     const hcr = evt.event as HumanCyborgRelationsEvent;
 
     const uart = this.getUartValues(evt.scriptChannel);
@@ -611,7 +616,7 @@ export class ScriptConverter {
 
   // |___|_________|__________|__________|___|____|____|____;
   //  evt time_till serial ch  baud rate  ch  cmd  spd  pos
-  convertKangarooEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
+  private convertKangarooEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
     const uart = this.getUartValues(evt.scriptChannel);
 
     if (uart === undefined) {
@@ -647,9 +652,9 @@ export class ScriptConverter {
 
   // |___|_________|_____|___|_____|____|____;
   //  evt time_till ctrl  ch  pos  speed accel
-  // The channel check runs first, as for spans: the Modules page is the fix to
-  // make first.
-  convertMaestroEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
+  // The UART module lookup runs before the payload checks, as the channel
+  // checks do for spans: the Modules page is the fix to make first.
+  private convertMaestroEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
     const maestro = evt.event as MaestroEvent;
 
     const uart = this.getUartValues(evt.scriptChannel);
@@ -689,7 +694,7 @@ export class ScriptConverter {
 
   // |___|_________|___|________;
   //  evt time_till ch   msg
-  convertI2cEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
+  private convertI2cEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
     const i2c = evt.event as I2cEvent;
 
     const i2cAddress = this.getI2cChannel(evt.scriptChannel);
@@ -698,6 +703,15 @@ export class ScriptConverter {
         ScriptUploadProblem.ChannelUnavailable,
         evt,
         'no I2C module found',
+        timeTillNextEvent,
+      );
+    }
+
+    if (evt.moduleSubType !== ModuleSubType.genericI2C) {
+      return this.eventProblem(
+        ScriptUploadProblem.EventInvalid,
+        evt,
+        `I2C sub-type ${evt.moduleSubType} has no conversion`,
         timeTillNextEvent,
       );
     }
@@ -714,7 +728,7 @@ export class ScriptConverter {
 
   // |___|_________|___|____;
   //  evt time_till ch  val
-  convertGpioEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
+  private convertGpioEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
     const gpio = evt.event as GpioEvent;
 
     const gpioChannel = this.getGpioChannelNumber(evt.scriptChannel);
@@ -896,7 +910,7 @@ export class ScriptConverter {
   //  evt time_till ch (event is at least 3 parts)
   // Module type none is the converter's own buffer (addBufferEvent); a stored
   // event can't be sent as one.
-  convertBufferEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
+  private convertBufferEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
     if (evt.scriptChannel !== 'buffer') {
       return this.eventProblem(
         ScriptUploadProblem.EventInvalid,

@@ -22,6 +22,8 @@ import ScriptsView from '../ScriptsView.vue';
 import enUS from '@/locales/enUS.json';
 import { SCRIPTS_ALL, SCRIPTS_UPLOAD } from '@/api/endpoints';
 import type { Script } from '@/models';
+import { Location, UploadStatus } from '@/enums';
+import { useScriptsStore } from '@/stores/scripts';
 
 const apiGet = apiService.get as ReturnType<typeof vi.fn>;
 const i18n = createI18n({ legacy: false, locale: 'en-US', messages: { 'en-US': enUS } });
@@ -36,6 +38,21 @@ const SCRIPT: Script = {
   deploymentStatus: {},
   scriptChannels: [],
 };
+
+// SCRIPT, last uploaded to body. A copy per test: the view changes the status
+// in place.
+function uploadedScript(): Script {
+  return {
+    ...SCRIPT,
+    deploymentStatus: {
+      [Location.BODY]: { value: UploadStatus.UPLOADED, date: new Date('2026-11-02T12:00:00.000Z') },
+    },
+  };
+}
+
+function bodyStatus(): UploadStatus | undefined {
+  return useScriptsStore().scripts[0]?.deploymentStatus[Location.BODY]?.value;
+}
 
 // Reasons are written out, not read from the enum: they are wire codes.
 function skippedSpan(eventId: string, reason = 'SPAN_PARAMETERS_INVALID') {
@@ -56,10 +73,11 @@ function axiosError(status: number, data?: unknown) {
 }
 
 // `reply` is what the upload request resolves with; an Error makes it reject,
-// as apiService does for any non-2xx answer.
-async function clickUpload(reply: unknown) {
+// as apiService does for any non-2xx answer. Mounting makes the view's pinia
+// the active one, so useScriptsStore() then reads the view's store.
+async function clickUpload(reply: unknown, script: Script = SCRIPT) {
   apiGet.mockImplementation(async (url: string) => {
-    if (url === SCRIPTS_ALL) return [SCRIPT];
+    if (url === SCRIPTS_ALL) return [script];
     if (url === SCRIPTS_UPLOAD) {
       if (reply instanceof Error) throw reply;
       return reply;
@@ -90,6 +108,12 @@ describe('ScriptsView upload', () => {
     setActivePinia(createPinia());
     apiGet.mockReset();
     Object.values(toast).forEach((fn) => fn.mockReset());
+  });
+
+  it('marks the script uploading when the upload starts', async () => {
+    await clickUpload({ message: 'success', skipped: [] }, uploadedScript());
+
+    expect(bodyStatus()).toBe(UploadStatus.UPLOADING);
   });
 
   it('warns with the count when the server skipped random spans', async () => {
@@ -200,6 +224,14 @@ describe('ScriptsView upload', () => {
       expect(toast.error).toHaveBeenCalledTimes(2);
       expect(toast.error).toHaveBeenCalledWith(EVENT_REFUSED(1), 10_000);
       expect(toast.error).toHaveBeenCalledWith(FAILED_REFUSED, 10_000);
+    });
+
+    // Nothing was sent, so the controllers keep their copy and no ack comes.
+    it("leaves the script's upload status alone", async () => {
+      await clickUpload(refusal('SCRIPT_EVENT_INVALID'), uploadedScript());
+
+      expect(toast.error).toHaveBeenCalledWith(EVENT_REFUSED(1), 10_000);
+      expect(bodyStatus()).toBe(UploadStatus.UPLOADED);
     });
 
     it('shows the upload error for a refusal with no readable problem', async () => {

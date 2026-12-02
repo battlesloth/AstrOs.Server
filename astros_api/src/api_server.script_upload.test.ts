@@ -151,8 +151,7 @@ describe('ApiServer script upload', () => {
     );
   });
 
-  // T-026: a script plays whole or not at all. Before T-026 the point threw,
-  // and every controller was sent an empty script over its stored one.
+  // T-026: a script plays whole or not at all.
   it('refuses a script with a point it cannot convert, and posts nothing', async () => {
     const saved = await saveGpioScript(1, null, { setHigh: true } as GpioEvent);
     // disabled on the Modules page after the script was built

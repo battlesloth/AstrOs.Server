@@ -8,7 +8,8 @@ export enum ScriptUploadProblem {
   ChannelUnavailable = 'SCRIPT_CHANNEL_UNAVAILABLE',
   // a point event can't be sent as stored: fixed in the script
   EventInvalid = 'SCRIPT_EVENT_INVALID',
-  // anything else: a read failure or an unexpected error, in the server log
+  // anything else (a read failure, a module with no location, an unexpected
+  // error): see the server log
   ConversionFailed = 'SCRIPT_CONVERSION_FAILED',
 }
 

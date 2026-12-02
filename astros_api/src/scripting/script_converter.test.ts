@@ -1071,6 +1071,21 @@ describe('GPIO and random span conversion', () => {
       return { code, eventId: evt?.id ?? null, scriptChannelId: ch?.id ?? null };
     }
 
+    function i2cScriptCh(parentModuleId: string): ScriptChannel {
+      const i2cChannel = new I2cChannel(uuid(), parentModuleId, '', true);
+      return {
+        id: uuid(),
+        scriptId: '',
+        channelType: ScriptChannelType.GENERIC_I2C,
+        parentModuleId,
+        moduleChannelId: i2cChannel.id,
+        moduleChannelType: ModuleChannelTypes.I2cChannel,
+        moduleChannel: i2cChannel,
+        maxDuration: 0,
+        events: {},
+      };
+    }
+
     async function problemsFor(...channels: ScriptChannel[]) {
       const converter = new ScriptConverter(mockRepo);
       await convertWith(converter, channels);
@@ -1146,18 +1161,7 @@ describe('GPIO and random span conversion', () => {
 
     it('an i2c point with no I2C module reports SCRIPT_CHANNEL_UNAVAILABLE', async () => {
       // Parented to a UART module, so the I2C lookup finds nothing.
-      const i2cChannel = new I2cChannel(uuid(), coreGenSerialModId, '', true);
-      const ch: ScriptChannel = {
-        id: uuid(),
-        scriptId: '',
-        channelType: ScriptChannelType.GENERIC_I2C,
-        parentModuleId: coreGenSerialModId,
-        moduleChannelId: i2cChannel.id,
-        moduleChannelType: ModuleChannelTypes.I2cChannel,
-        moduleChannel: i2cChannel,
-        maxDuration: 0,
-        events: {},
-      };
+      const ch = i2cScriptCh(coreGenSerialModId);
       const point = addEvent(ch, 1, null, { message: 'hi' } as I2cEvent);
 
       expect(await problemsFor(ch)).toEqual([problem('SCRIPT_CHANNEL_UNAVAILABLE', point, ch)]);
@@ -1192,11 +1196,11 @@ describe('GPIO and random span conversion', () => {
       expect(converter.skippedSpans()).toEqual([]);
     });
 
-    // Channel problems are checked first, as for spans: the Modules page is
-    // the fix to make first.
-    it('a maestro point with no UART module and channel -1 reports the channel', async () => {
+    // The UART module lookup runs before the payload checks: the Modules page
+    // is the fix to make first.
+    it('a maestro point with no UART module, channel -1 and no position reports the module', async () => {
       const ch = uartScriptCh(ModuleSubType.maestro, coreI2cModId);
-      const point = addEvent(ch, 1, null, maestroPoint({ channel: -1 }));
+      const point = addEvent(ch, 1, null, maestroPoint({ channel: -1, position: NaN }));
 
       expect(await problemsFor(ch)).toEqual([problem('SCRIPT_CHANNEL_UNAVAILABLE', point, ch)]);
     });
@@ -1204,7 +1208,7 @@ describe('GPIO and random span conversion', () => {
     //#endregion
     //#region SCRIPT_EVENT_INVALID
 
-    // T-008 sent these as no-ops: a missing position aborts the firmware's std::stoi.
+    // A position that isn't a finite number aborts the firmware's std::stoi.
     it.each([
       ['missing', undefined],
       ['null', null],
@@ -1222,6 +1226,10 @@ describe('GPIO and random span conversion', () => {
         );
 
         expect(await problemsFor(ch)).toEqual([problem('SCRIPT_EVENT_INVALID', point, ch)]);
+        expect(warnSpy).toHaveBeenCalledWith(
+          `ScriptConverter: can't convert event ${point.id} on channel ${ch.id} in script ${scriptId}: ` +
+            `position ${String(position)} is not a number`,
+        );
       },
     );
 
@@ -1232,12 +1240,49 @@ describe('GPIO and random span conversion', () => {
       expect(await problemsFor(ch)).toEqual([problem('SCRIPT_EVENT_INVALID', point, ch)]);
     });
 
+    it('a maestro point on channel 0 converts', async () => {
+      const ch = coreMaestroScriptCh(true, 0);
+      addEvent(ch, 1, null, maestroPoint({ channel: 0 }));
+      const converter = new ScriptConverter(mockRepo);
+
+      const result = await convertWith(converter, [ch]);
+
+      expect(converter.uploadProblems()).toEqual([]);
+      expect(result.get(coreLocId)).toBe('0|1000|0;1|0|3|0|1500|0|0');
+    });
+
     it('a uart point of a sub-type with no case reports SCRIPT_EVENT_INVALID', async () => {
       const ch = domeSerialScriptCh();
       const point = addEvent(ch, 1, null, { value: 'hello' } as GenericSerialEvent);
       point.moduleSubType = ModuleSubType.genericI2C;
 
       expect(await problemsFor(ch)).toEqual([problem('SCRIPT_EVENT_INVALID', point, ch)]);
+    });
+
+    // Only generic I2C has a conversion: an HCR-over-I2C row would send its
+    // missing message as the text "undefined".
+    it('an i2c point of a sub-type with no case reports SCRIPT_EVENT_INVALID', async () => {
+      const ch = i2cScriptCh(coreI2cModId);
+      const point = addEvent(ch, 1, null, { message: 'hi' } as I2cEvent);
+      point.moduleSubType = ModuleSubType.humanCyborgRelationsI2C;
+
+      expect(await problemsFor(ch)).toEqual([problem('SCRIPT_EVENT_INVALID', point, ch)]);
+    });
+
+    // As for a Maestro point: the Modules page is the fix to make first.
+    it('an i2c point of a sub-type with no case and no I2C module reports the module', async () => {
+      const ch = i2cScriptCh(coreGenSerialModId);
+      const point = addEvent(ch, 1, null, { message: 'hi' } as I2cEvent);
+      point.moduleSubType = ModuleSubType.humanCyborgRelationsI2C;
+
+      expect(await problemsFor(ch)).toEqual([problem('SCRIPT_CHANNEL_UNAVAILABLE', point, ch)]);
+    });
+
+    it('a generic i2c point converts', async () => {
+      const ch = i2cScriptCh(coreI2cModId);
+      addEvent(ch, 1, null, { message: 'hi' } as I2cEvent);
+
+      expect(await problemsFor(ch)).toEqual([]);
     });
 
     it('a point of a module type with no case reports SCRIPT_EVENT_INVALID', async () => {
@@ -1266,7 +1311,10 @@ describe('GPIO and random span conversion', () => {
         () => mockRepo.getLocationIds.calledWith().mockRejectedValue(new Error('x')),
       ],
       ['modules', () => mockRepo.getModules.calledWith().mockRejectedValue(new Error('x'))],
-      ['script', () => mockRepo.getScript.calledWith(scriptId).mockRejectedValue(new Error('x'))],
+      [
+        'script row',
+        () => mockRepo.getScript.calledWith(scriptId).mockRejectedValue(new Error('x')),
+      ],
       [
         'GPIO channels',
         () => mockRepo.getGpioChannelMap.calledWith().mockRejectedValue(new Error('x')),
@@ -1341,6 +1389,9 @@ describe('GPIO and random span conversion', () => {
 
       const problems = await problemsFor(gpioCh, maestroCh, domeCh);
 
+      expect(warnSpy).toHaveBeenCalledWith(
+        `ScriptConverter: script ${scriptId} can't be fully converted (3 problem(s)): returning no commands for any controller`,
+      );
       expect(problems).toHaveLength(3);
       expect(problems).toEqual(
         expect.arrayContaining([
