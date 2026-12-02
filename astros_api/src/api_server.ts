@@ -46,6 +46,7 @@ import { createScriptUpload } from './models/scripts/script_upload.js';
 import { ScriptRepository } from './dal/repositories/script_repository.js';
 
 import { ScriptConverter } from './scripting/script_converter.js';
+import { SCRIPT_NOT_CONVERTED_MESSAGE } from './scripting/script_upload_problem.js';
 import {
   StatusResponse,
   ControllersResponse,
@@ -1379,6 +1380,16 @@ export class ApiServer {
     const cvtr = new ScriptConverter(scriptRepo);
 
     const messages = await cvtr.convertScript(id);
+
+    // A script plays whole or not at all (T-026): refuse before anything is
+    // posted, so the controllers keep their stored copy. The converter logged
+    // each problem's detail.
+    const problems = cvtr.uploadProblems();
+    if (problems.length > 0) {
+      res.status(422);
+      res.json({ message: SCRIPT_NOT_CONVERTED_MESSAGE, problems });
+      return;
+    }
 
     if (messages.size < 1) {
       logger.warn(`No locations script values returned for ${id}`);

@@ -15,6 +15,8 @@ import {
   RandomGpioEvent,
   ScriptChannel,
   ScriptChannelType,
+  ScriptEventTypes,
+  GpioEvent,
 } from './models/index.js';
 
 function mockRes() {
@@ -73,6 +75,11 @@ describe('ApiServer script upload', () => {
 
   // A script holding one GPIO span from 2 to 16 s.
   async function saveSpanScript(span: RandomGpioEvent) {
+    return saveGpioScript(2, 16, span);
+  }
+
+  // A script holding one event on body's GPIO channel 3; times in seconds.
+  async function saveGpioScript(time: number, endTime: number | null, event: ScriptEventTypes) {
     const scriptId = uuid();
     const eventId = uuid();
     const channel: ScriptChannel = {
@@ -91,13 +98,13 @@ describe('ApiServer script upload', () => {
       scriptChannel: channel.id,
       moduleType: gpioChannel.moduleType,
       moduleSubType: gpioChannel.moduleSubType,
-      time: 2,
-      endTime: 16,
-      event: span,
+      time,
+      endTime,
+      event,
     };
     await new ScriptRepository(getDb()).upsertScript({
       id: scriptId,
-      scriptName: 'T-010',
+      scriptName: 'upload test',
       description: '',
       lastSaved: new Date(),
       durationDS: 0,
@@ -142,6 +149,34 @@ describe('ApiServer script upload', () => {
       `ScriptConverter: skipping random span ${saved.eventId} on channel ${saved.scriptChannelId} ` +
         `in script ${saved.scriptId}: minGapMs 10 is below 20`,
     );
+  });
+
+  // T-026: a script plays whole or not at all. Before T-026 the point threw,
+  // and every controller was sent an empty script over its stored one.
+  it('refuses a script with a point it cannot convert, and posts nothing', async () => {
+    const saved = await saveGpioScript(1, null, { setHigh: true } as GpioEvent);
+    // disabled on the Modules page after the script was built
+    await getDb()
+      .updateTable('gpio_channels')
+      .set({ enabled: 0 })
+      .where('id', '=', gpioChannel.id)
+      .execute();
+
+    const res = await upload(saved.scriptId);
+
+    expect(res.status).toHaveBeenCalledWith(422);
+    expect(res.json).toHaveBeenCalledWith({
+      message: 'script_not_converted',
+      problems: [
+        {
+          code: 'SCRIPT_CHANNEL_UNAVAILABLE',
+          eventId: saved.eventId,
+          scriptChannelId: saved.scriptChannelId,
+        },
+      ],
+    });
+    // the controllers keep their stored copy
+    expect(postMessage).not.toHaveBeenCalled();
   });
 
   it('answers an empty list when every span is sent', async () => {

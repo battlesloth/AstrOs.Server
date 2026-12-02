@@ -61,12 +61,12 @@
 
 ## Acceptance criteria
 
-- [ ] Each `ScriptUploadProblem` is recorded for each of its sites; a script that converts records none; every problem in a script is listed; the list resets between conversions.
+- [x] Each `ScriptUploadProblem` is recorded for each of its sites; a script that converts records none; every problem in a script is listed; the list resets between conversions.
   - Mutations: drop the reset; send the map when there are problems.
-- [ ] A refused upload answers 422 with the problems and posts nothing to the serial worker.
-- [ ] Vue shows each group's toast only when its count is above 0, on both callers, and the modal shows Failed.
-- [ ] T-010's span reporting is unchanged for a script that converts.
-- [ ] QA plans updated.
+- [x] A refused upload answers 422 with the problems and posts nothing to the serial worker.
+- [x] Vue shows each group's toast only when its count is above 0, on both callers, and the modal shows Failed.
+- [x] T-010's span reporting is unchanged for a script that converts.
+- [x] QA plans updated.
 
 ## Out of scope
 
@@ -81,7 +81,7 @@
 - `cd astros_api && npx vitest run`; `npm run prettier:write && npm run lint:fix`; `npm run build`; smoke `npm run typecheck`.
 - `cd astros_vue && npx vitest run`; `npm run format && npm run lint`; `npm run build`.
 - **By hand on a dev-DB copy**, with a script holding a GPIO point on an enabled channel:
-  1. Disable that channel (SQL) and upload. Expected: 422 with `SCRIPT_CHANNEL_UNAVAILABLE` for the point, the channel toast, no `DEPLOY_SCRIPT` in the API log. On the bench, the controllers still run the old copy.
+  1. Disable that channel (SQL) and upload. Expected: 422 with `SCRIPT_CHANNEL_UNAVAILABLE` for the point, the channel toast, and no new `Saved /sdcard/scripts/<id>` on the ESP consoles. On the bench, the controllers still run the old copy. (Amended 2026-12-02, pre-commit review: this said "no `DEPLOY_SCRIPT` in the API log", but that payload is only logged at debug, which never reaches the log, so the check passed either way.)
   2. Re-enable it, set a Maestro point's `position` to null (SQL), and upload. Expected: `SCRIPT_EVENT_INVALID` and the event toast.
   3. Restore it and upload. Expected: T-010's 200 reply, and the script plays.
 
@@ -103,13 +103,22 @@ Builder's choices (2026-12-02):
 - `SCRIPT_NOT_CONVERTED_MESSAGE` sits beside the enum. Vue's drift spec reads both the codes and the message from the API source.
 - Vue: a 422 refusal whose list holds no readable entry (not an array, or only non-objects) counts as any other failure, so `problems` is empty and the generic error shows. A code Vue doesn't know counts with `SCRIPT_CONVERSION_FAILED`.
 - `composables/useUploadRefusal.ts` groups the problems for both callers, as `useSkippedSpansWarning` does for T-010.
+- The toasts count problems, so a channel-level problem counts as one "event" whatever its channel holds. Only the hard-to-reach missing-module site records one (see above).
+- A module deleted on the Modules page usually takes its channel rows with it, so `getScript` throws (`NoResultError`) and the refusal is `SCRIPT_CONVERSION_FAILED` with the "couldn't be prepared" text. This follows the Task ("A repository throw is `SCRIPT_CONVERSION_FAILED`") and Jeff's 1.4.0 plan for its own code (PLAN.md § 1.4.0). QA `scripts-page.md` case 20 pins it.
 
-- [ ] RED → GREEN: `ScriptUploadProblem` and `UploadProblem`. `uploadProblems()` records each code from each site (`script_converter.test.ts`). A script that converts records none, and every problem is listed. The list resets between calls, the map is empty and `skippedSpans()` is empty. Mutations: drop the reset; send the map when there are problems
-- [ ] RED → GREEN: a disabled GPIO channel under a point, through the real repository (`script_converter.integration.test.ts`)
-- [ ] RED → GREEN: the route answers 422 with the problems and posts nothing; T-010's reply is unchanged for a script that converts (`api_server.script_upload.test.ts`)
-- [ ] RED → GREEN: the store returns `problems` (the refusal's, else empty); both views show each group's toast only when its count is above 0; the modal shows Failed. The enum mirror and its drift spec; i18n keys
-- [ ] Docs: QA `scripts-page.md`, `scripter-script-test.md`, `random-span-events.md` (case 15 step 7, edge cases); close the PLAN.md Backlog item
-- [ ] Pre-commit: API, Vue and smoke gates; code review
+- [x] RED → GREEN: `ScriptUploadProblem` and `UploadProblem`. `uploadProblems()` records each code from each site (`script_converter.test.ts`). A script that converts records none, and every problem is listed. The list resets between calls, the map is empty and `skippedSpans()` is empty. Mutations: drop the reset; send the map when there are problems
+- [x] RED → GREEN: a disabled GPIO channel under a point, through the real repository (`script_converter.integration.test.ts`)
+- [x] RED → GREEN: the route answers 422 with the problems and posts nothing; T-010's reply is unchanged for a script that converts (`api_server.script_upload.test.ts`)
+- [x] RED → GREEN: the store returns `problems` (the refusal's, else empty); both views show each group's toast only when its count is above 0; the modal shows Failed. The enum mirror and its drift spec; i18n keys
+- [x] Docs: QA `scripts-page.md`, `scripter-script-test.md`, `random-span-events.md` (case 15 step 7, edge cases); close the PLAN.md Backlog item
+- [x] Pre-commit: API, Vue and smoke gates; code review (2026-12-02): nothing Critical.
+  - Fixed: the QA plan and the Verification cited `DEPLOY_SCRIPT` in the API log, which is only logged at debug (now: no `Saved /sdcard/scripts/<id>` on the ESP consoles).
+  - Fixed: stale "a throw blanks every controller" claims in the random-span QA printer and Upload report, a PLAN.md Backlog line and the span-skip enum comment.
+  - Fixed: a deleted module is `SCRIPT_CONVERSION_FAILED` through `getScript`'s throw. Both enum comments now say so, and QA case 20 pins it.
+  - Fixed: the throw path's span clearing had no test. The mutation survived before; the new test catches it.
+  - Fixed: the `uploadProblems()` docstring; case 19 restores the noted position.
+  - Backlog: a Maestro point's channel guard (extends the speed/acceleration item); a Kangaroo event with both actions `none`.
+  - Kept: the per-event `convert*Event` methods stay public. That surface predates T-026, and nothing outside the converter calls them.
 - [ ] Pre-push `/pr-review-toolkit:review-pr`
 - [ ] By-hand Verification on a dev-DB copy; QA walk with Jeff
 - [ ] PLAN.md close-out at merge

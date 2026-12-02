@@ -47,6 +47,14 @@ const SCRIPT_TEXT = (count: number) =>
 const CHANNEL_TEXT = (count: number) =>
   `${count} random span(s) won't play: their channel is disabled or missing. Check the Modules page`;
 
+// What apiService rethrows for a non-2xx answer.
+function axiosError(status: number, data?: unknown) {
+  return Object.assign(new Error(`Request failed with status code ${status}`), {
+    isAxiosError: true,
+    response: { status, data },
+  });
+}
+
 // `reply` is what the upload request resolves with; an Error makes it reject,
 // as apiService does for any non-2xx answer.
 async function clickUpload(reply: unknown) {
@@ -134,9 +142,72 @@ describe('ScriptsView upload', () => {
 
     await clickUpload(new Error('Request failed with status code 500'));
 
+    expect(toast.error).toHaveBeenCalledTimes(1);
     expect(toast.error).toHaveBeenCalledWith('Error requesting upload. Check logs.');
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.warning).not.toHaveBeenCalled();
+  });
+
+  // T-026: the server refuses a script it can't fully convert.
+  describe('a refused upload', () => {
+    const CHANNEL_REFUSED = (count: number) =>
+      `Script not uploaded: ${count} event(s) use a channel that is disabled or deleted. Check the Modules page`;
+    const EVENT_REFUSED = (count: number) =>
+      `Script not uploaded: ${count} event(s) are incomplete. Open the script to fix them`;
+    const FAILED_REFUSED = "Script not uploaded: it couldn't be prepared. Check the server log";
+
+    // Codes are written out, not read from the enum: they are wire codes.
+    function refusal(...codes: string[]) {
+      return axiosError(422, {
+        message: 'script_not_converted',
+        problems: codes.map((code, i) => ({ code, eventId: `e${i}`, scriptChannelId: 'c1' })),
+      });
+    }
+
+    beforeEach(() => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    });
+
+    it('shows one error per group, with its count, instead of the upload error', async () => {
+      await clickUpload(
+        refusal('SCRIPT_CHANNEL_UNAVAILABLE', 'SCRIPT_CHANNEL_UNAVAILABLE', 'SCRIPT_EVENT_INVALID'),
+      );
+
+      expect(toast.error).toHaveBeenCalledTimes(2);
+      expect(toast.error).toHaveBeenCalledWith(CHANNEL_REFUSED(2), 10_000);
+      expect(toast.error).toHaveBeenCalledWith(EVENT_REFUSED(1), 10_000);
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(toast.warning).not.toHaveBeenCalled();
+    });
+
+    it('shows only the group that has problems', async () => {
+      await clickUpload(refusal('SCRIPT_EVENT_INVALID'));
+
+      expect(toast.error).toHaveBeenCalledTimes(1);
+      expect(toast.error).toHaveBeenCalledWith(EVENT_REFUSED(1), 10_000);
+    });
+
+    it('shows the server-log error once, without a count', async () => {
+      await clickUpload(refusal('SCRIPT_CONVERSION_FAILED', 'SCRIPT_CONVERSION_FAILED'));
+
+      expect(toast.error).toHaveBeenCalledTimes(1);
+      expect(toast.error).toHaveBeenCalledWith(FAILED_REFUSED, 10_000);
+    });
+
+    it('gives a code it does not know the server-log error', async () => {
+      await clickUpload(refusal('SCRIPT_FROM_A_NEWER_SERVER', 'SCRIPT_EVENT_INVALID'));
+
+      expect(toast.error).toHaveBeenCalledTimes(2);
+      expect(toast.error).toHaveBeenCalledWith(EVENT_REFUSED(1), 10_000);
+      expect(toast.error).toHaveBeenCalledWith(FAILED_REFUSED, 10_000);
+    });
+
+    it('shows the upload error for a refusal with no readable problem', async () => {
+      await clickUpload(axiosError(422, { message: 'script_not_converted', problems: [] }));
+
+      expect(toast.error).toHaveBeenCalledTimes(1);
+      expect(toast.error).toHaveBeenCalledWith('Error requesting upload. Check logs.');
+    });
   });
 
   it('does not warn when no span was skipped', async () => {

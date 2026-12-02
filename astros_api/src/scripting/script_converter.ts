@@ -26,6 +26,7 @@ import { logger } from '../logger.js';
 import { ScriptRepository } from '../dal/repositories/script_repository.js';
 import { randomSpanProblems } from './random_span_validation.js';
 import { SkippedSpan, SpanSkipReason } from './span_skip_reason.js';
+import { ScriptUploadProblem, UploadProblem } from './script_upload_problem.js';
 
 interface IUartValues {
   idx: number;
@@ -77,9 +78,10 @@ export class ScriptConverter {
   gpioChannelNumberMap: Map<string, number>;
   // the script being converted, for log lines
   private scriptId = '';
-  // convertScript replaces this list rather than emptying it, so one already
-  // handed out by skippedSpans() doesn't change
+  // convertScript replaces these lists rather than emptying them, so one
+  // already handed out by skippedSpans() or uploadProblems() doesn't change
   private skipped: SkippedSpan[] = [];
+  private problems: UploadProblem[] = [];
   modulesMap: Map<string, ModuleClassType>;
 
   constructor(private readonly scriptRepo: ScriptRepository) {
@@ -177,10 +179,19 @@ export class ScriptConverter {
   }
 
   // The random spans the last convertScript call sent as buffers. Empty when
-  // the conversion threw: it returns an empty map then, and the upload sends
-  // every controller an empty script.
+  // it found upload problems: nothing is sent then.
   public skippedSpans(): readonly SkippedSpan[] {
     return this.skipped;
+  }
+
+  // The problems the last convertScript call found (T-026), empty when the
+  // script converted. A script plays whole or not at all, so with any problem
+  // it returned no commands and the upload is refused. Every point problem is
+  // listed; a read failure or an unexpected throw adds one ConversionFailed
+  // entry. A deleted module usually fails the read (getScript throws when a
+  // module channel row is gone), so it shows as ConversionFailed.
+  public uploadProblems(): readonly UploadProblem[] {
+    return this.problems;
   }
 
   /**
@@ -194,6 +205,7 @@ export class ScriptConverter {
 
     this.scriptId = scriptId;
     this.skipped = [];
+    this.problems = [];
     this.gpioChannelNumberMap.clear();
     this.scriptChannelMap.clear();
     this.scriptChannelModuleMap.clear();
@@ -223,16 +235,55 @@ export class ScriptConverter {
         }
       }
 
+      if (this.problems.length > 0) {
+        logger.warn(
+          `${this.TAG}: script ${scriptId} can't be fully converted (${this.problems.length} problem(s)): returning no commands for any controller`,
+        );
+        return this.refused();
+      }
+
       return result;
     } catch (err) {
-      // spans recorded before the throw weren't sent as buffers either
-      this.skipped = [];
       logger.error(
         { err },
         `Exception converting script ${scriptId}: returning no commands for any controller`,
       );
-      return new Map<string, string>();
+      this.problems.push({
+        code: ScriptUploadProblem.ConversionFailed,
+        eventId: null,
+        scriptChannelId: null,
+      });
+      return this.refused();
     }
+  }
+
+  // Nothing is sent, so the spans recorded so far weren't sent as buffers either.
+  private refused(): Map<string, string> {
+    this.skipped = [];
+    return new Map<string, string>();
+  }
+
+  // Records why an event can't be sent, logs the detail, and returns a buffer
+  // in its place so the conversion goes on and lists every problem.
+  private eventProblem(
+    code: ScriptUploadProblem,
+    evt: ScriptEvent,
+    detail: string,
+    timeTillNextEvent: number,
+  ): string {
+    this.problems.push({ code, eventId: evt.id, scriptChannelId: evt.scriptChannel });
+    logger.warn(
+      `${this.TAG}: can't convert event ${evt.id} on channel ${evt.scriptChannel} in script ${this.scriptId}: ${detail}`,
+    );
+    return this.noneAsString(timeTillNextEvent);
+  }
+
+  // A problem with a whole script channel, so with every event on it.
+  private channelProblem(code: ScriptUploadProblem, channel: ScriptChannel, detail: string): void {
+    this.problems.push({ code, eventId: null, scriptChannelId: channel.id });
+    logger.warn(
+      `${this.TAG}: can't convert channel ${channel.id} in script ${this.scriptId}: ${detail}`,
+    );
   }
 
   private mapEventsByControllerAndTime(
@@ -244,15 +295,21 @@ export class ScriptConverter {
     const module = this.modulesMap.get(channel.parentModuleId);
 
     if (module === undefined) {
-      logger.error(`${this.TAG}: No module found for script channel ${channel.id}`);
+      this.channelProblem(
+        ScriptUploadProblem.ChannelUnavailable,
+        channel,
+        `no module ${channel.parentModuleId} found`,
+      );
       return;
     }
 
     locationId = module.locationId;
 
     if (locationId === undefined) {
-      logger.error(
-        `${this.TAG}: No location id set in module found for script channel ${channel.id}`,
+      this.channelProblem(
+        ScriptUploadProblem.ConversionFailed,
+        channel,
+        `module ${module.id} has no location id`,
       );
       return;
     }
@@ -407,6 +464,15 @@ export class ScriptConverter {
             break;
           case ModuleType.none:
             script = this.convertBufferEvent(event, timeToSend) + script;
+            break;
+          default:
+            script =
+              this.eventProblem(
+                ScriptUploadProblem.EventInvalid,
+                event,
+                `module type ${event.moduleType} has no conversion`,
+                timeToSend,
+              ) + script;
         }
       }
 
@@ -434,10 +500,22 @@ export class ScriptConverter {
       case ModuleSubType.maestro:
         return this.convertMaestroEvent(evt, timeTillNextEvent);
       default:
-        logger.warn('ScriptConverter: invalid subtype');
+        return this.eventProblem(
+          ScriptUploadProblem.EventInvalid,
+          evt,
+          `UART sub-type ${evt.moduleSubType} has no conversion`,
+          timeTillNextEvent,
+        );
     }
+  }
 
-    return '';
+  private noUartModule(evt: ScriptEvent, timeTillNextEvent: number): string {
+    return this.eventProblem(
+      ScriptUploadProblem.ChannelUnavailable,
+      evt,
+      'no UART module found',
+      timeTillNextEvent,
+    );
   }
 
   //#endregion
@@ -451,8 +529,7 @@ export class ScriptConverter {
     const uart = this.getUartValues(evt.scriptChannel);
 
     if (uart === undefined) {
-      logger.error(`${this.TAG}: No UART module found for script channel ${evt.scriptChannel}`);
-      throw new Error(`No UART module found for script channel ${evt.scriptChannel}`);
+      return this.noUartModule(evt, timeTillNextEvent);
     }
 
     return this.genericSerialAsString(serial, uart, timeTillNextEvent);
@@ -477,8 +554,7 @@ export class ScriptConverter {
     const uart = this.getUartValues(evt.scriptChannel);
 
     if (uart === undefined) {
-      logger.error(`${this.TAG}: No UART module found for script channel ${evt.scriptChannel}`);
-      throw new Error(`No UART module found for script channel ${evt.scriptChannel}`);
+      return this.noUartModule(evt, timeTillNextEvent);
     }
 
     return this.hcrAsString(hcr, uart, timeTillNextEvent);
@@ -539,8 +615,7 @@ export class ScriptConverter {
     const uart = this.getUartValues(evt.scriptChannel);
 
     if (uart === undefined) {
-      logger.error(`${this.TAG}: No UART module found for script channel ${evt.scriptChannel}`);
-      throw new Error(`No UART module found for script channel ${evt.scriptChannel}`);
+      return this.noUartModule(evt, timeTillNextEvent);
     }
 
     const kangaroo = evt.event as KangarooEvent;
@@ -572,31 +647,34 @@ export class ScriptConverter {
 
   // |___|_________|_____|___|_____|____|____;
   //  evt time_till ctrl  ch  pos  speed accel
+  // The channel check runs first, as for spans: the Modules page is the fix to
+  // make first.
   convertMaestroEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
     const maestro = evt.event as MaestroEvent;
 
-    if (maestro.channel < 0) {
-      logger.error(
-        `${this.TAG}: Maestro event channel is invalid (${maestro.channel}) for script channel ${evt.scriptChannel}`,
-      );
-      throw new Error(
-        `Maestro event channel is invalid (${maestro.channel}) for script channel ${evt.scriptChannel}`,
-      );
-    }
-
     const uart = this.getUartValues(evt.scriptChannel);
     if (uart === undefined) {
-      logger.error(`${this.TAG}: No UART module found for script channel ${evt.scriptChannel}`);
-      throw new Error(`No UART module found for script channel ${evt.scriptChannel}`);
+      return this.noUartModule(evt, timeTillNextEvent);
+    }
+
+    if (maestro.channel < 0) {
+      return this.eventProblem(
+        ScriptUploadProblem.EventInvalid,
+        evt,
+        `Maestro channel ${maestro.channel} is below 0`,
+        timeTillNextEvent,
+      );
     }
 
     // a position that isn't a finite number (undefined, null, "") aborts the
     // firmware's std::stoi and reboots the controller
     if (!Number.isFinite(maestro.position)) {
-      logger.warn(
-        `${this.TAG}: skipping Maestro event ${evt.id} on channel ${evt.scriptChannel} in script ${this.scriptId}: position ${maestro.position} is not a number`,
+      return this.eventProblem(
+        ScriptUploadProblem.EventInvalid,
+        evt,
+        `position ${maestro.position} is not a number`,
+        timeTillNextEvent,
       );
-      return this.noneAsString(timeTillNextEvent);
     }
 
     return this.maestroAsToString(maestro, uart, timeTillNextEvent);
@@ -616,8 +694,12 @@ export class ScriptConverter {
 
     const i2cAddress = this.getI2cChannel(evt.scriptChannel);
     if (i2cAddress === undefined) {
-      logger.error(`${this.TAG}: No I2C module found for script channel ${evt.scriptChannel}`);
-      throw new Error(`No I2C module found for script channel ${evt.scriptChannel}`);
+      return this.eventProblem(
+        ScriptUploadProblem.ChannelUnavailable,
+        evt,
+        'no I2C module found',
+        timeTillNextEvent,
+      );
     }
 
     return this.i2cAsString(i2c, i2cAddress, timeTillNextEvent);
@@ -637,8 +719,12 @@ export class ScriptConverter {
 
     const gpioChannel = this.getGpioChannelNumber(evt.scriptChannel);
     if (gpioChannel === undefined) {
-      logger.error(`${this.TAG}: No GPIO channel found for script channel ${evt.scriptChannel}`);
-      throw new Error(`No GPIO channel found for script channel ${evt.scriptChannel}`);
+      return this.eventProblem(
+        ScriptUploadProblem.ChannelUnavailable,
+        evt,
+        this.missingGpioChannelReason(evt.scriptChannel),
+        timeTillNextEvent,
+      );
     }
 
     return this.gpioEvtAsString(gpio, gpioChannel, timeTillNextEvent);
@@ -652,8 +738,8 @@ export class ScriptConverter {
   //#region Random span events
 
   // A span that can't be sent becomes a buffer with the same delay, so the
-  // events after it keep their times. Never throws: a throw in convertScript
-  // empties every controller's upload.
+  // events after it keep their times. Spans are best-effort (T-010), so this
+  // never throws: a throw in convertScript refuses the whole upload.
   private convertRandomSpanEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
     // both already ms; rounded once, so validation and the wire see the same value
     const spanMs = Math.round(Number(evt.endTime) - evt.time);
@@ -808,13 +894,15 @@ export class ScriptConverter {
 
   // |___|_________|____;
   //  evt time_till ch (event is at least 3 parts)
+  // Module type none is the converter's own buffer (addBufferEvent); a stored
+  // event can't be sent as one.
   convertBufferEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
     if (evt.scriptChannel !== 'buffer') {
-      logger.error(
-        `${this.TAG}: Buffer event requested but script channel is incorrect: ${evt.scriptChannel}`,
-      );
-      throw new Error(
-        `Buffer event requested but script channel is incorrect: ${evt.scriptChannel}`,
+      return this.eventProblem(
+        ScriptUploadProblem.EventInvalid,
+        evt,
+        'a stored event has module type none',
+        timeTillNextEvent,
       );
     }
 

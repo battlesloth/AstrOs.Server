@@ -185,6 +185,24 @@ describe('script conversion, save → convert', () => {
     ]);
   });
 
+  // T-026: the commonest refusal, a GPIO channel disabled on the Modules page
+  // after the script was built. Before T-026 the point threw and every
+  // controller was sent an empty script.
+  it('a point on a disabled gpio channel refuses the script, naming the channel', async () => {
+    const gpioChannel = await addGpioChannel(false);
+
+    const gpioCh = scriptChannel(uuid(), locationId, gpioChannel, ScriptChannelType.GPIO);
+    const point = addEvent(gpioCh, 1, null, { setHigh: true } as GpioEvent);
+
+    expect(await saveAndConvert(gpioCh)).toBeUndefined();
+    expect(converter.uploadProblems()).toEqual([
+      { code: 'SCRIPT_CHANNEL_UNAVAILABLE', eventId: point.id, scriptChannelId: gpioCh.id },
+    ]);
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining(`GPIO channel 3 (${gpioChannel.id}) is disabled`),
+    );
+  });
+
   // The repository loads a disabled Maestro channel (unlike a GPIO one, which
   // getGpioChannelMap leaves out), so the converter must check it.
   it('a span on a disabled maestro channel is skipped and reports SPAN_CHANNEL_NOT_FOUND', async () => {

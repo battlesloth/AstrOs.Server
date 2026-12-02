@@ -115,13 +115,92 @@ describe('scripts store uploadScript', () => {
     expect(await useScriptsStore().uploadScript('s1')).toEqual({ success: true, skipped: [] });
   });
 
-  it('returns the error message when the request fails', async () => {
-    apiGet.mockRejectedValue(new Error('Request failed with status code 500'));
+  it('returns the error message and no problems when the request fails', async () => {
+    apiGet.mockRejectedValue(axiosError(500, { message: 'Internal server error' }));
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
     expect(await useScriptsStore().uploadScript('s1')).toEqual({
       success: false,
       error: 'Request failed with status code 500',
+      problems: [],
+    });
+  });
+
+  // T-026: the server refuses a script it can't fully convert.
+  describe('a refused upload', () => {
+    // Codes are written out, not read from the enum: they are wire codes.
+    const channelProblem = {
+      code: 'SCRIPT_CHANNEL_UNAVAILABLE',
+      eventId: 'e1',
+      scriptChannelId: 'c1',
+    };
+    const readFailure = { code: 'SCRIPT_CONVERSION_FAILED', eventId: null, scriptChannelId: null };
+
+    beforeEach(() => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    });
+
+    it('returns the problems', async () => {
+      apiGet.mockRejectedValue(
+        axiosError(422, {
+          message: 'script_not_converted',
+          problems: [channelProblem, readFailure],
+        }),
+      );
+
+      expect(await useScriptsStore().uploadScript('s1')).toEqual({
+        success: false,
+        error: 'Request failed with status code 422',
+        problems: [channelProblem, readFailure],
+      });
+    });
+
+    // so a broken entry can't throw where the views group them by code
+    it('skips entries that are not objects', async () => {
+      apiGet.mockRejectedValue(
+        axiosError(422, {
+          message: 'script_not_converted',
+          problems: [null, 'SCRIPT_EVENT_INVALID', 7, channelProblem],
+        }),
+      );
+
+      const result = await useScriptsStore().uploadScript('s1');
+
+      expect(result).toMatchObject({ success: false, problems: [channelProblem] });
+    });
+
+    // Each counts as any other failure: the views then show the generic error.
+    it.each([
+      ['another message', 422, { message: 'something_else', problems: [channelProblem] }],
+      ['another status', 400, { message: 'script_not_converted', problems: [channelProblem] }],
+      ['no list', 422, { message: 'script_not_converted' }],
+      ['a list that is not an array', 422, { message: 'script_not_converted', problems: {} }],
+      ['no body', 422, undefined],
+    ])('returns no problems for a reply with %s', async (_label, status, data) => {
+      apiGet.mockRejectedValue(axiosError(status, data));
+
+      expect(await useScriptsStore().uploadScript('s1')).toMatchObject({
+        success: false,
+        problems: [],
+      });
+    });
+
+    it('returns no problems for an error that is not an HTTP reply', async () => {
+      apiGet.mockRejectedValue(new Error('Network Error'));
+
+      expect(await useScriptsStore().uploadScript('s1')).toEqual({
+        success: false,
+        error: 'Network Error',
+        problems: [],
+      });
     });
   });
 });
+
+// What apiService rethrows for a non-2xx answer.
+function axiosError(status: number, data?: unknown) {
+  return Object.assign(new Error(`Request failed with status code ${status}`), {
+    isAxiosError: true,
+    response: { status, data },
+  });
+}

@@ -16,7 +16,7 @@ export enum SpanSkipReason {
   // converter sees them, so an upload doesn't report it today.
   UnsupportedSubtype = 'SPAN_UNSUPPORTED_SUBTYPE',
   // converting this span threw (caught per span; a throw elsewhere in
-  // convertScript reports nothing)
+  // convertScript refuses the upload, T-026, and reports no spans)
   ConversionError = 'SPAN_CONVERSION_ERROR',
 }
 
