@@ -1,0 +1,96 @@
+# Scripter repair wizard — design (1.4.0)
+
+Status: **captured 2026-12-02, parked for 1.4.0** (Jeff: "let's capture it now, but I need to get 1.3.0 out"). Scheduled after T-025. A builder check ran on 2026-12-02, and Jeff's answers to it are under Decisions. Before implementing, run a seam-discovery session to split this into task files (CLAUDE.md, project tier), and settle the open questions at the end.
+
+## Intent
+
+A script stops opening when the hardware it was built for changes underneath it. Today the scripter crashes or refuses to load ("Failed to load script: Cannot set properties of undefined (setting 'available')", found in the T-010 QA walk), so the user can't fix the script, only the module config. The wizard turns that dead end into a guided repair: open the script, see what broke, fix each channel, carry on.
+
+It matters more after T-010 and T-026. Their warnings and refusals send the user to "check the Modules page" or "open the script", and opening the script is exactly what breaks today.
+
+## When it appears
+
+When a script is opened in the scripter and any of its channels is:
+
+1. **Disabled:** a GPIO channel or a Maestro channel whose `enabled` is off. The module still exists.
+2. **Missing:** the channel's module (UART: generic serial, HCR, Kangaroo, Maestro; or I2C) was deleted, so its channel row is gone.
+3. **Type changed:** a Maestro channel switched between servo and digital since the script used it. It is treated like a disabled channel (Jeff, 2026-12-02): the events stay as written, and nothing converts them.
+
+It runs before the timeline is shown, one broken channel at a time.
+
+## What each step offers (Jeff, 2026-12-02)
+
+- **Reassign** to another channel: the channel and all its events move to the chosen channel.
+- **Remove** the channel from the script, with its events.
+- **Cancel:** close the scripter with no changes, so the user can re-enable the channel on the Modules page. This only fixes a channel whose module still exists; for a missing one the step says so.
+
+Text sketch (look to be settled with the build):
+
+```
+┌─ Fix "T-008 QA" ─────────────────── 1 of 2 ┐
+│ QA gpio 2 · core · GPIO                    │
+│ This channel is disabled. 1 event.         │
+│                                            │
+│ Reassign to:  [ QA gpio 3 (core) ▾ ]       │
+│                                            │
+│ [ Reassign ]  [ Remove channel ]  [ Cancel ]│
+└────────────────────────────────────────────┘
+```
+
+## Decisions (Jeff, 2026-12-02)
+
+- The wizard and its three choices, as above.
+- The three triggers above, with a servo↔digital switch handled like a disabled channel (option "a"; "convert to the new type" was rejected because servo positions don't map onto on/off without losing detail).
+- **Reassign targets are the list Swap offers today:** any free channel of the same script channel type, at any location. Plain GPIO and Maestro digital channels count as the same kind.
+- **After T-025:** T-025 converts random spans when swapping between GPIO and Maestro digital channels, so reassignment needs no special case for channels holding spans.
+- **A 1.4.0 feature**, after the 1.3.0 release.
+- **A deleted channel is named by a saved label, with a fallback** (option "b with a fallback"). Once a module is deleted, its channel rows are gone, and the script itself only knows the type and the events. A script that used five servos on a deleted Maestro would otherwise show five near-identical steps, and picking the wrong target sends real moves to the wrong servo.
+  - **Label:** each script channel stores the channel name, location and module name, written whenever the script is saved (a migration adds the column or columns). A missing channel's step reads like "Right Pan · body · Maestro ch 1".
+  - **Fallback, where there is no label:** show what's left. That is the type, the event count, the Maestro channel number from the events, and a read-only preview of the event times.
+- **After the wizard, the changes are unsaved** until the user presses Save. The user sees the result on the timeline before it is written, and leaving prompts about unsaved changes as usual.
+- **Remove asks for confirmation**, since the channel's events are lost.
+- **Cancel returns to the Scripts page.**
+- **Follow-up: a deleted module gets its own message.** Today T-010's channel warning and T-026's `SCRIPT_CHANNEL_UNAVAILABLE` refusal both say "check the Modules page", for a deleted module too. Once the wizard exists, a deleted module should say "open the script to fix it", because the Modules page can't. This is its own task in the 1.4.0 project, after the wizard. It appends a code to T-026's `ScriptUploadProblem`, which is append-only, plus a toast.
+  - Today `getScript` throws for a missing channel row before the converter runs, so the refusal is `SCRIPT_CONVERSION_FAILED`. The upload's strict load must report the missing channel by name instead.
+  - Spans on a deleted module never reach T-010's span path today: the whole script fails to load first. Whether `SpanSkipReason` needs a matching code is that task's question.
+
+## My calls (from the builder check, 2026-12-02; Jeff can overrule at planning)
+
+- **Only the scripter's load tolerates missing channels.** The scripter gets a load path that returns a script whose channel rows are gone, with those channels marked as missing, instead of throwing. Run, Copy and upload keep the strict load and refuse a broken script, so Run can't quietly play an old copy and Copy can't duplicate a broken script. So this is a separate load path, not a change to `getScript` alone.
+  - Today `getScript` throws `NoResultError`: `readMaestroChannel` and the other `read*Channel` use `executeTakeFirstOrThrow`. The scripter then shows "Failed to load script".
+  - How the state is represented on the wire is the builder's call (see Open questions).
+- **The label migration backfills** every script channel whose channel still exists when it runs. Only modules deleted before 1.4.0 fall back to the "what's left" view, rather than every script not saved since the upgrade.
+  - A label can lag behind a rename made after the script's last save. The step shows it as the name the channel had.
+- The Modules page **not warning** before deleting a module that scripts use stays out of scope (Backlog).
+
+## Approaches considered
+
+1. **Repair wizard when the script opens** (chosen: Jeff's request). It forces every broken channel to be resolved before editing, saving or testing, which fits "a script plays whole or not at all" (T-026).
+2. **Open the scripter with broken channels flagged on the timeline**, fixed from each channel's menu. Lighter, but easy to miss, and a half-repaired script could be saved and tested.
+3. **Prevent it at the source**: the Modules page refuses or warns before disabling, deleting or retyping a channel that scripts use. Complementary rather than a replacement: config changes for real reasons, and scripts already broken still need a way back. Backlog.
+
+## How it works today (2026-12-02, for the builder)
+
+- **Resources** (the scripter's channel list) are built in the browser by `useModuleScriptResources`, which skips disabled GPIO and Maestro channels (`if (!ch.enabled) continue;`). A Maestro channel is filed as `SERVO` or `GPIO` by its current `isServo`.
+- **Loading** (`stores/scripter.ts` `loadScripterData`) calls `applyScript`, which marks each script channel's resource unavailable through `useScriptResources.setChannelAvailability`. That does `…get(resourceId)!.available = …` and throws for a channel that isn't in the list: disabled, or filed under the other type after a servo↔digital switch.
+- **Swap** (`stores/scripter.ts` `swapChannels`) needs the old channel's resource (`getScriptChannelResource`) and fails without it, so reassignment needs a variant that starts from the script channel. Event conversion between GPIO and Maestro digital is `useEventConverter`; spans throw there until T-025.
+- **Module deletion** happens when the Modules page saves (`removeStaleUartModules` and the I2C equivalent delete the module and its channel rows). `script_channels` rows aren't touched, since there's no foreign key to the channel, so they point at nothing.
+- **GPIO channels are never deleted**, since migration 0 seeds ten per location; they're only disabled. A UART or I2C module's resource has no `enabled`, so those are only ever missing, never disabled.
+- **Upload:** T-026 refuses an upload whose point events can't be converted. Today a missing channel row fails in `getScript`, so it is a `SCRIPT_CONVERSION_FAILED` refusal. If the server loads missing channels as marked (above), the converter can report `SCRIPT_CHANNEL_UNAVAILABLE` instead.
+
+## Constraints
+
+- **Safety:** never drop events silently. Remove is explicit and confirmed; reassign moves every event (Jeff's all-or-nothing rule, T-026).
+- **Accessibility:** CLAUDE.md requires moving focus to the new content when a wizard step changes, an accessible name on every control, and `role="alert"` or `aria-live` for status text.
+- **i18n:** every string from `enUS.json`.
+- **Components:** one component per folder, named `Astros<Domain><Type>` (memory).
+- **Spans:** they stay best-effort (T-010). A reassigned channel's spans convert through T-025.
+
+## Open questions (settle at 1.4.0 planning)
+
+- **No compatible free channel:** presumably Reassign is disabled with a reason, and Remove and Cancel remain.
+- **Order and navigation:** by location, then name? Is there a Back between steps, or a summary before applying?
+- **Should the Scripts page flag a script that needs repair** (a badge), so the problem is visible before opening it? And should playlists containing such a script warn?
+- **A channel that is both missing and referenced by another script open in another tab:** the usual stale-tab story. Probably no special handling.
+- **Wire shape** of a channel's state (`disabled` / `missing` / `typeChanged`) from the server, and whether resources should include disabled channels flagged rather than skip them.
+- **Points on a disabled Maestro channel** still move in firmware (`MaestroModule::QueueCommand` ignores `enabled`; PLAN.md Backlog). If 1.4.0 makes "disabled" mean "never moves", the wizard's "disabled" case and T-026's refusal follow suit.

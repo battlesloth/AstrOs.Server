@@ -12,6 +12,11 @@ vi.mock('@/api/apiService', () => ({
   },
 }));
 
+const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
+vi.mock('@/composables/useToast', () => ({
+  useToast: () => ({ ...toast, addToast: vi.fn(), removeToast: vi.fn(), toasts: { value: [] } }),
+}));
+
 import apiService from '@/api/apiService';
 import AstrosScriptTestModal from '../AstrosScriptTestModal.vue';
 import { useScripterStore } from '@/stores/scripter';
@@ -111,6 +116,7 @@ describe('AstrosScriptTestModal', () => {
     setActivePinia(pinia);
     apiGet.mockReset();
     apiGet.mockResolvedValue(undefined);
+    Object.values(toast).forEach((fn) => fn.mockReset());
 
     scripterStore = useScripterStore();
     locationStore = useLocationStore();
@@ -183,6 +189,108 @@ describe('AstrosScriptTestModal', () => {
     expect(statusAtUpload?.[Location.BODY]?.value).toBe(UploadStatus.UPLOADING);
     expect(statusAtUpload?.[Location.CORE]?.value).toBe(UploadStatus.UPLOADING);
     expect(statusAtUpload?.[Location.DOME]).toBeUndefined();
+  });
+
+  it('warns with the count when the server skipped random spans', async () => {
+    scripterStore.script = makeScript({});
+    apiGet.mockResolvedValue({
+      message: 'success',
+      skipped: [{ eventId: 'e1', scriptChannelId: 'c1', reason: 'SPAN_CHANNEL_NOT_FOUND' }],
+    });
+
+    mountModal();
+    await flushPromises();
+
+    expect(toast.warning).toHaveBeenCalledTimes(1);
+    expect(toast.warning).toHaveBeenCalledWith(
+      "1 random span(s) won't play: their channel is disabled or missing. Check the Modules page",
+      10_000,
+    );
+  });
+
+  // The store answers a failed request with { success: false } rather than
+  // throwing (a 500 when serial is down, a 503, a 423 flash lock).
+  it('shows Failed and no warning when the upload request fails', async () => {
+    scripterStore.script = makeScript({});
+    apiGet.mockRejectedValue(new Error('Request failed with status code 500'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const wrapper = mountModal();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Body: Failed');
+    expect(wrapper.text()).toContain('Core: Failed');
+    // dome has no controller here: it was never uploading
+    expect(wrapper.text()).toContain('Dome: Not Assigned');
+    expect(wrapper.text()).not.toContain('Uploading');
+    expect(wrapper.get('[data-testid="run-button"]').attributes('disabled')).toBeDefined();
+    expect(toast.warning).not.toHaveBeenCalled();
+  });
+
+  // A late ack (from a cancelled earlier run, or a request that failed after
+  // the server posted) must not turn a failed run into "Upload Complete." with
+  // Run enabled: the sum check would count FAILED as done.
+  it('keeps Failed and Run disabled when acks arrive after a failed upload', async () => {
+    scripterStore.script = makeScript({});
+    apiGet.mockRejectedValue(new Error('Request failed with status code 500'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const wrapper = mountModal();
+    await flushPromises();
+    ack(scripterStore, Location.BODY);
+    ack(scripterStore, Location.CORE);
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Body: Failed');
+    expect(wrapper.text()).toContain('Core: Failed');
+    expect(wrapper.text()).not.toContain('Upload Complete.');
+    expect(wrapper.get('[data-testid="run-button"]').attributes('disabled')).toBeDefined();
+  });
+
+  // The other order (PR #145 review): every assigned location acks while the
+  // request is still pending, so the watcher has already enabled Run, and then
+  // the request fails. Acks carry no run id, so a stale ack from a cancelled
+  // earlier run can do this even when the server posted nothing.
+  it('disables Run again when the upload fails after every assigned location acked', async () => {
+    scripterStore.script = makeScript({});
+    let rejectUpload!: (err: Error) => void;
+    apiGet.mockImplementation(
+      () =>
+        new Promise((_, reject) => {
+          rejectUpload = reject;
+        }),
+    );
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const wrapper = mountModal();
+    await flushPromises();
+    const runButton = () => wrapper.get('[data-testid="run-button"]');
+    ack(scripterStore, Location.BODY);
+    ack(scripterStore, Location.CORE);
+    await flushPromises();
+    // Precondition: the acks alone completed the run and enabled Run while the
+    // request was pending.
+    expect(wrapper.text()).toContain('Upload Complete.');
+    expect(runButton().attributes('disabled')).toBeUndefined();
+
+    rejectUpload(new Error('Request failed with status code 500'));
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Body: Failed');
+    expect(wrapper.text()).toContain('Core: Failed');
+    expect(wrapper.text()).not.toContain('Upload Complete.');
+    expect(runButton().attributes('disabled')).toBeDefined();
+  });
+
+  it('does not warn when no span was skipped', async () => {
+    scripterStore.script = makeScript({});
+    apiGet.mockResolvedValue({ message: 'success', skipped: [] });
+
+    mountModal();
+    await flushPromises();
+
+    expect(apiGet).toHaveBeenCalledWith(SCRIPTS_UPLOAD, { id: SCRIPT_ID });
+    expect(toast.warning).not.toHaveBeenCalled();
   });
 
   it('shows Not Assigned for a location without a controller and does not wait for it', async () => {
@@ -284,8 +392,9 @@ describe('AstrosScriptTestModal', () => {
     });
     await flushPromises();
 
-    expect(wrapper.text()).toContain('Failed');
-    expect(wrapper.text()).not.toContain('Uploading script...');
+    expect(wrapper.text()).toContain('Body: Failed');
+    expect(wrapper.text()).toContain('Core: Failed');
+    expect(wrapper.text()).not.toContain('Uploading');
     expect(apiGet).not.toHaveBeenCalled();
   });
 

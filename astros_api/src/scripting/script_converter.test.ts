@@ -1,6 +1,7 @@
 import { describe, expect, it, beforeEach, afterEach, vi, MockInstance } from 'vitest';
 import { mock, mockReset } from 'vitest-mock-extended';
 import { ScriptConverter, ISingleCommand, CommandType } from './script_converter.js';
+import { SkippedSpan } from './span_skip_reason.js';
 import { ScriptRepository } from '../dal/repositories/script_repository.js';
 import { logger } from '../logger.js';
 import {
@@ -274,12 +275,15 @@ describe('GPIO and random span conversion', () => {
 
   beforeEach(() => {
     mockReset(mockRepo);
-    mockRepo.getModules.calledWith().mockResolvedValue(getModules());
+    // A fresh map per call, as the repository builds: convertScript clears the
+    // maps it was handed, so a shared one would leave a second conversion on
+    // the same converter with no modules or GPIO channels.
+    mockRepo.getModules.calledWith().mockImplementation(async () => getModules());
     mockRepo.getLocationIds.calledWith().mockResolvedValue([coreLocId, domeLocId, bodyLocId]);
     // Keyed by the GPIO channel's own id, as ScriptRepository.getGpioChannelMap keys it.
     mockRepo.getGpioChannelMap
       .calledWith()
-      .mockResolvedValue(new Map([[coreGpioChannelId, coreGpioChannelNumber]]));
+      .mockImplementation(async () => new Map([[coreGpioChannelId, coreGpioChannelNumber]]));
     // mocked so fixture warnings stay out of the real API log
     warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     vi.spyOn(logger, 'error').mockImplementation(() => undefined);
@@ -291,12 +295,25 @@ describe('GPIO and random span conversion', () => {
 
   const scriptId = 'script-under-test';
 
-  async function convert(...channels: ScriptChannel[]): Promise<Map<string, string>> {
+  async function convertWith(
+    converter: ScriptConverter,
+    channels: ScriptChannel[],
+  ): Promise<Map<string, string>> {
     for (const ch of channels) {
       ch.scriptId = scriptId;
     }
     mockRepo.getScript.calledWith(scriptId).mockResolvedValue(scriptWith(scriptId, channels));
-    return new ScriptConverter(mockRepo).convertScript(scriptId);
+    return converter.convertScript(scriptId);
+  }
+
+  async function convert(...channels: ScriptChannel[]): Promise<Map<string, string>> {
+    return convertWith(new ScriptConverter(mockRepo), channels);
+  }
+
+  async function skipsFor(...channels: ScriptChannel[]): Promise<readonly SkippedSpan[]> {
+    const converter = new ScriptConverter(mockRepo);
+    await convertWith(converter, channels);
+    return converter.skippedSpans();
   }
 
   it("a gpio point event converts by its channel's moduleChannelId", async () => {
@@ -837,6 +854,229 @@ describe('GPIO and random span conversion', () => {
     expect(warnSpy).toHaveBeenCalledTimes(1);
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining(span.id));
   });
+
+  describe('skippedSpans', () => {
+    const validGpioSpan = () => ({ minGapMs: 50, maxGapMs: 400 }) as RandomGpioEvent;
+    const notAnObject = null as unknown as RandomGpioEvent;
+
+    // Reasons are written out, not read from the enum: they are wire codes.
+    function skip(span: ScriptEvent, ch: ScriptChannel, reason: string) {
+      return { eventId: span.id, scriptChannelId: ch.id, reason };
+    }
+
+    // A conversion that throws reports nothing too, so the commands are
+    // checked as well.
+    it('a valid span reports nothing', async () => {
+      const gpioCh = coreGpioScriptCh();
+      addEvent(gpioCh, 2, 16, validGpioSpan());
+      const maestroCh = coreMaestroScriptCh(true);
+      addEvent(maestroCh, 0, 14, servoSpan());
+      const converter = new ScriptConverter(mockRepo);
+
+      const result = await convertWith(converter, [gpioCh, maestroCh]);
+
+      expect(result.get(coreLocId)).toBe(
+        '6|2000|3|4|14000|400|2000|20|100|15|60|0|0;7|14000|5|14000|50|400;0|0|0',
+      );
+      expect(converter.skippedSpans()).toEqual([]);
+    });
+
+    it.each([
+      ['null', null],
+      ['a string', 'junk'],
+      ['a number', 7],
+    ])('a payload that is %s reports SPAN_PAYLOAD_INVALID', async (_label, payload) => {
+      const gpioCh = coreGpioScriptCh();
+      const span = addEvent(gpioCh, 2, 4, payload as unknown as RandomGpioEvent);
+
+      expect(await skipsFor(gpioCh)).toEqual([skip(span, gpioCh, 'SPAN_PAYLOAD_INVALID')]);
+    });
+
+    it('a gpio span with no channel mapping reports SPAN_CHANNEL_NOT_FOUND', async () => {
+      mockRepo.getGpioChannelMap.calledWith().mockResolvedValue(new Map());
+      const gpioCh = coreGpioScriptCh();
+      const span = addEvent(gpioCh, 2, 16, validGpioSpan());
+
+      expect(await skipsFor(gpioCh)).toEqual([skip(span, gpioCh, 'SPAN_CHANNEL_NOT_FOUND')]);
+    });
+
+    it('a maestro span with no uart module reports SPAN_CHANNEL_NOT_FOUND', async () => {
+      // Parented to the core I2C module, so the UART lookup finds nothing.
+      const maestroCh = { ...coreMaestroScriptCh(true), parentModuleId: coreI2cModId };
+      const span = addEvent(maestroCh, 0, 14, servoSpan());
+
+      expect(await skipsFor(maestroCh)).toEqual([skip(span, maestroCh, 'SPAN_CHANNEL_NOT_FOUND')]);
+    });
+
+    it('a maestro span whose channel is not a Maestro channel reports SPAN_CHANNEL_NOT_FOUND', async () => {
+      const maestroCh = {
+        ...coreMaestroScriptCh(true),
+        moduleChannel: new UartChannel(uuid(), coreMaestroModId, '', ModuleSubType.maestro, true),
+      };
+      const span = addEvent(maestroCh, 0, 14, servoSpan());
+
+      expect(await skipsFor(maestroCh)).toEqual([skip(span, maestroCh, 'SPAN_CHANNEL_NOT_FOUND')]);
+    });
+
+    it('a span breaking a span rule reports SPAN_PARAMETERS_INVALID', async () => {
+      const { channels, span } = invalidSpanBetweenGpioPoints();
+
+      expect(await skipsFor(...channels)).toEqual([
+        skip(span, channels[0], 'SPAN_PARAMETERS_INVALID'),
+      ]);
+    });
+
+    // Fixed on the Modules page, not in the script (Jeff, 2026-12-01).
+    it('a gpio channel number below 0 reports SPAN_CHANNEL_NOT_FOUND', async () => {
+      mockRepo.getGpioChannelMap.calledWith().mockResolvedValue(new Map([[coreGpioChannelId, -1]]));
+      const gpioCh = coreGpioScriptCh();
+      const span = addEvent(gpioCh, 2, 16, validGpioSpan());
+
+      expect(await skipsFor(gpioCh)).toEqual([skip(span, gpioCh, 'SPAN_CHANNEL_NOT_FOUND')]);
+    });
+
+    it('a uart idx below 0 reports SPAN_CHANNEL_NOT_FOUND', async () => {
+      const modules = getModules();
+      (modules.get(coreMaestroModId) as UartModule).idx = -1;
+      mockRepo.getModules.calledWith().mockResolvedValue(modules);
+      const maestroCh = coreMaestroScriptCh(true);
+      const span = addEvent(maestroCh, 0, 14, servoSpan());
+
+      expect(await skipsFor(maestroCh)).toEqual([skip(span, maestroCh, 'SPAN_CHANNEL_NOT_FOUND')]);
+    });
+
+    // The firmware refuses a span on a disabled channel (DISABLED_CHANNEL), so
+    // it is sent as a no-op and reported, as a disabled GPIO channel is.
+    it('a maestro span on a disabled channel is sent as a no-op and reports SPAN_CHANNEL_NOT_FOUND', async () => {
+      const maestroCh = coreMaestroScriptCh(true, 4, false);
+      const span = addEvent(maestroCh, 0, 14, servoSpan());
+      const converter = new ScriptConverter(mockRepo);
+
+      const result = await convertWith(converter, [maestroCh]);
+
+      expect(result.get(coreLocId)).toBe('0|14000|0;0|0|0');
+      expect(converter.skippedSpans()).toEqual([skip(span, maestroCh, 'SPAN_CHANNEL_NOT_FOUND')]);
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining(`Maestro channel 4 (${maestroCh.moduleChannelId}) is disabled`),
+      );
+    });
+
+    // Channel problems are checked before the span's own rules: the warning
+    // then points to the Modules page, the blocker to fix first.
+    it('a disabled maestro channel wins over a broken span rule', async () => {
+      const maestroCh = coreMaestroScriptCh(true, 4, false);
+      const span = addEvent(maestroCh, 0, 14, servoSpan({ minMove: 45 }));
+
+      expect(await skipsFor(maestroCh)).toEqual([skip(span, maestroCh, 'SPAN_CHANNEL_NOT_FOUND')]);
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringMatching(/is disabled$/));
+    });
+
+    it('a gpio channel number below 0 wins over a broken span rule', async () => {
+      mockRepo.getGpioChannelMap
+        .calledWith()
+        .mockImplementation(async () => new Map([[coreGpioChannelId, -1]]));
+      const gpioCh = coreGpioScriptCh();
+      const span = addEvent(gpioCh, 2, 16, { minGapMs: 10, maxGapMs: 400 } as RandomGpioEvent);
+
+      expect(await skipsFor(gpioCh)).toEqual([skip(span, gpioCh, 'SPAN_CHANNEL_NOT_FOUND')]);
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringMatching(/GPIO channel -1 is not an integer ≥ 0$/),
+      );
+    });
+
+    it('a uart idx below 0 wins over a broken span rule', async () => {
+      const modules = getModules();
+      (modules.get(coreMaestroModId) as UartModule).idx = -1;
+      mockRepo.getModules.calledWith().mockResolvedValue(modules);
+      const maestroCh = coreMaestroScriptCh(true);
+      const span = addEvent(maestroCh, 0, 14, servoSpan({ minMove: 45 }));
+
+      expect(await skipsFor(maestroCh)).toEqual([skip(span, maestroCh, 'SPAN_CHANNEL_NOT_FOUND')]);
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringMatching(/UART idx -1 is not an integer ≥ 0$/),
+      );
+    });
+
+    it('a span on a sub-type without spans reports SPAN_UNSUPPORTED_SUBTYPE', async () => {
+      const domeCh = domeSerialScriptCh();
+      const span = addEvent(domeCh, 1, 3, { value: 'not a span' } as GenericSerialEvent);
+
+      expect(await skipsFor(domeCh)).toEqual([skip(span, domeCh, 'SPAN_UNSUPPORTED_SUBTYPE')]);
+    });
+
+    it('a conversion that throws reports SPAN_CONVERSION_ERROR', async () => {
+      // Math.round throws on an object whose toString / valueOf aren't functions
+      const unprintable = { toString: 1, valueOf: 1 } as unknown as number;
+      const gpioCh = coreGpioScriptCh();
+      const span = addEvent(gpioCh, 2, 4, { minGapMs: unprintable, maxGapMs: 400 });
+
+      expect(await skipsFor(gpioCh)).toEqual([skip(span, gpioCh, 'SPAN_CONVERSION_ERROR')]);
+    });
+
+    it('every skipped span in the script is reported', async () => {
+      const gpioCh = coreGpioScriptCh();
+      const gpioSpan = addEvent(gpioCh, 2, 4, notAnObject);
+      addEvent(gpioCh, 6, 9, validGpioSpan());
+      const domeCh = domeSerialScriptCh();
+      const domeSpan = addEvent(domeCh, 1, 3, { value: 'not a span' } as GenericSerialEvent);
+
+      const skipped = await skipsFor(gpioCh, domeCh);
+
+      expect(skipped).toHaveLength(2);
+      expect(skipped).toEqual(
+        expect.arrayContaining([
+          skip(gpioSpan, gpioCh, 'SPAN_PAYLOAD_INVALID'),
+          skip(domeSpan, domeCh, 'SPAN_UNSUPPORTED_SUBTYPE'),
+        ]),
+      );
+    });
+
+    it('a conversion does not report the skips of the one before', async () => {
+      const converter = new ScriptConverter(mockRepo);
+      const badCh = coreGpioScriptCh();
+      addEvent(badCh, 2, 4, notAnObject);
+      await convertWith(converter, [badCh]);
+      expect(converter.skippedSpans()).toHaveLength(1);
+
+      const goodCh = coreGpioScriptCh();
+      addEvent(goodCh, 2, 16, validGpioSpan());
+      const second = await convertWith(converter, [goodCh]);
+
+      // the second conversion ran (a throw would also report nothing)
+      expect(second.get(coreLocId)).toBe('0|2000|0;7|14000|5|14000|50|400;0|0|0');
+      expect(converter.skippedSpans()).toEqual([]);
+    });
+
+    // A point whose GPIO channel is missing throws, so convertScript returns an
+    // empty map and no controller gets the span. Conversion runs backwards in
+    // time, so the later span is recorded before the point throws.
+    it('a conversion that throws outside the span path reports nothing', async () => {
+      mockRepo.getGpioChannelMap.calledWith().mockResolvedValue(new Map());
+      const gpioCh = coreGpioScriptCh();
+      addEvent(gpioCh, 1, null, { setHigh: true } as GpioEvent);
+      addEvent(gpioCh, 2, 16, validGpioSpan());
+      const converter = new ScriptConverter(mockRepo);
+
+      const result = await convertWith(converter, [gpioCh]);
+
+      expect(result.size).toBe(0);
+      expect(converter.skippedSpans()).toEqual([]);
+    });
+
+    it('the list from one conversion is not changed by the next', async () => {
+      const converter = new ScriptConverter(mockRepo);
+      const firstCh = coreGpioScriptCh();
+      const firstSpan = addEvent(firstCh, 2, 4, notAnObject);
+      await convertWith(converter, [firstCh]);
+      const first = converter.skippedSpans();
+
+      const secondCh = domeSerialScriptCh();
+      addEvent(secondCh, 1, 3, { value: 'not a span' } as GenericSerialEvent);
+      await convertWith(converter, [secondCh]);
+
+      expect(first).toEqual([skip(firstSpan, firstCh, 'SPAN_PAYLOAD_INVALID')]);
+    });
+  });
 });
 
 //#endregion
@@ -1105,13 +1345,13 @@ function coreGpioScriptCh(enabled = true): ScriptChannel {
   };
 }
 
-function coreMaestroScriptCh(isServo: boolean, channelNumber = 4): ScriptChannel {
+function coreMaestroScriptCh(isServo: boolean, channelNumber = 4, enabled = true): ScriptChannel {
   // a Maestro channel's parent is its board, not the UART module
   const maestroChannel = new MaestroChannel(
     uuid(),
     coreMaestroBoardId,
     `Maestro ${channelNumber}`,
-    true,
+    enabled,
     channelNumber,
     isServo,
     500,

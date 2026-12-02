@@ -82,3 +82,46 @@ describe('scripts store copyScript', () => {
     expect(consoleError).toHaveBeenCalledWith('Failed to copy script:', expect.any(Error));
   });
 });
+
+describe('scripts store uploadScript', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    apiGet.mockReset();
+  });
+
+  it('returns the random spans the server skipped', async () => {
+    apiGet.mockResolvedValue({
+      message: 'success',
+      skipped: [{ eventId: 'e1', scriptChannelId: 'c1', reason: 'SPAN_PARAMETERS_INVALID' }],
+    });
+
+    const result = await useScriptsStore().uploadScript('s1');
+
+    expect(apiGet).toHaveBeenCalledWith('api/scripts/upload', { id: 's1' });
+    expect(result).toEqual({
+      success: true,
+      skipped: [{ eventId: 'e1', scriptChannelId: 'c1', reason: 'SPAN_PARAMETERS_INVALID' }],
+    });
+  });
+
+  // A reply from a server before T-010 has no list: nothing was reported skipped.
+  it.each([
+    ['has no list', { message: 'success' }],
+    ['is empty', undefined],
+    ['has a list that is not an array', { message: 'success', skipped: {} }],
+  ])('returns an empty list when the reply %s', async (_label, reply) => {
+    apiGet.mockResolvedValue(reply);
+
+    expect(await useScriptsStore().uploadScript('s1')).toEqual({ success: true, skipped: [] });
+  });
+
+  it('returns the error message when the request fails', async () => {
+    apiGet.mockRejectedValue(new Error('Request failed with status code 500'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    expect(await useScriptsStore().uploadScript('s1')).toEqual({
+      success: false,
+      error: 'Request failed with status code 500',
+    });
+  });
+});

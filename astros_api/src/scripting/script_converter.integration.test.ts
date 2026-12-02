@@ -46,6 +46,8 @@ describe('script conversion, save → convert', () => {
   let db: Kysely<Database>;
   let locationId: string;
   let warnSpy: MockInstance<typeof logger.warn>;
+  // the converter saveAndConvert last ran, for its skippedSpans()
+  let converter: ScriptConverter;
 
   beforeEach(async () => {
     db = createKyselyConnection().db;
@@ -76,6 +78,7 @@ describe('script conversion, save → convert', () => {
   // A UART module holding one board holding Maestro channel 6.
   async function addMaestroChannel(
     isServo: boolean,
+    enabled = true,
   ): Promise<{ moduleId: string; channel: MaestroChannel; idx: number }> {
     const moduleId = uuid();
     const boardId = uuid();
@@ -83,7 +86,7 @@ describe('script conversion, save → convert', () => {
       uuid(),
       boardId,
       'Channel 6',
-      true,
+      enabled,
       6,
       isServo,
       500,
@@ -137,7 +140,8 @@ describe('script conversion, save → convert', () => {
       deploymentStatus: {},
       scriptChannels: channels,
     });
-    const result = await new ScriptConverter(repo).convertScript(scriptId);
+    converter = new ScriptConverter(repo);
+    const result = await converter.convertScript(scriptId);
     return result.get(locationId);
   }
 
@@ -168,11 +172,38 @@ describe('script conversion, save → convert', () => {
     const gpioChannel = await addGpioChannel(false);
 
     const gpioCh = scriptChannel(uuid(), locationId, gpioChannel, ScriptChannelType.GPIO);
-    addEvent(gpioCh, 2, 16, { minGapMs: 50, maxGapMs: 400 } as RandomGpioEvent);
+    const span = addEvent(gpioCh, 2, 16, { minGapMs: 50, maxGapMs: 400 } as RandomGpioEvent);
 
     expect(await saveAndConvert(gpioCh)).toBe('0|2000|0;0|14000|0;0|0|0');
     expect(warnSpy).toHaveBeenCalledWith(
       expect.stringContaining(`GPIO channel 3 (${gpioChannel.id}) is disabled`),
+    );
+    // getGpioChannelMap holds enabled channels only, so a disabled one reports
+    // SPAN_CHANNEL_NOT_FOUND; Vue's warning for it points to the Modules page
+    expect(converter.skippedSpans()).toEqual([
+      { eventId: span.id, scriptChannelId: gpioCh.id, reason: 'SPAN_CHANNEL_NOT_FOUND' },
+    ]);
+  });
+
+  // The repository loads a disabled Maestro channel (unlike a GPIO one, which
+  // getGpioChannelMap leaves out), so the converter must check it.
+  it('a span on a disabled maestro channel is skipped and reports SPAN_CHANNEL_NOT_FOUND', async () => {
+    const maestro = await addMaestroChannel(true, false);
+
+    const maestroCh = scriptChannel(
+      uuid(),
+      maestro.moduleId,
+      maestro.channel,
+      ScriptChannelType.SERVO,
+    );
+    const span = addEvent(maestroCh, 0, 14, { ...SERVO_SPAN });
+
+    expect(await saveAndConvert(maestroCh)).toBe('0|14000|0;0|0|0');
+    expect(converter.skippedSpans()).toEqual([
+      { eventId: span.id, scriptChannelId: maestroCh.id, reason: 'SPAN_CHANNEL_NOT_FOUND' },
+    ]);
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining(`Maestro channel 6 (${maestro.channel.id}) is disabled`),
     );
   });
 
@@ -223,7 +254,7 @@ function addEvent(
   time: number,
   endTime: number | null,
   event: ScriptEventTypes,
-): void {
+): ScriptEvent {
   const evt: ScriptEvent = {
     id: uuid(),
     scriptChannel: ch.id,
@@ -234,4 +265,5 @@ function addEvent(
     event,
   };
   ch.events[evt.id] = evt;
+  return evt;
 }

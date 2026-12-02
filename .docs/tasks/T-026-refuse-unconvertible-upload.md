@@ -1,0 +1,94 @@
+# T-026: Refuse an upload the converter can't fully convert
+
+<!-- File: .docs/tasks/T-026-refuse-unconvertible-upload.md. Branch: feature/T-026-refuse-unconvertible-upload. PR title: "T-026: Refuse an upload the converter can't fully convert". -->
+
+## Context
+
+- **Found by:** the T-010 pre-push review (PLAN.md Backlog: "Converter throw → empty upload"). Jeff, 2026-12-02: fail the upload, and before Phase B (T-021).
+- **Today:** any throw inside `ScriptConverter.convertScript` makes it return an empty map. `uploadScript` still posts `DEPLOY_SCRIPT`, so every controller saves an empty copy of the script over its working one, acks it, and the UI shows success. The commonest trigger is a change on the Modules page after the script was built: a GPIO channel disabled under a point event, or a module deleted.
+- **Silent partial plays today:** some point events are dropped while the rest is sent:
+  - a Maestro point without a numeric `position` becomes a no-op (T-008: a missing position aborts the firmware's `std::stoi`);
+  - a UART event of an unknown sub-type converts to `''`;
+  - an event whose module type has no case is left out;
+  - `mapEventsByControllerAndTime` leaves out every event of a script channel whose module can't be found.
+- **The rule (Jeff, 2026-12-02):** a script plays whole or not at all. A partial sequence can damage the droid: a pie panel open that is dropped while the lightsaber launch still fires. Random spans stay best-effort: they are skipped and reported (T-010), and the firmware also refuses single spans at runtime.
+- **Needs:** T-010 merged. It builds on T-010's upload reply and the Test modal's failure path.
+
+## Contract (pinned — do not change)
+
+- **`ScriptUploadProblem`** is an enum in `astros_api/src/scripting/script_upload_problem.ts`, with PascalCase keys and `SCREAMING_CASE` string values (wire codes, append only):
+
+  | Code | When |
+  |---|---|
+  | `SCRIPT_CHANNEL_UNAVAILABLE` | a point event's GPIO channel is missing or disabled; its UART or I2C module is missing; or a script channel's module can't be found |
+  | `SCRIPT_EVENT_INVALID` | a point event can't be sent as stored: a Maestro `position` that isn't a finite number, a Maestro channel still below 0, or a sub-type or module type the converter has no case for |
+  | `SCRIPT_CONVERSION_FAILED` | anything else: the script, its channels or its modules couldn't be read, or the conversion threw |
+
+- **`ScriptConverter#uploadProblems(): readonly UploadProblem[]`** returns the problems of the last `convertScript` call.
+  - `UploadProblem = { code: ScriptUploadProblem; eventId: string | null; scriptChannelId: string | null }`. The ids are `null` where the problem isn't one event's or channel's (a channel-level problem has `eventId: null`).
+  - The conversion goes on past a point problem, so every point problem in the script is listed. A read failure or an unexpected throw gives one `SCRIPT_CONVERSION_FAILED` entry.
+  - With any problem, `convertScript` returns an empty map. `skippedSpans()` is then empty, as after a throw today.
+  - `convertScript`'s signature is unchanged; the converter's `warn`/`error` lines keep the detail.
+- **`GET /api/scripts/upload?id=`:**
+  - With problems: `422 { message: 'script_not_converted', problems: UploadProblem[] }`, and **nothing is posted to the serial worker**, so the controllers keep their stored copy.
+  - Otherwise unchanged (T-010's `200 { message: 'success', skipped }`).
+- **Vue:**
+  - `stores/scripts.ts` `uploadScript` returns `{ success: false, error, problems }` on a failure, where `problems` is the refusal's list (empty for any other failure).
+  - On a refusal, `ScriptsView.vue` and `AstrosScriptTestModal.vue` show one error toast per group with a count above 0, from `enUS.json`, for 10 s, instead of the generic upload error:
+    - `SCRIPT_CHANNEL_UNAVAILABLE`: "Script not uploaded: {count} event(s) use a channel that is disabled or deleted. Check the Modules page"
+    - `SCRIPT_EVENT_INVALID`: "Script not uploaded: {count} event(s) are incomplete. Open the script to fix them"
+    - `SCRIPT_CONVERSION_FAILED`, or a code Vue doesn't know: "Script not uploaded: it couldn't be prepared. Check the server log" (shown once, without a count)
+  - The Test modal keeps T-010's Failed captions. Vue mirrors `ScriptUploadProblem` (`enums/scriptUploadProblem.ts`), with a spec that reads the API source.
+- **Spans are unchanged:** T-010's skipping and reporting stand, and a refused upload's reply has no `skipped`.
+
+## Task
+
+- **API:**
+  - The enum and `UploadProblem`.
+  - Turn each throw site and silent drop listed in Context into a recorded problem (including T-008's Maestro no-op for a bad `position`). Keep converting past it, and return an empty map when any problem was recorded.
+  - Reset the list at the start of each `convertScript`. A repository throw is `SCRIPT_CONVERSION_FAILED`.
+  - `uploadScript` answers 422 and posts nothing when there are problems.
+- **Tests:**
+  - Each code from each site, in `script_converter.test.ts`; a disabled GPIO channel through the real repository, in `script_converter.integration.test.ts`.
+  - Every problem in a script is listed; a reset between calls.
+  - The route answers 422 and posts nothing (`api_server.script_upload.test.ts`).
+  - Spans on a script that converts are still reported, and a refused script reports no spans.
+- **Vue:** the store, both views' toasts, the i18n keys, the enum mirror and its drift spec, each with specs.
+- **Docs:**
+  - QA `scripts-page.md` (a refused upload) and `scripter-script-test.md` (the rejected-upload case shows the reason).
+  - `random-span-events.md`: case 15 step 7's note about disabling `QA gpio`, and the edge-case list (the T-008 Maestro point skip becomes a refusal).
+  - Close the PLAN.md Backlog item.
+
+## Acceptance criteria
+
+- [ ] Each `ScriptUploadProblem` is recorded for each of its sites; a script that converts records none; every problem in a script is listed; the list resets between conversions.
+  - Mutations: drop the reset; send the map when there are problems.
+- [ ] A refused upload answers 422 with the problems and posts nothing to the serial worker.
+- [ ] Vue shows each group's toast only when its count is above 0, on both callers, and the modal shows Failed.
+- [ ] T-010's span reporting is unchanged for a script that converts.
+- [ ] QA plans updated.
+
+## Out of scope
+
+- Random spans: best-effort (T-010; Jeff, 2026-12-02).
+- `convertCommand` (single test commands from the Modules page servo test and similar).
+- Points on a disabled Maestro channel: the server sends them and the firmware moves the channel anyway (`MaestroModule::QueueCommand` doesn't check `enabled`). Whether "disabled" should mean "never moves" is a firmware question first (PLAN.md Backlog).
+- The scripter store's `UPLOADING` entries after a failed upload (pre-existing for any failure).
+- Spans `readScriptEvents` drops before the converter sees them (PLAN.md Backlog).
+
+## Verification
+
+- `cd astros_api && npx vitest run`; `npm run prettier:write && npm run lint:fix`; `npm run build`; smoke `npm run typecheck`.
+- `cd astros_vue && npx vitest run`; `npm run format && npm run lint`; `npm run build`.
+- **By hand on a dev-DB copy**, with a script holding a GPIO point on an enabled channel:
+  1. Disable that channel (SQL) and upload. Expected: 422 with `SCRIPT_CHANNEL_UNAVAILABLE` for the point, the channel toast, no `DEPLOY_SCRIPT` in the API log. On the bench, the controllers still run the old copy.
+  2. Re-enable it, set a Maestro point's `position` to null (SQL), and upload. Expected: `SCRIPT_EVENT_INVALID` and the event toast.
+  3. Restore it and upload. Expected: T-010's 200 reply, and the script plays.
+
+## Failure-mode inventory
+
+Not needed: the only new failure mode is the user getting an error. The invariant that matters, refusing before anything is posted, is pinned by the route test above.
+
+## Implementation checklist
+
+<!-- Added when work starts. -->
