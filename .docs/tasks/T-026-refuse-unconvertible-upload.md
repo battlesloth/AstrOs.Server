@@ -128,5 +128,13 @@ Builder's choices (2026-12-02):
   - Backlog (pre-existing, outside the Contract): Kangaroo action codes differ from the firmware's; a blank Kangaroo speed or position reboots the controller; a location with no controller drops its events; free-text values with `|` or `;`; the point path's module-config checks.
   - Jeff, 2026-12-02: the Kangaroo cases stay out of T-026. The action codes, both-`none` and blank fields go to 1.4.0 together (match the firmware's codes, with a migration). A location with no controller (leaning refuse: core fires the saber launcher, dome opens the pie panel) and a partial deployment's Run also go to 1.4.0, which needs more design.
   - Fix-pass review: nothing Critical or Important. Fixed: the check order is now pinned (a Maestro point with no UART module and no position; an I2C point with no I2C module and a sub-type with no case: moving either payload check first survived); the deleted-module test asserts the repository's `UartRepository.readMaestroChannel` line and a `NoResultError`; `convertCommand`'s caller is the scripter's channel Test (PLAN.md, Out of scope); the docstring says "concurrent"; a PLAN bullet's tense.
-- [ ] By-hand Verification on a dev-DB copy; QA walk with Jeff
+- [x] By-hand Verification on a dev-DB copy; QA walk with Jeff (2026-12-02, bench: master + Ashoka, built API on a fresh copy of the dev DB migrated to `m010`, script `T-008 QA` built per `random-span-events.md` case 8 plus a Maestro point at 15.0 s). All pass:
+  - `scripts-page.md` case 16 (Verification step 1): the channel toast, 422 with one `SCRIPT_CHANNEL_UNAVAILABLE`, no `Saved` line; Run played the old copy. API log: the span's skip warn, the point's `GPIO channel 0 (…) is disabled` warn, `1 problem(s)`.
+  - Case 17 (step 2): the event toast, 422, `position null is not a number`, no `Saved` line.
+  - Case 18: both toasts, 422 with both problems, `2 problem(s)`.
+  - Case 19 (step 3): the green toast, `200` with `skipped: []`, a new `Saved` line; Run played the whole script.
+  - Case 20: the server-log toast, 422, `UartRepository.readMaestroChannel` then `Exception converting script` with a `NoResultError`; restored, it uploaded again.
+  - `scripter-script-test.md` Upload refused: the save landed (`PUT 200`), then Body and Core Failed, Dome Not Assigned, Run disabled, the channel toast over the modal.
+  - Case 21: only "Error requesting upload. Check logs."
+  - QA fix from the walk: case 21 needs the Scripts page open before the API stops (each page change checks the session).
 - [ ] PLAN.md close-out at merge

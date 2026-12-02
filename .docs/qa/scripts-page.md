@@ -172,7 +172,9 @@ position:
     Nothing is sent. Put the noted `module_channel_id` back
     and upload once more to confirm the green toast. A message of its own
     for this case is planned for 1.4.0 (PLAN.md § 1.4.0).
-21. **Another failure keeps the generic error.** Stop the API and upload.
+21. **Another failure keeps the generic error.** With the Scripts page already
+    open (each page change checks the session with the API), stop the API and
+    upload.
     Expected: only "Error requesting upload. Check logs.", and none of the
     "Script not uploaded" toasts.
 
