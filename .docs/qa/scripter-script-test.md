@@ -55,8 +55,8 @@ covered by `random-span-events.md` case 15.
   code, a 500, a 423 during a firmware flash, or offline; e.g. stop the serial
   link or the API, then click **Test**): the status line and each assigned
   location's caption read "Failed", an unassigned location keeps "Not
-  Assigned", Run stays disabled (a late ack doesn't change that), and no
-  skipped-span warning shows. Before
+  Assigned", Run is disabled (whether acks arrive before or after the failure),
+  and no skipped-span warning shows. Before
   T-010 the modal stayed at "Uploading script..." (its catch could never run,
   since the store answers a failure instead of throwing).
 - **No assigned locations** (degenerate — migration_0 seeds Body → master, but the

@@ -78,7 +78,7 @@ const setInitialUploadStatus = (hasBody: boolean, hasCore: boolean, hasDome: boo
   // Start every run gated. The immediate watcher may already have run against
   // the pre-reset map during setup and, when all three locations are assigned
   // and each carries a non-UPLOADING entry, flipped these three; nothing else
-  // resets them.
+  // on the success path resets them.
   status.value = t('modals.script_test.uploading');
   uploadInProgress.value = true;
   runDisabled.value = true;
@@ -109,12 +109,15 @@ const setInitialUploadStatus = (hasBody: boolean, hasCore: boolean, hasDome: boo
 };
 
 // The upload request failed (or there was no script to upload): each assigned
-// location shows Failed, an unassigned one keeps Not Assigned, and Run stays
-// disabled, since the watcher ignores any later ack.
+// location shows Failed, an unassigned one keeps Not Assigned, and Run is
+// disabled. That includes the case where every assigned location acked while
+// the request was pending, which already enabled Run; the watcher ignores any
+// later ack.
 const markUploadFailed = (hasBody: boolean, hasCore: boolean, hasDome: boolean) => {
   uploadFailed.value = true;
   status.value = t('modals.script_test.failed');
   uploadInProgress.value = false;
+  runDisabled.value = true;
 
   if (hasBody) {
     bodyUpload.value = TransmissionStatus.FAILED;
@@ -148,8 +151,9 @@ const setCaption = (caption: Caption, uploadStatus: TransmissionStatus) => {
 watch(
   () => scripterStore.script?.deploymentStatus,
   (deploymentStatus) => {
-    // After a failed request an ack can only be stale, and the completion
-    // check below would count FAILED as done and enable Run.
+    // After a failed request no ack can be trusted as this run's: it may be
+    // stale, or the server may have posted before the request failed. The
+    // completion check below would also count FAILED as done and enable Run.
     if (!deploymentStatus || uploadFailed.value) return;
 
     // Update Body status

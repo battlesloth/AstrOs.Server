@@ -247,6 +247,41 @@ describe('AstrosScriptTestModal', () => {
     expect(wrapper.get('[data-testid="run-button"]').attributes('disabled')).toBeDefined();
   });
 
+  // The other order (PR #145 review): every assigned location acks while the
+  // request is still pending, so the watcher has already enabled Run, and then
+  // the request fails. Acks carry no run id, so a stale ack from a cancelled
+  // earlier run can do this even when the server posted nothing.
+  it('disables Run again when the upload fails after every assigned location acked', async () => {
+    scripterStore.script = makeScript({});
+    let rejectUpload!: (err: Error) => void;
+    apiGet.mockImplementation(
+      () =>
+        new Promise((_, reject) => {
+          rejectUpload = reject;
+        }),
+    );
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const wrapper = mountModal();
+    await flushPromises();
+    const runButton = () => wrapper.get('[data-testid="run-button"]');
+    ack(scripterStore, Location.BODY);
+    ack(scripterStore, Location.CORE);
+    await flushPromises();
+    // Precondition: the acks alone completed the run and enabled Run while the
+    // request was pending.
+    expect(wrapper.text()).toContain('Upload Complete.');
+    expect(runButton().attributes('disabled')).toBeUndefined();
+
+    rejectUpload(new Error('Request failed with status code 500'));
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Body: Failed');
+    expect(wrapper.text()).toContain('Core: Failed');
+    expect(wrapper.text()).not.toContain('Upload Complete.');
+    expect(runButton().attributes('disabled')).toBeDefined();
+  });
+
   it('does not warn when no span was skipped', async () => {
     scripterStore.script = makeScript({});
     apiGet.mockResolvedValue({ message: 'success', skipped: [] });
