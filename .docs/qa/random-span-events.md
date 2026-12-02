@@ -235,6 +235,8 @@ get > /tmp/astros-t009-before.json
 
 T-010: `GET /api/scripts/upload` answers `{ message: 'success', skipped }`, one entry per span the converter sent as a no-op (`[]` when the whole conversion throws), each with a `SpanSkipReason` code. The Scripts page and the scripter's Test modal warn with a count per group: spans with no usable channel ("Check the Modules page") and the rest ("open the script"). Read the reply in the browser's DevTools → Network tab (the `upload?id=…` request).
 
+Case 15 uploads to the bench, so run the built API: `cd astros_api && npm run build && DATABASE_PATH=<the copy's directory> npm run start`. Under `start:tsx` the serial worker can't load (tsx's loader doesn't reach Worker threads), so the Modules page hangs on "syncing controllers" and nothing reaches a controller.
+
 ### 15. An upload that skips spans warns with the count
 
 Continues on case 9's script. Cases 10–14 leave it as case 9 did: `qa-t008-bad-span` still stored (T-009's save checks don't look at gaps), and the case 10 Maestro channel back on servo.
@@ -261,8 +263,8 @@ Continues on case 9's script. Cases 10–14 leave it as case 9 did: `qa-t008-bad
 9. Disable the case 8 Maestro channel and upload again:
    `sqlite3 $DB "UPDATE maestro_channels SET enabled = 0 WHERE id = '<Maestro module_channel_id>'"`
 10. **Pass:** "1 random span(s) won't play: open the script to fix them" and "2 random span(s) won't play: their channel is disabled or missing. Check the Modules page". The reply now lists `qa-t008-maestro-span` with `SPAN_CHANNEL_NOT_FOUND` (a channel problem is reported before the span's own rules), and the API log has `Maestro channel <channel number> (<Maestro module_channel_id>) is disabled`. Without this check the span was sent, and the firmware (once the disabled channel was synced to it) refused it with `DISABLED_CHANNEL` on the ESP console only.
-11. Restore the Maestro channel and span, delete the two bad spans, and upload from the Scripts page again:
-   `sqlite3 $DB "UPDATE maestro_channels SET enabled = 1 WHERE id = '<Maestro module_channel_id>'; UPDATE script_events SET data = json_set(data, '$.minMove', 15) WHERE id = 'qa-t008-maestro-span'; DELETE FROM script_events WHERE id IN ('qa-t008-bad-span', 'qa-t010-channel-span'); UPDATE scripts SET duration_ds = 160 WHERE id = '<script id>'"`
+11. Restore the Maestro channel, `QA gpio 2` and the Maestro span, delete the two bad spans, and upload from the Scripts page again. Re-enabling `QA gpio 2` matters: the scripter can't open a script that uses a disabled channel (PLAN.md Backlog).
+   `sqlite3 $DB "UPDATE maestro_channels SET enabled = 1 WHERE id = '<Maestro module_channel_id>'; UPDATE gpio_channels SET enabled = 1 WHERE name = 'QA gpio 2'; UPDATE script_events SET data = json_set(data, '$.minMove', 15) WHERE id = 'qa-t008-maestro-span'; DELETE FROM script_events WHERE id IN ('qa-t008-bad-span', 'qa-t010-channel-span'); UPDATE scripts SET duration_ds = 160 WHERE id = '<script id>'"`
 12. **Pass:** only "Script upload started!", and the reply's `skipped` is `[]`.
 13. **Fail:** no warning while a span is skipped, a warning when none is, a count that differs from the reply's list, a channel problem counted under the script text (or the reverse), an upload reported as failed, a warning hidden behind the Test modal or that can't be closed, or a span row lost by a scripter save.
 

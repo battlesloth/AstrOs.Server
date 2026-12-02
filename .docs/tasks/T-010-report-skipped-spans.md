@@ -51,11 +51,11 @@
 
 ## Acceptance criteria
 
-- [ ] Each `SpanSkipReason` is reported for its case; a valid span reports nothing; and `skipped` resets between conversions.
+- [x] Each `SpanSkipReason` is reported for its case; a valid span reports nothing; and `skipped` resets between conversions.
   - Mutation: drop the reset, and the test fails.
-- [ ] `uploadScript` answers with `skipped`.
-- [ ] The Vue store and views show each group's toast only when its count isn't zero (amended 2026-12-01).
-- [ ] The QA case is added.
+- [x] `uploadScript` answers with `skipped`.
+- [x] The Vue store and views show each group's toast only when its count isn't zero (amended 2026-12-01).
+- [x] The QA case is added.
 
 ## Out of scope
 
@@ -71,6 +71,24 @@
 - **By hand on a dev DB copy:**
   1. Insert a span with `minGapMs` below the floor (SQL), and upload it.
   2. Expected: the reply carries `skipped: [{ …, reason: 'SPAN_PARAMETERS_INVALID' }]`, the toast shows, and the log has the `warn`.
+
+## Bench and QA results (2026-12-02, with Jeff)
+
+Rig: master (body, 24-channel Maestro) and padawan Ashoka (core) on ESP `1.3.0-dev.177` / `1.3.0-dev.178`, over `/dev/ttyUSB0`. The API was built from this branch (`aacd24d9`) and run with `npm run start` on a copy of the T-015 walk database (`/tmp/astros-t010-qa`); Vue was the dev server. `T-008 QA` was built in the UI, and its spans were inserted by SQL as in cases 8–9. The conversion printer matched case 9's expected strings.
+
+- **By-hand Verification:** passed. With case 9's bad span (`minGapMs` 10), `curl` of the upload route answered `{"message":"success","skipped":[{"eventId":"qa-t008-bad-span","scriptChannelId":"a321548a-…","reason":"SPAN_PARAMETERS_INVALID"}]}`, the toast showed, and the log had the `warn`. After the bad span was deleted, the same call answered `"skipped":[]`.
+- **`random-span-events.md` case 15:** passed, steps 1–13.
+  - 1 warning, then 2 warnings.
+  - The Test modal's warning drew above the backdrop and its ✕ closed it; the statuses reached Success and Run enabled. At 390 × 844 the warning was closable and timed out.
+  - Both span rows survived the scripter's save.
+  - The disabled `QA gpio 2`: 2 script and 1 channel warnings, with `GPIO channel 1 (…) is disabled`.
+  - The disabled Right Pan: 1 script and 2 channel warnings, with `Maestro channel 1 (…) is disabled` instead of the `minMove` rule, so the check order holds.
+  - After the restore: no warning and no skip line.
+- **`scripter-script-test.md` rejected upload:** passed. The upload URL was blocked in DevTools, so the save landed and the upload never reached the API. The status line, Body and Core read Failed, and Dome kept Not Assigned.
+- **Found during the walk (not T-010):**
+  - **The scripter can't open a script that uses a disabled channel** ("Failed to load script: Cannot set properties of undefined (setting 'available')"). `getGpioScriptResources` leaves disabled channels out, and `useScriptResources.setChannelAvailability` asserts each script channel's resource exists. Case 15 left `QA gpio 2` disabled; its step 11 now re-enables it. Recorded in the PLAN.md Backlog.
+  - The QA plan started the API with `start:tsx`, which can't load the serial worker, so the Modules page hung on "syncing controllers". The Upload report section now says to run the built server.
+  - After the bench was powered on, the Modules page's registration sync timed out once ("Failed to sync controllers, using cached values"), though both controllers answered polls. Not investigated: T-010 doesn't touch that path.
 
 ## Implementation checklist
 
@@ -91,5 +109,5 @@ Builder's choices (2026-12-01):
 - [x] i18n keys; QA case 15 in `.docs/qa/random-span-events.md`
 - [x] Pre-commit: API, Vue and smoke gates; code review (2026-12-01): nothing Critical or Important. Jeff's calls: the channel warning (contract amendment, with the Vue enum mirror and its drift spec) and toasts above modals. Fixed: the list emptied when `convertScript` throws; the route test asserts the warn line; the disabled-GPIO case reports `SPAN_CHANNEL_NOT_FOUND` through the real repository; `convertRandomSpanEvent` private; `SPAN_UNSUPPORTED_SUBTYPE` noted as unreachable from an upload (the repository drops those rows). Each behavioral fix mutation-checked (the reset on throw, the warn line, the disabled-GPIO reason), and the grouping (no channel group, unknown codes to the channel text, a Vue enum member dropped). Kept: the keys under `scripts_view.*` (both callers are script-upload UI)
 - [x] Pre-push `/pr-review-toolkit:review-pr` (2026-12-01, five agents): nothing Critical. Jeff's calls: a disabled Maestro channel and a bad GPIO channel number / UART idx are `SPAN_CHANNEL_NOT_FOUND` (contract amendment); the Test modal's failed upload folded in; toasts stay at the bottom, with a phone-height QA check. Fixed: the shared repository maps in the converter unit tests (a second conversion on one converter ran with no modules, so the reset test's second half was vacuous; the tests now check the commands too); the route test's clean path checks the span was deployed (on body, the seeded controller); every non-object payload; the store's empty and malformed replies and failure shape; the Scripts page's failure branch; the converter's catch log (`{ err }`, and the empty-script consequence); the toast container's `aria-live`; the API enum's keys in PascalCase and `SpanSkipCause` (type review); comment and QA doc drift (a converter throw sends every controller an empty script, not nothing). New tests failed first (RED); the surviving mutations from the test review (`reply?.`, a non-array list, a warning on failure, the modal marking an unassigned location) now fail. Backlog: spans that never reach the converter, the Vue wire types' open set. Fix-pass review (2026-12-01): fixed the channel-before-rules order, now pinned by three tests (each mutation caught); a late ack after a failed upload no longer turns the modal to "Upload Complete." with Run enabled; the no-`scriptId` branch; a false PLAN Backlog bullet (a gone Maestro channel row throws in `getScript`, it isn't dropped); the toast region not atomic (`role="status"` implied atomic, so every visible toast was re-read); QA wording
-- [ ] By-hand Verification on a dev-DB copy; QA walk with Jeff
+- [x] By-hand Verification on a dev-DB copy; QA walk with Jeff (2026-12-02, all passed; see results)
 - [ ] PLAN.md close-out at merge
