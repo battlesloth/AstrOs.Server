@@ -91,4 +91,25 @@ Not needed: the only new failure mode is the user getting an error. The invarian
 
 ## Implementation checklist
 
-<!-- Added when work starts. -->
+Builder's choices (2026-12-02):
+
+- A site with a problem returns a buffer in the event's place and conversion goes on, so every problem is listed. With any problem the map is dropped, so the buffer never reaches a controller.
+- One problem per event. The channel checks run first, as T-010 does for spans: a Maestro point with no UART module and a channel below 0 is `SCRIPT_CHANNEL_UNAVAILABLE`, since the Modules page is the fix to make first.
+- An unexpected throw keeps the problems recorded before it and adds one `SCRIPT_CONVERSION_FAILED` with both ids `null`.
+- A module with no location id is `SCRIPT_CONVERSION_FAILED`, with the script channel's id. That is module data the converter can't read, and nothing on the Modules page can cause it.
+- A stored event of module type `none` (one that isn't the converter's own buffer) is `SCRIPT_EVENT_INVALID`: a module type the converter has no case for.
+- A script channel whose module can't be found is one channel-level `SCRIPT_CHANNEL_UNAVAILABLE`, even with no events, as the Contract reads. In practice `getScript` throws first when the channel row is gone (`SCRIPT_CONVERSION_FAILED`), so this site is hard to reach.
+- Each problem logs a `warn` with the detail, and the refusal one summary line. The `error` stays for an unexpected throw.
+- `SCRIPT_NOT_CONVERTED_MESSAGE` sits beside the enum. Vue's drift spec reads both the codes and the message from the API source.
+- Vue: a 422 refusal whose list holds no readable entry (not an array, or only non-objects) counts as any other failure, so `problems` is empty and the generic error shows. A code Vue doesn't know counts with `SCRIPT_CONVERSION_FAILED`.
+- `composables/useUploadRefusal.ts` groups the problems for both callers, as `useSkippedSpansWarning` does for T-010.
+
+- [ ] RED → GREEN: `ScriptUploadProblem` and `UploadProblem`. `uploadProblems()` records each code from each site (`script_converter.test.ts`). A script that converts records none, and every problem is listed. The list resets between calls, the map is empty and `skippedSpans()` is empty. Mutations: drop the reset; send the map when there are problems
+- [ ] RED → GREEN: a disabled GPIO channel under a point, through the real repository (`script_converter.integration.test.ts`)
+- [ ] RED → GREEN: the route answers 422 with the problems and posts nothing; T-010's reply is unchanged for a script that converts (`api_server.script_upload.test.ts`)
+- [ ] RED → GREEN: the store returns `problems` (the refusal's, else empty); both views show each group's toast only when its count is above 0; the modal shows Failed. The enum mirror and its drift spec; i18n keys
+- [ ] Docs: QA `scripts-page.md`, `scripter-script-test.md`, `random-span-events.md` (case 15 step 7, edge cases); close the PLAN.md Backlog item
+- [ ] Pre-commit: API, Vue and smoke gates; code review
+- [ ] Pre-push `/pr-review-toolkit:review-pr`
+- [ ] By-hand Verification on a dev-DB copy; QA walk with Jeff
+- [ ] PLAN.md close-out at merge
