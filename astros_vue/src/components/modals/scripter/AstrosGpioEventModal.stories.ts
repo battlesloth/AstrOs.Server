@@ -18,6 +18,7 @@ const meta = {
     layout: 'centered',
   },
   args: {
+    channelEvents: [],
     onSave: fn(),
     onRemove: fn(),
     onClose: fn(),

@@ -11,6 +11,7 @@ const meta = {
     layout: 'centered',
   },
   args: {
+    channelEvents: [],
     onSave: fn(),
     onRemove: fn(),
     onClose: fn(),
@@ -116,7 +117,8 @@ export const Random: Story = {
   },
 };
 
-// Stored values that break several rules, to show each inline error.
+// Stored values that break three rules: an error under a field (Max time)
+// and under two rows (position, speed and acceleration).
 export const RandomWithErrors: Story = {
   args: {
     mode: ModalMode.EDIT,

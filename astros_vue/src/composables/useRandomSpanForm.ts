@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue';
+import { computed, readonly, ref } from 'vue';
 import type { RandomMaestroEvent, ScriptEvent } from '@/models';
 import {
   defaultSpanEnd,
@@ -28,17 +28,23 @@ import type {
 const DS_PER_S = Math.round(1 / SPAN_TIME_STEP_S);
 const DEFAULT_MAX_GAP_S = 1;
 
-// The hint is only shown without these: spanHintRange needs valid times
-// and gaps (T-021's gate), so the two length-vs-gap codes are here too.
-const TIME_AND_GAP_ERRORS: ReadonlySet<SpanFieldError> = new Set([
-  SpanFieldError.StartOutOfRange,
-  SpanFieldError.EndNotAfterStart,
-  SpanFieldError.EndOutOfRange,
-  SpanFieldError.SpanShorterThanMinGap,
-  SpanFieldError.MinGapBelowFloor,
-  SpanFieldError.MaxGapBelowMinGap,
-  SpanFieldError.MaxGapLongerThanSpan,
-]);
+// Which codes hide the hint. spanHintRange needs valid times and gaps, so
+// every time and gap code does, the two length-vs-gap ones included; the
+// servo codes don't change the count. A Record, so a new code must be sorted.
+const HIDES_HINT: Record<SpanFieldError, boolean> = {
+  [SpanFieldError.StartOutOfRange]: true,
+  [SpanFieldError.EndNotAfterStart]: true,
+  [SpanFieldError.EndOutOfRange]: true,
+  [SpanFieldError.SpanShorterThanMinGap]: true,
+  [SpanFieldError.MinGapBelowFloor]: true,
+  [SpanFieldError.MaxGapBelowMinGap]: true,
+  [SpanFieldError.MaxGapLongerThanSpan]: true,
+  [SpanFieldError.PositionRangeInvalid]: false,
+  [SpanFieldError.MinMoveInvalid]: false,
+  [SpanFieldError.MaxMoveInvalid]: false,
+  [SpanFieldError.MotionOutOfRange]: false,
+  [SpanFieldError.OverlapsEvent]: false,
+};
 
 export function gapFloorS(kind: SpanKind): number {
   switch (kind) {
@@ -74,6 +80,12 @@ function asNumber(value: NumberInput): number {
   return value === '' ? NaN : value;
 }
 
+// A stored value as a field shows it: blank when it is missing or not a
+// number, so validateSpan reports it rather than a plausible 0 being saved.
+function numberOrBlank(value: unknown): NumberInput {
+  return isFiniteNumber(value) ? value : '';
+}
+
 function blankForm(): RandomSpanForm {
   return {
     start: 0,
@@ -90,7 +102,7 @@ function blankForm(): RandomSpanForm {
 }
 
 // What Save writes for a span: times on the grid and gaps in whole ms. The
-// servo values are read for a servo span only.
+// servo values are read for a servo span only; a GPIO span's are 0 / null.
 export interface SavedSpan {
   time: number;
   endTime: number;
@@ -133,7 +145,7 @@ export function useRandomSpanForm(options: RandomSpanFormOptions) {
   const randomUnavailable = computed(() => !isRandom.value && defaultEnd.value === null);
 
   // What Single mode's Save writes: the time on the 0.1 s grid, as the API
-  // stores it, and an emptied field as 0 s, as the dialogs always have.
+  // stores it, and an emptied field as 0 s, which is what the API stored.
   function singleSaveTime(): number {
     return snap(Number(options.singleTime()));
   }
@@ -165,7 +177,7 @@ export function useRandomSpanForm(options: RandomSpanFormOptions) {
   );
 
   const hint = computed<RandomSpanHint | null>(() => {
-    if (!isRandom.value || errors.value.some((code) => TIME_AND_GAP_ERRORS.has(code))) {
+    if (!isRandom.value || errors.value.some((code) => HIDES_HINT[code])) {
       return null;
     }
     const f = fields.value;
@@ -175,21 +187,24 @@ export function useRandomSpanForm(options: RandomSpanFormOptions) {
     return { min, max, lengthS, slow };
   });
 
-  // An existing span opens in Random with its stored values. A missing
-  // payload (only a hand edit makes one) opens with errors to fix.
+  // An existing span opens in Random with its stored values. A value that
+  // is missing or not a number (only a hand edit makes one) opens blank,
+  // with its error. A missing max move is no maximum, as the API reads it;
+  // one that isn't a number is NaN, since a blank max move is valid. A GPIO
+  // span has no servo values; its servo fields are never shown or read.
   function loadSpan(event: ScriptEvent) {
-    const payload = (event.event ?? {}) as Partial<RandomMaestroEvent>;
+    const payload = (event.event ?? {}) as Partial<Record<keyof RandomMaestroEvent, unknown>>;
     form.value = {
-      start: event.time,
-      end: event.endTime ?? 0,
+      start: numberOrBlank(event.time),
+      end: numberOrBlank(event.endTime),
       minGapS: msToS(payload.minGapMs),
       maxGapS: msToS(payload.maxGapMs),
-      minPos: payload.minPos ?? 0,
-      maxPos: payload.maxPos ?? 0,
-      minMove: payload.minMove ?? 0,
-      maxMove: payload.maxMove ?? null,
-      speed: payload.speed ?? 0,
-      acceleration: payload.acceleration ?? 0,
+      minPos: numberOrBlank(payload.minPos),
+      maxPos: numberOrBlank(payload.maxPos),
+      minMove: numberOrBlank(payload.minMove),
+      maxMove: payload.maxMove == null ? null : storedMaxMove(payload.maxMove),
+      speed: numberOrBlank(payload.speed),
+      acceleration: numberOrBlank(payload.acceleration),
     };
     isRandom.value = true;
   }
@@ -218,32 +233,71 @@ export function useRandomSpanForm(options: RandomSpanFormOptions) {
     return true;
   }
 
-  // Back to Single, dropping the random values. Returns the start, for the
-  // time field.
+  // Back to Single, where Save writes a point and no random values. Returns
+  // the start, for the time field.
   function chooseSingle(): NumberInput {
     isRandom.value = false;
     return form.value.start;
   }
 
-  // Only meaningful while errors is empty: every field is then a number.
-  function savedSpan(): SavedSpan {
-    const f = fields.value;
+  // The span Save writes, or null unless Random holds a span with no
+  // errors. The dialogs disable Save exactly when it is null, so a span Save
+  // can't write never looks saveable. A GPIO span's servo fields are never
+  // shown or checked, so they aren't read.
+  function savedSpan(): SavedSpan | null {
+    if (!isRandom.value || errors.value.length > 0) return null;
+    const { start, end, minGapS, maxGapS } = form.value;
+    if (
+      !isFiniteNumber(start) ||
+      !isFiniteNumber(end) ||
+      !isFiniteNumber(minGapS) ||
+      !isFiniteNumber(maxGapS)
+    ) {
+      return null;
+    }
+    const servo = servoValues();
+    if (servo === null) return null;
     return {
-      time: snap(f.start),
-      endTime: snap(f.end),
-      minGapMs: Math.round(f.minGapS * 1000),
-      maxGapMs: Math.round(f.maxGapS * 1000),
-      minPos: f.minPos!,
-      maxPos: f.maxPos!,
-      minMove: f.minMove!,
-      maxMove: f.maxMove ?? null,
-      speed: f.speed!,
-      acceleration: f.acceleration!,
+      time: snap(start),
+      endTime: snap(end),
+      minGapMs: Math.round(minGapS * 1000),
+      maxGapMs: Math.round(maxGapS * 1000),
+      ...servo,
+    };
+  }
+
+  type ServoValues = Pick<
+    SavedSpan,
+    'minPos' | 'maxPos' | 'minMove' | 'maxMove' | 'speed' | 'acceleration'
+  >;
+
+  function servoValues(): ServoValues | null {
+    if (kind !== 'servo') {
+      return { minPos: 0, maxPos: 0, minMove: 0, maxMove: null, speed: 0, acceleration: 0 };
+    }
+    const { minPos, maxPos, minMove, maxMove, speed, acceleration } = form.value;
+    if (
+      !isFiniteNumber(minPos) ||
+      !isFiniteNumber(maxPos) ||
+      !isFiniteNumber(minMove) ||
+      !isFiniteNumber(speed) ||
+      !isFiniteNumber(acceleration)
+    ) {
+      return null;
+    }
+    return {
+      minPos,
+      maxPos,
+      minMove,
+      maxMove: maxMove === '' ? null : maxMove,
+      speed,
+      acceleration,
     };
   }
 
   return {
-    isRandom,
+    // Changed only through loadSpan, chooseRandom and chooseSingle.
+    isRandom: readonly(isRandom),
     form,
     randomUnavailable,
     pointOverlaps,
@@ -257,8 +311,12 @@ export function useRandomSpanForm(options: RandomSpanFormOptions) {
   };
 }
 
-function msToS(ms: number | undefined): NumberInput {
+function msToS(ms: unknown): NumberInput {
   return isFiniteNumber(ms) ? ms / 1000 : '';
+}
+
+function storedMaxMove(value: unknown): number {
+  return isFiniteNumber(value) ? value : NaN;
 }
 
 function isNonZero(value: number | undefined): boolean {

@@ -15,14 +15,14 @@ export interface ServoEventModalProps {
   mode?: ModalMode;
   maxTime?: number;
   // The channel's events, for the span checks. The edited event may be
-  // among them: every check skips it by id.
-  channelEvents?: TimedEvent[];
+  // among them: every check skips it by id. Required, since leaving it out
+  // would turn every check off.
+  channelEvents: TimedEvent[];
 }
 
 const props = withDefaults(defineProps<ServoEventModalProps>(), {
   mode: ModalMode.ADD,
   maxTime: 600,
-  channelEvents: () => [],
 });
 
 const emit = defineEmits<{
@@ -64,9 +64,7 @@ const {
   singleTime: () => eventTime.value,
 });
 
-const saveDisabled = computed(() =>
-  isRandom.value ? errors.value.length > 0 : pointOverlaps.value,
-);
+const saveDisabled = computed(() => (isRandom.value ? savedSpan() === null : pointOverlaps.value));
 
 // Initialize values from scriptEvent
 const initializeValues = () => {
@@ -130,9 +128,9 @@ const validateAcceleration = () => {
 };
 
 const saveSpan = () => {
-  if (errors.value.length > 0) return;
-
   const span = savedSpan();
+  if (span === null) return;
+
   const data: RandomMaestroEvent = {
     // channel will be set when persisting the event to the DB
     channel: -1,
@@ -163,13 +161,13 @@ const saveEvent = () => {
 
   if (pointOverlaps.value) return;
 
-  const time = singleSaveTime();
-  if (time > props.maxTime) {
+  // Judged as typed, so 600.01–600.04 s is refused rather than snapped to 600.
+  if (+eventTime.value > props.maxTime) {
     errorMessage.value = `Event time cannot be larger than ${props.maxTime} seconds`;
     return;
   }
 
-  scriptEvent.value.time = time;
+  scriptEvent.value.time = singleSaveTime();
   scriptEvent.value.endTime = null;
 
   if (scriptEvent.value.moduleSubType === ModuleSubType.MAESTRO) {

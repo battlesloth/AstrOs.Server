@@ -45,8 +45,8 @@ const channelTestValue = ref<ChannelTestValue | null>(null);
 const route = useRoute();
 const scripterStore = useScripterStore();
 
-// The selected event's channel, for the span checks in the servo and GPIO
-// dialogs.
+// The selected event's channel's events, for the span checks in the servo
+// and GPIO dialogs.
 const selectedChannelEvents = computed<ScriptEvent[]>(() => {
   const event = selectedScriptEvent.value;
   if (!event) return [];

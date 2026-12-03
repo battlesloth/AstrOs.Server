@@ -10,7 +10,7 @@ import {
 import type { ScriptEvent } from '@/models/scripts/scriptEvent';
 import { ModalMode } from '@/enums';
 import { SpanFieldError, type TimedEvent } from '@/utils/spanRules';
-import { useRandomSpanForm } from '@/composables/useRandomSpanForm';
+import { useRandomSpanForm, type SavedSpan } from '@/composables/useRandomSpanForm';
 import { spanErrorKey } from './randomSpanFields/spanMessages';
 import type { NumberInput } from './randomSpanFields/types';
 import AstrosEventModeSwitch from './eventModeSwitch/AstrosEventModeSwitch.vue';
@@ -22,12 +22,12 @@ const props = withDefaults(
   defineProps<{
     mode?: ModalMode;
     // The channel's events, for the span checks. The edited event may be
-    // among them: every check skips it by id.
-    channelEvents?: TimedEvent[];
+    // among them: every check skips it by id. Required, since leaving it out
+    // would turn every check off.
+    channelEvents: TimedEvent[];
   }>(),
   {
     mode: ModalMode.ADD,
-    channelEvents: () => [],
   },
 );
 
@@ -73,9 +73,7 @@ const {
   singleTime: () => eventTime.value,
 });
 
-const saveDisabled = computed(() =>
-  isRandom.value ? errors.value.length > 0 : pointOverlaps.value,
-);
+const saveDisabled = computed(() => (isRandom.value ? savedSpan() === null : pointOverlaps.value));
 
 const overlapMessageKey = spanErrorKey('gpio', SpanFieldError.OverlapsEvent);
 
@@ -122,33 +120,46 @@ async function onModeChange(random: boolean) {
   }
 }
 
+// The span payload for the channel's sub-type; null for one with no span.
+const spanPayload = (span: SavedSpan): RandomGpioEvent | RandomMaestroEvent | null => {
+  switch (scriptEvent.value.moduleSubType) {
+    case ModuleSubType.GENERIC_GPIO:
+      return { minGapMs: span.minGapMs, maxGapMs: span.maxGapMs };
+    case ModuleSubType.MAESTRO:
+      return {
+        // channel will be set when persisting the event to the DB
+        channel: -1,
+        isServo: false,
+        minGapMs: span.minGapMs,
+        maxGapMs: span.maxGapMs,
+        minPos: 0,
+        maxPos: 0,
+        minMove: 0,
+        maxMove: null,
+        speed: 0,
+        acceleration: 0,
+      };
+    default:
+      return null;
+  }
+};
+
 const saveSpan = () => {
-  if (errors.value.length > 0) return;
-
   const span = savedSpan();
-  scriptEvent.value.time = span.time;
-  scriptEvent.value.endTime = span.endTime;
+  if (span === null) return;
 
-  if (scriptEvent.value.moduleSubType === ModuleSubType.GENERIC_GPIO) {
-    const data: RandomGpioEvent = { minGapMs: span.minGapMs, maxGapMs: span.maxGapMs };
-    scriptEvent.value.event = data;
-  } else if (scriptEvent.value.moduleSubType === ModuleSubType.MAESTRO) {
-    const data: RandomMaestroEvent = {
-      // channel will be set when persisting the event to the DB
-      channel: -1,
-      isServo: false,
-      minGapMs: span.minGapMs,
-      maxGapMs: span.maxGapMs,
-      minPos: 0,
-      maxPos: 0,
-      minMove: 0,
-      maxMove: null,
-      speed: 0,
-      acceleration: 0,
-    };
-    scriptEvent.value.event = data;
+  // Chosen before anything is written, so an unknown sub-type changes nothing.
+  const data = spanPayload(span);
+  if (data === null) {
+    console.error(
+      `AstrosGpioEventModal: no span payload for sub-type ${scriptEvent.value.moduleSubType}`,
+    );
+    return;
   }
 
+  scriptEvent.value.time = span.time;
+  scriptEvent.value.endTime = span.endTime;
+  scriptEvent.value.event = data;
   emit('save', originalEventTime.value);
 };
 
@@ -160,13 +171,13 @@ const addEvent = () => {
 
   if (pointOverlaps.value) return;
 
-  const time = singleSaveTime();
-  if (time > maxTime) {
+  // Judged as typed, so 600.01–600.04 s is refused rather than snapped to 600.
+  if (+eventTime.value > maxTime) {
     errorMessage.value = `Event time cannot be larger than ${maxTime} seconds`;
     return;
   }
 
-  scriptEvent.value.time = time;
+  scriptEvent.value.time = singleSaveTime();
   scriptEvent.value.endTime = null;
 
   if (scriptEvent.value.moduleSubType === ModuleSubType.GENERIC_GPIO) {

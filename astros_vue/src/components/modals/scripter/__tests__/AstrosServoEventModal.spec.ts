@@ -338,6 +338,7 @@ describe("AstrosServoEventModal — Single mode's overlap check", () => {
     expect(error.attributes('role')).toBe('alert');
     expect(error.text()).toBe(servoText.span_errors.overlaps_event);
     expect(w.find('#time').attributes('aria-invalid')).toBe('true');
+    expect(w.find('#time').attributes('aria-describedby')).toBe('time-error');
     expect(saveButton(w).attributes('disabled')).toBeDefined();
   });
 
@@ -382,6 +383,16 @@ describe("AstrosServoEventModal — Single mode's overlap check", () => {
     await chooseSingle(w);
     expect(w.find('#time-error').exists()).toBe(true);
     expect(saveButton(w).attributes('disabled')).toBeDefined();
+  });
+
+  it('refuses a typed time past 600 s before snapping it, as before', async () => {
+    const scriptEvent = servoPoint(20);
+    const w = mountServo(scriptEvent);
+    await w.find('#time').setValue('600.04');
+    await saveButton(w).trigger('click');
+    expect(w.text()).toContain('Event time cannot be larger than 600 seconds');
+    expect(scriptEvent.time).toBe(20);
+    expect(w.emitted('save')).toBeUndefined();
   });
 
   it('saves a typed time on the 0.1 s grid, as the check judges it', async () => {
@@ -462,7 +473,7 @@ describe('AstrosServoEventModal — Random validation', () => {
   ];
 
   it.each(cases)(
-    'shows $code under its field and disables Save',
+    'shows $code under its field or row and disables Save',
     async ({ code, set, container }) => {
       const channelEvents = code === 'OVERLAPS_EVENT' ? [point('p', 14)] : [];
       const w = mountServo(servoPoint(12), { channelEvents });
@@ -592,6 +603,177 @@ describe('AstrosServoEventModal — the hint line', () => {
     await chooseRandom(w);
     await w.find('#span-min-move').setValue('0');
     expect(hint(w).exists()).toBe(true);
+  });
+
+  // Without the gate, spanHintRange gets a NaN length or gap ("About NaN–NaN"),
+  // a 0 ms gap ("About Infinity–…"), or counts for a span that can't be saved.
+  it.each([
+    ['an emptied start', '#span-start', ''],
+    ['an emptied end', '#span-end', ''],
+    ['an end past 600 s', '#span-end', '601'],
+    ['a max gap of 0', '#span-max-gap', '0'],
+    ['an emptied max gap', '#span-max-gap', ''],
+    ['a max gap longer than the span', '#span-max-gap', '5.1'],
+  ])('is hidden for %s', async (_name, selector, input) => {
+    const w = mountServo(servoPoint(12));
+    await chooseRandom(w);
+    await w.find(selector).setValue(input);
+    expect(hint(w).exists()).toBe(false);
+  });
+
+  it.each([
+    ['a position range error', '#span-min-pos', '100'],
+    ['a max move error', '#span-max-move', '5'],
+    ['a speed error', '#span-speed', '256'],
+  ])('stays for %s, which the count does not use', async (_name, selector, input) => {
+    const w = mountServo(servoPoint(12));
+    await chooseRandom(w);
+    await w.find(selector).setValue(input);
+    expect(allCodes(w)).toHaveLength(1);
+    expect(hint(w).exists()).toBe(true);
+  });
+
+  it('stays for an overlap, which the count does not use', async () => {
+    const w = mountServo(servoPoint(12), { channelEvents: [point('p', 14)] });
+    await chooseRandom(w);
+    await w.find('#span-end').setValue('15');
+    expect(allCodes(w)).toEqual(['OVERLAPS_EVENT']);
+    expect(hint(w).exists()).toBe(true);
+  });
+
+  it('reads in the singular for one move', async () => {
+    // The point at 13 s cuts the default span to 1 s: one move at a 1 s gap.
+    const w = mountServo(servoPoint(12), { channelEvents: [point('p', 13)] });
+    await chooseRandom(w);
+    await w.find('#span-min-gap').setValue('1');
+    expect(hint(w).text()).toBe('About 1 move over 1 s.');
+  });
+});
+
+describe('AstrosServoEventModal — stored values and Close', () => {
+  function closeButton(w: VueWrapper) {
+    return w.findAll('button').find((b) => b.text() === enUS.close)!;
+  }
+
+  it('saves an unchanged span with the payload it was loaded with, max move included', async () => {
+    const scriptEvent = servoSpan(10, 14, { maxMove: 30 });
+    const w = mountServo(scriptEvent, { mode: ModalMode.EDIT });
+    expect(value(w, '#span-max-move')).toBe('30');
+
+    await saveButton(w).trigger('click');
+
+    expect(scriptEvent.time).toBe(10);
+    expect(scriptEvent.endTime).toBe(14);
+    expect(scriptEvent.event).toEqual({
+      channel: -1,
+      isServo: true,
+      minGapMs: 250,
+      maxGapMs: 1500,
+      minPos: 20,
+      maxPos: 80,
+      minMove: 5,
+      maxMove: 30,
+      speed: 10,
+      acceleration: 3,
+    });
+  });
+
+  it('opens a span missing servo fields with errors, not with zeros that would save', () => {
+    const scriptEvent = servoSpan(10, 14);
+    const payload = scriptEvent.event as Partial<RandomMaestroEvent>;
+    delete payload.minPos;
+    delete payload.speed;
+    delete payload.acceleration;
+
+    const w = mountServo(scriptEvent, { mode: ModalMode.EDIT });
+
+    expect(value(w, '#span-min-pos')).toBe('');
+    expect(value(w, '#span-speed')).toBe('');
+    expect(allCodes(w)).toEqual(
+      expect.arrayContaining(['POSITION_RANGE_INVALID', 'MOTION_OUT_OF_RANGE']),
+    );
+    expect(saveButton(w).attributes('disabled')).toBeDefined();
+  });
+
+  it('opens a span with no max move key as no maximum, and saves null', async () => {
+    const scriptEvent = servoSpan(10, 14);
+    delete (scriptEvent.event as Partial<RandomMaestroEvent>).maxMove;
+    const w = mountServo(scriptEvent, { mode: ModalMode.EDIT });
+    expect(value(w, '#span-max-move')).toBe('');
+    expect(allCodes(w)).toEqual([]);
+
+    await saveButton(w).trigger('click');
+    expect((scriptEvent.event as RandomMaestroEvent).maxMove).toBeNull();
+  });
+
+  it('opens a stored max move that is not a number with its error', () => {
+    const scriptEvent = servoSpan(10, 14, { maxMove: 'abc' as never });
+    const w = mountServo(scriptEvent, { mode: ModalMode.EDIT });
+    expect(codes(w, 'span-max-move-errors')).toEqual(['MAX_MOVE_INVALID']);
+    expect(saveButton(w).attributes('disabled')).toBeDefined();
+  });
+
+  it('Close in edit mode leaves the edited span as it was', async () => {
+    const scriptEvent = servoSpan(10, 14);
+    const before = JSON.parse(JSON.stringify(scriptEvent));
+    const w = mountServo(scriptEvent, { mode: ModalMode.EDIT });
+    await w.find('#span-end').setValue('13');
+    await w.find('#span-max-move').setValue('20');
+
+    await closeButton(w).trigger('click');
+
+    expect(scriptEvent).toEqual(before);
+    expect(w.emitted('close')).toHaveLength(1);
+    expect(w.emitted('save')).toBeUndefined();
+  });
+});
+
+describe('AstrosServoEventModal — labels, copy and steps', () => {
+  it('gives every Random input a label with text, and renders no raw key', async () => {
+    const w = mountServo(servoPoint(12));
+    await chooseRandom(w);
+    const inputs = w.findAll('input:not([type="radio"])');
+    expect(inputs).toHaveLength(10);
+    for (const input of inputs) {
+      const label = w.find(`label[for="${input.attributes('id')}"]`);
+      expect(label.exists(), input.attributes('id')).toBe(true);
+      expect(label.text(), input.attributes('id')).not.toBe('');
+    }
+    expect(w.text()).not.toMatch(/modals\.|span_errors/);
+  });
+
+  it('steps the times by 0.1 s and the gaps by 0.01 s', async () => {
+    const w = mountServo(servoPoint(12));
+    await chooseRandom(w);
+    expect(w.find('#span-start').attributes('step')).toBe('0.1');
+    expect(w.find('#span-end').attributes('step')).toBe('0.1');
+    expect(w.find('#span-min-gap').attributes('step')).toBe('0.01');
+    expect(w.find('#span-max-gap').attributes('step')).toBe('0.01');
+  });
+
+  it('names the 600 s timeline end in the range messages', async () => {
+    const w = mountServo(servoPoint(12));
+    await chooseRandom(w);
+    await w.find('#span-end').setValue('601');
+    expect(w.find('[data-code="END_OUT_OF_RANGE"]').text()).toBe(
+      'End must be from 0 to 600 seconds.',
+    );
+  });
+
+  it('marks both inputs of a row invalid for a code about the row', async () => {
+    const w = mountServo(servoPoint(12));
+    await chooseRandom(w);
+    await w.find('#span-min-pos').setValue('80');
+    await w.find('#span-max-pos').setValue('20');
+    expect(w.find('#span-min-pos').attributes('aria-invalid')).toBe('true');
+    expect(w.find('#span-max-pos').attributes('aria-invalid')).toBe('true');
+  });
+
+  it('shows a row code once, under the row', async () => {
+    const w = mountServo(servoPoint(12), { channelEvents: [point('p', 14)] });
+    await chooseRandom(w);
+    await w.find('#span-end').setValue('15');
+    expect(w.findAll('[data-code="OVERLAPS_EVENT"]')).toHaveLength(1);
   });
 });
 

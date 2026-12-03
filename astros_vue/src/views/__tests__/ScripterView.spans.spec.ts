@@ -239,6 +239,42 @@ describe('ScripterView — spans through the servo dialog', () => {
     expect(pixi.addEvent).toHaveBeenCalledWith(added, ScriptChannelType.SERVO);
     expect(wrapper.find('#span-start').exists()).toBe(false);
   });
+
+  it('saves an edited span into the store and redraws its box', async () => {
+    const { wrapper, store } = await mountView();
+    const span = store.script!.scriptChannels[0]!.events['span-1']!;
+    wrapper.findComponent(PixiViewStub).vm.$emit('editEvent', span);
+    await flushPromises();
+
+    await wrapper.find('#span-end').setValue('13');
+    await wrapper.find('[data-testid="save-button"]').trigger('click');
+    await flushPromises();
+
+    const stored = store.script!.scriptChannels[0]!.events['span-1']!;
+    expect(stored.time).toBe(10);
+    expect(stored.endTime).toBe(13);
+    expect(stored.event).toEqual({ ...spanPayload(), channel: -1 });
+    expect(pixi.updateEvent).toHaveBeenCalledWith('ch-1', 'span-1');
+  });
+
+  it('Close leaves the stored span as it was', async () => {
+    const { wrapper, store } = await mountView();
+    const span = store.script!.scriptChannels[0]!.events['span-1']!;
+    wrapper.findComponent(PixiViewStub).vm.$emit('editEvent', span);
+    await flushPromises();
+    await wrapper.find('#span-end').setValue('13');
+
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Close')!
+      .trigger('click');
+    await flushPromises();
+
+    const stored = store.script!.scriptChannels[0]!.events['span-1']!;
+    expect(stored.endTime).toBe(15);
+    expect(stored.event).toEqual(spanPayload());
+    expect(wrapper.find('#span-start').exists()).toBe(false);
+  });
 });
 
 describe('ScripterView — spans through the GPIO dialog', () => {

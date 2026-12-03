@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import { createI18n } from 'vue-i18n';
@@ -296,6 +296,7 @@ describe("AstrosGpioEventModal — Single mode's overlap check", () => {
     expect(error.attributes('role')).toBe('alert');
     expect(error.text()).toBe(gpioText.span_errors.overlaps_event);
     expect(w.find('#time').attributes('aria-invalid')).toBe('true');
+    expect(w.find('#time').attributes('aria-describedby')).toBe('time-error');
     expect(saveButton(w).attributes('disabled')).toBeDefined();
   });
 
@@ -316,6 +317,16 @@ describe("AstrosGpioEventModal — Single mode's overlap check", () => {
     await w.find('#time').setValue('');
     expect(w.find('#time-error').exists()).toBe(true);
     expect(saveButton(w).attributes('disabled')).toBeDefined();
+  });
+
+  it('refuses a typed time past 600 s before snapping it, as before', async () => {
+    const scriptEvent = gpioPoint(20);
+    const w = mountGpio(scriptEvent);
+    await w.find('#time').setValue('600.04');
+    await saveButton(w).trigger('click');
+    expect(w.text()).toContain('Event time cannot be larger than 600 seconds');
+    expect(scriptEvent.time).toBe(20);
+    expect(w.emitted('save')).toBeUndefined();
   });
 
   it('saves a typed time on the 0.1 s grid, as the check judges it', async () => {
@@ -375,7 +386,7 @@ describe('AstrosGpioEventModal — Random validation', () => {
   ];
 
   it.each(cases)(
-    'shows $code under its field and disables Save',
+    'shows $code under its field or row and disables Save',
     async ({ code, set, container }) => {
       const channelEvents = code === 'OVERLAPS_EVENT' ? [point('p', 14)] : [];
       const w = mountGpio(gpioPoint(12), { channelEvents });
@@ -496,5 +507,64 @@ describe('AstrosGpioEventModal — Save in Random mode', () => {
     await saveButton(w).trigger('click');
     expect(w.emitted('save')).toBeUndefined();
     expect(scriptEvent.endTime).toBeNull();
+  });
+
+  it('writes nothing, and logs, for a sub-type with no span payload', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const scriptEvent: ScriptEvent = { ...gpioPoint(12), moduleSubType: ModuleSubType.PWM_BOARD };
+    const w = mountGpio(scriptEvent);
+    await chooseRandom(w);
+
+    await saveButton(w).trigger('click');
+
+    expect(scriptEvent.time).toBe(12);
+    expect(scriptEvent.endTime).toBeNull();
+    expect(scriptEvent.event).toEqual({ setHigh: true });
+    expect(w.emitted('save')).toBeUndefined();
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('no span payload for sub-type 203'));
+    error.mockRestore();
+  });
+});
+
+describe('AstrosGpioEventModal — Close, labels and copy', () => {
+  it('saves an unchanged ESP GPIO span with the payload it was loaded with', async () => {
+    const scriptEvent = gpioSpan(10, 14, { minGapMs: 50, maxGapMs: 400 });
+    const w = mountGpio(scriptEvent, { mode: ModalMode.EDIT });
+    expect(saveButton(w).attributes('disabled')).toBeUndefined();
+
+    await saveButton(w).trigger('click');
+
+    expect(w.emitted('save')).toEqual([[10]]);
+    expect(scriptEvent.time).toBe(10);
+    expect(scriptEvent.endTime).toBe(14);
+    expect(scriptEvent.event).toEqual({ minGapMs: 50, maxGapMs: 400 });
+  });
+
+  it('Close in edit mode leaves the edited span as it was', async () => {
+    const scriptEvent = gpioSpan(10, 14, { minGapMs: 50, maxGapMs: 400 });
+    const before = JSON.parse(JSON.stringify(scriptEvent));
+    const w = mountGpio(scriptEvent, { mode: ModalMode.EDIT });
+    await w.find('#span-end').setValue('13');
+    await chooseSingle(w);
+
+    await w
+      .findAll('button')
+      .find((b) => b.text() === enUS.close)!
+      .trigger('click');
+
+    expect(scriptEvent).toEqual(before);
+    expect(w.emitted('close')).toHaveLength(1);
+  });
+
+  it('gives every Random input a label with text, and renders no raw key', async () => {
+    const w = mountGpio(digitalSpan(10, 14), { mode: ModalMode.EDIT });
+    const inputs = w.findAll('input:not([type="radio"])');
+    expect(inputs).toHaveLength(4);
+    for (const input of inputs) {
+      const label = w.find(`label[for="${input.attributes('id')}"]`);
+      expect(label.exists(), input.attributes('id')).toBe(true);
+      expect(label.text(), input.attributes('id')).not.toBe('');
+    }
+    expect(w.text()).not.toMatch(/modals\.|span_errors/);
   });
 });

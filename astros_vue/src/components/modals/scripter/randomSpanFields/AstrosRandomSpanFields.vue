@@ -60,7 +60,8 @@ interface Field {
 }
 
 interface Row {
-  // A row with a legend is a fieldset; its fields' labels are Min and Max.
+  // A row with a legend is a fieldset, and its legend names what the two
+  // fields measure.
   legend?: string;
   slot?: ErrorSlot;
   fields: [Field, Field];
