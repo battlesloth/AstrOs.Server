@@ -86,4 +86,37 @@
 
 ## Implementation checklist
 
-<!-- Added when work starts. -->
+Builder's choices (2026-12-03):
+
+- **Shape.**
+  - The logic both dialogs share lives in `composables/useRandomSpanForm.ts`: mode, form state, `validateSpan` errors, defaults, the room check, the hint, Single mode's overlap check, and the grid-snapped times and ms gaps for Save.
+  - Two presentational children, each in its own folder under `components/modals/scripter/`:
+    - `eventModeSwitch/AstrosEventModeSwitch.vue`: the Single / Random radio group;
+    - `randomSpanFields/AstrosRandomSpanFields.vue`: the fields, their inline errors and the hint.
+  - Each dialog builds its own payload, so the three payloads read as the Contract pins them. The i18n group follows the kind: `servo` → `modals.servo_event`, `gpio` → `modals.gpio_event`.
+- **The channel's events.** Both dialogs gain a `channelEvents: TimedEvent[]` prop (default `[]`). `ScripterView` passes the selected event's channel events from the store. The edited event's id is always passed as `ignoreId`: in add mode the new event's id isn't in the list yet, so it skips nothing.
+- **TEST mode** (the channel Test button) has no switch and no overlap check. It sends one command, which a span can't be, and it has no time field.
+- **No room.** When `defaultSpanEnd` returns `null` for the Single time, the Random radio is disabled and the inline error shows under the switch (Single mode only). This happens when the time is inside a span, on a span's start, on another point, or at 600. In practice it mostly comes with Single mode's own overlap error. An emptied time counts as no room.
+- **Switching.**
+  - Each switch to Random takes the start from the Single time (snapped to the grid) and fills the other fields with the defaults.
+  - Random → Single puts the start back in the time field. The random values are dropped, as the Contract says, so switching back gives the defaults again; Close still reverts an edit.
+  - Single mode's own fields (position, speed, acceleration, state) keep their values across switches. A span opened in Random gets their usual defaults: a span payload has no `position` or `setHigh`.
+  - Focus moves to the first field of the form just shown: Start in Random, the time field in Single. It moves on a switch, not when the dialog opens.
+- **Layout.**
+  - Start | End on one row. Then a fieldset per pair (time between moves or changes, position, move), each with a legend and Min | Max labels. Then Speed | Acceleration.
+  - Each error sits under its field. A pair-wide code goes under its row: `OVERLAPS_EVENT` (start and end), `POSITION_RANGE_INVALID`, `MOTION_OUT_OF_RANGE`. `SPAN_SHORTER_THAN_MIN_GAP` goes under Min, as `MAX_GAP_LONGER_THAN_SPAN` goes under Max.
+  - Inputs point `aria-describedby` at their errors and set `aria-invalid`, as T-015's release field does.
+- **Copy.** The error keys live in `span_errors.*` in both groups; the GPIO group has only the codes a GPIO span can report. `MIN_GAP_BELOW_FLOOR` takes the floor and the range codes take 600 from the `spanRules` constants, so the copy can't drift from them. When the hint's two counts are equal it reads "About N moves" (a plural key), not "About N–N". "Fewer if the servo is slow." is a second sentence after the hint.
+- **Known gap until T-024:** the existing box drag writes only `time`, so dragging a span's box (drawn as a point box until T-023) moves its start but not its end. Don't drag a span in the QA walk; T-024 replaces that drag for spans.
+
+- [ ] RED → GREEN: servo dialog spec: the switch, defaults, the cut max gap, no room, Single mode's overlap, each field's error, the hint, the payload (ms gaps, `maxMove: null`, `endTime`, snapped times), Random → Single, focus, TEST mode
+- [ ] RED → GREEN: GPIO dialog spec: the same for ESP GPIO and Maestro digital, with both payloads
+- [ ] i18n drift spec: every code a kind can report has its `span_errors` key
+- [ ] `ScripterView` passes `channelEvents`; an existing span opens in Random
+- [ ] Mutation: gaps emitted in seconds fail the payload test
+- [ ] Stories: Random for servo, ESP GPIO and Maestro digital
+- [ ] QA cases in `.docs/qa/random-span-events.md`
+- [ ] Vue gates, pre-commit review
+- [ ] By-hand Verification on a dev-DB copy
+- [ ] Pre-push `/pr-review-toolkit:review-pr`
+- [ ] PLAN.md close-out at merge
