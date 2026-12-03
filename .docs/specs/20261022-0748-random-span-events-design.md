@@ -164,7 +164,7 @@ These rules keep the random behavior well defined. They are enforced in the dial
 - **Timeline bounds:** both drags also stop at 0 and 600 s.
 - **Clicking inside a span** opens that span's edit dialog. The bar consumes the tap, the same way event boxes do, so it never adds an event.
 - **Typed times in the dialog** that would overlap show an inline error, and Save stays disabled. In edit mode, the check ignores the span's own id.
-- **One shared pure helper** carries the overlap and clamp logic, and every creation or move path calls it. It returns the blocking interval or the clamped time. The paths are click-to-add, both drags, the dialog, and channel swap. The helper is unit-tested first (TDD).
+- **One shared pure helper** carries the overlap and clamp logic, and every creation or move path calls it. It returns the blocking interval or the clamped time. The paths are click-to-add, both drags, the dialog~~, and channel swap~~. (Amended 2026-12-03, in T-021: T-025's pinned Contract has a channel swap move a lane's events as they are without re-checking overlap, since the target lane gets exactly the source lane's events.) The helper is unit-tested first (TDD).
 
 ### Dialog
 

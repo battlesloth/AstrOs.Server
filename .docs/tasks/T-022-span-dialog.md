@@ -10,6 +10,10 @@
   - The data model: `ScriptEvent.endTime`, and the `RandomGpioEvent` and `RandomMaestroEvent` payloads (T-007).
   - The API converts spans (T-008) and validates them (T-009).
   - Nothing in the scripter creates a span yet, so spans exist only as SQL inserts.
+- **From T-021 (2026-12-03):**
+  - In edit mode, always pass the edited event's id as `defaultSpanEnd`'s and `validateSpan`'s `ignoreId`. The event still sits on `start` in the store until Save (a point being switched to Random, or a span toggled Single → Random), so without it `defaultSpanEnd` returns `null` and Random can't be chosen.
+  - `spanHintRange` assumes gaps above 0: show the hint only when `validateSpan` reports no time or gap error, or it renders `Infinity` or `NaN`. Pass it the length from grid-rounded start and end (as stored), not a raw `end − start` of off-grid typed values, which can be one step off.
+  - `validateSpan` reads an emptied `v-model.number` input (`''`) as invalid. Turn an emptied max move into `null` (blank) before validating.
 
 ## Contract (pinned — do not change)
 
