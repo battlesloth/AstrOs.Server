@@ -1,6 +1,6 @@
 # T-026: Refuse an upload the converter can't fully convert
 
-<!-- File: .docs/tasks/T-026-refuse-unconvertible-upload.md. Branch: feature/T-026-refuse-unconvertible-upload. PR title: "T-026: Refuse an upload the converter can't fully convert". -->
+<!-- File: .docs/tasks/completed/T-026-refuse-unconvertible-upload.md. Branch: feature/T-026-refuse-unconvertible-upload. PR title: "T-026: Refuse an upload the converter can't fully convert". -->
 
 ## Context
 
@@ -137,4 +137,5 @@ Builder's choices (2026-12-02):
   - `scripter-script-test.md` Upload refused: the save landed (`PUT 200`), then Body and Core Failed, Dome Not Assigned, Run disabled, the channel toast over the modal.
   - Case 21: only "Error requesting upload. Check logs."
   - QA fix from the walk: case 21 needs the Scripts page open before the API stops (each page change checks the session).
-- [ ] PLAN.md close-out at merge
+- [x] PR #146 review (Copilot, 2026-12-03): no issues; CI green (API, Vue, Playwright, smoke)
+- [x] PLAN.md close-out at merge (PR #146, merged 2026-12-03)
