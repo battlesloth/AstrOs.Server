@@ -200,15 +200,17 @@ describe('AstrosGpioEventModal — the Single / Random switch', () => {
     expect(saveButton(w).attributes('disabled')).toBeUndefined();
   });
 
-  it('disables Random and shows the error under the switch when there is no room', () => {
+  it('disables Random with no message under the switch when there is no room', () => {
     const w = mountGpio(gpioPoint(600));
     expect(w.find('#gpio-event-mode-random').attributes('disabled')).toBeDefined();
-    const error = w.find('#gpio-event-mode-error');
-    expect(error.attributes('role')).toBe('alert');
-    expect(error.text()).toBe(gpioText.no_room);
-    expect(w.find('#gpio-event-mode-single').attributes('aria-describedby')).toBe(
-      'gpio-event-mode-error',
+    const modeSwitch = w.find('.astros-event-mode-switch');
+    expect(modeSwitch.exists()).toBe(true);
+    // Its whole text is the legend and the two labels: no message anywhere.
+    expect(modeSwitch.text()).toBe(
+      `${gpioText.mode_label}${gpioText.mode_single}${gpioText.mode_random}`,
     );
+    expect(w.find('#gpio-event-mode-single').attributes('aria-describedby')).toBeUndefined();
+    expect(w.find('#gpio-event-mode-random').attributes('aria-describedby')).toBeUndefined();
   });
 
   it('Random → Single brings an edited start back to the time field', async () => {

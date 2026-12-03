@@ -55,7 +55,7 @@
 - **`ScripterView.vue` and `stores/scripter.ts`:** creating, editing and saving a span the same way as a point event. Clicking an existing span opens its dialog in Random mode. Until T-023 lands, a span renders as the existing point box at its start.
 - **Specs:** both dialogs' component specs cover:
   - switching modes;
-  - the defaults and the `null`-default error, and the default max gap cut to a span shorter than 1.0 s;
+  - the defaults and the `null` default (Random disabled, with no message under the switch; amended 2026-12-03, Jeff), and the default max gap cut to a span shorter than 1.0 s;
   - Single mode's overlap error, and none on a channel without spans;
   - each field's inline error;
   - the emitted payload: integer ms gaps, `maxMove: null`, and `endTime`.
@@ -117,7 +117,7 @@ Builder's choices (2026-12-03):
   - The GPIO dialog now initializes in setup, not `onMounted`, as the servo dialog does, so an existing span doesn't first draw the Single form.
   - Single mode's Save writes the time the overlap check judges (`singleSaveTime`): on the 0.1 s grid, and an emptied field as 0 s (Contract amended by Jeff, 2026-12-03). Before, both dialogs saved a typed time as entered (the API rounded it on save), and the GPIO dialog saved an emptied time as `''`. The check skipped an emptied time while Save wrote 0 s, so a span at 0 s didn't block it; the pre-commit review found that.
   - Speed and acceleration sit under a legend, "Speed and acceleration (0 to 255, 0 is unlimited)", with short labels. The existing long labels don't wrap (DaisyUI 5's `.label`), so two of them side by side overlapped.
-  - The existing dialog stories used times like `5000` and `2000` (ms, not s). Past 600 s there is no room for a span, so they would all show the no-room error; they now use seconds.
+  - The existing dialog stories used times like `5000` and `2000` (ms, not s). Past 600 s there is no room for a span, so Random would be disabled in all of them; they now use seconds.
   - Not changed, for Jeff: `styles.css` sets `.btn-primary`'s colours with `!important`, which overrides DaisyUI's disabled look. Every disabled primary button in the app looks enabled, including this Save and the Test modal's Run. Save is disabled; it just doesn't look it.
 
 - [x] RED → GREEN: servo dialog spec: the switch, defaults, the cut max gap, no room, Single mode's overlap, each field's error, the hint, the payload (ms gaps, `maxMove: null`, `endTime`, snapped times), Random → Single, focus, TEST mode
@@ -137,7 +137,7 @@ Builder's choices (2026-12-03):
     - Comment drift: `channelEvents` and the hint gate.
     - A vacuous TEST-mode assertion.
     - The servo-only code set moved into its spec.
-    - The Single radio now carries the no-room reason, because a disabled radio can't take focus.
+    - The Single radio now carries the no-room reason, because a disabled radio can't take focus. (Removed with the message by the QA-walk fix below.)
     - `ScripterView`'s computed now comes after the store.
   - 12 mutants against the fixes, all killed.
   - Declined: joining the hint and the slow note with a space (two whole sentences; fine for every Latin-script locale, and enUS is the only one).
@@ -216,5 +216,23 @@ Builder's choices (2026-12-03):
     - the typed-back test;
     - the `chooseRandom` comment;
     - the QA bullet's "unchanged".
-- [ ] QA-walk fix (2026-12-03, Jeff): no message under the switch when there's no room; Random is only disabled. TDD in both dialog specs, mutation-checked; `no_room` keys removed; QA case 20 updated; pre-commit review.
+- [x] QA-walk fix (2026-12-03, Jeff): no message under the switch when there's no room; Random is only disabled.
+  - **What changed:**
+    - The switch lost its paragraph, the `showError` computed, both `aria-describedby` bindings and the fieldset's `gap-1`, which existed only for the paragraph.
+    - Both `no_room` keys left `enUS.json`, the only locale.
+  - **Tests (RED first):** each dialog spec now requires that Random is disabled and that the switch's whole text is just its legend and two labels. The servo spec also requires the overlap error under Event Time, the one explanation Jeff relies on.
+  - **Mutants:** 5, all killed:
+    - Random never disabled;
+    - the Single radio still pointing `aria-describedby` at a message;
+    - a message in a `<div>`;
+    - a `role="status"` span;
+    - a renamed switch class (makes the class-scoped checks vacuous).
+  - **Docs:**
+    - QA case 20, steps 2 and 4;
+    - the switch story's comment;
+    - the Contract amendment and its twin in the design spec, plus the Task line and two notes above that described the message;
+    - the PLAN.md Backlog item about a blank time.
+  - **Pre-commit review:** no Critical. Fixed:
+    - Important: two stale claims (that PLAN.md item, and the Task line).
+    - Minor: the test gap (two of the mutants above survived the first version), the two notes, QA step 4, and `gap-1`.
 - [ ] PLAN.md close-out at merge

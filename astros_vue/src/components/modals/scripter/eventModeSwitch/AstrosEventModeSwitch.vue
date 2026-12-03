@@ -12,7 +12,8 @@ const random = defineModel<boolean>('random', { required: true });
 const props = withDefaults(
   defineProps<{
     kind: SpanKind;
-    // No room for a span at the Single time: Random can't be chosen.
+    // No room for a span at the Single time: Random can't be chosen. There's
+    // no message: Single mode's overlap error explains the usual case.
     randomDisabled?: boolean;
   }>(),
   { randomDisabled: false },
@@ -20,11 +21,10 @@ const props = withDefaults(
 
 const group = computed(() => spanGroupKey(props.kind));
 const idPrefix = computed(() => `${props.kind}-event-mode`);
-const showError = computed(() => props.randomDisabled && !random.value);
 </script>
 
 <template>
-  <fieldset class="astros-event-mode-switch flex flex-col items-center gap-1">
+  <fieldset class="astros-event-mode-switch flex flex-col items-center">
     <legend class="sr-only">{{ $t(`${group}.mode_label`) }}</legend>
     <div class="flex">
       <input
@@ -33,7 +33,6 @@ const showError = computed(() => props.randomDisabled && !random.value);
         type="radio"
         :name="idPrefix"
         :value="false"
-        :aria-describedby="showError ? `${idPrefix}-error` : undefined"
         class="peer/single sr-only"
       />
       <label
@@ -50,7 +49,6 @@ const showError = computed(() => props.randomDisabled && !random.value);
         :name="idPrefix"
         :value="true"
         :disabled="randomDisabled && !random"
-        :aria-describedby="showError ? `${idPrefix}-error` : undefined"
         class="peer/random sr-only"
       />
       <label
@@ -61,13 +59,5 @@ const showError = computed(() => props.randomDisabled && !random.value);
         {{ $t(`${group}.mode_random`) }}
       </label>
     </div>
-    <p
-      v-if="showError"
-      :id="`${idPrefix}-error`"
-      role="alert"
-      class="text-error text-sm text-center"
-    >
-      {{ $t(`${group}.no_room`) }}
-    </p>
   </fieldset>
 </template>

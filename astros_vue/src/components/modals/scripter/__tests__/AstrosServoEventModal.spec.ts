@@ -214,30 +214,38 @@ describe('AstrosServoEventModal — the Single / Random switch', () => {
     expect(saveButton(w).attributes('disabled')).toBeUndefined();
   });
 
-  it('disables Random and shows the error under the switch when there is no room', () => {
+  // The switch shows no message of its own (Jeff, 2026-12-03): inside a span,
+  // Single mode's overlap error under Event Time is the one explanation.
+  function expectNoSwitchMessage(w: VueWrapper) {
+    const modeSwitch = w.find('.astros-event-mode-switch');
+    expect(modeSwitch.exists()).toBe(true);
+    // Its whole text is the legend and the two labels, so no message hides in
+    // any element.
+    expect(modeSwitch.text()).toBe(
+      `${servoText.mode_label}${servoText.mode_single}${servoText.mode_random}`,
+    );
+    expect(w.find('#servo-event-mode-single').attributes('aria-describedby')).toBeUndefined();
+    expect(w.find('#servo-event-mode-random').attributes('aria-describedby')).toBeUndefined();
+  }
+
+  it('disables Random with no message under the switch when there is no room', () => {
     const w = mountServo(servoPoint(12), { channelEvents: [span('s', 10, 15)] });
     expect(w.find('#servo-event-mode-random').attributes('disabled')).toBeDefined();
-    const error = w.find('#servo-event-mode-error');
-    expect(error.attributes('role')).toBe('alert');
-    expect(error.text()).toBe(servoText.no_room);
-    // The Random radio can't take focus while disabled, so the Single radio
-    // carries the reason too.
-    expect(w.find('#servo-event-mode-single').attributes('aria-describedby')).toBe(
-      'servo-event-mode-error',
-    );
+    expectNoSwitchMessage(w);
+    expect(w.find('#time-error').text()).toBe(servoText.span_errors.overlaps_event);
   });
 
   it('counts an emptied time as no room', async () => {
     const w = mountServo(servoPoint(12));
     await w.find('#time').setValue('');
     expect(w.find('#servo-event-mode-random').attributes('disabled')).toBeDefined();
-    expect(w.find('#servo-event-mode-error').exists()).toBe(true);
+    expectNoSwitchMessage(w);
   });
 
-  it('shows no switch error when there is room', () => {
+  it('enables Random when there is room', () => {
     const w = mountServo(servoPoint(12), { channelEvents: [span('s', 10, 11)] });
     expect(w.find('#servo-event-mode-random').attributes('disabled')).toBeUndefined();
-    expect(w.find('#servo-event-mode-error').exists()).toBe(false);
+    expectNoSwitchMessage(w);
   });
 
   it('Random → Single keeps the start and saves a point: no endTime, no random values', async () => {

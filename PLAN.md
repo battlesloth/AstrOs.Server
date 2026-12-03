@@ -93,7 +93,7 @@ Captured 2026-12-02 (Jeff: "capture it now, but I need to get 1.3.0 out"). Nothi
 
 From the T-022 reviews (2026-12-03):
 
-- **A blank Single Event Time saves an event at 0 s.** The only message is the switch's "There's no room for a random span", which doesn't fit. Jeff kept this when amending the Contract, rather than refusing a blank time. An inline "Enter a time" with Save disabled would close it.
+- **A blank Single Event Time saves an event at 0 s.** Nothing says so: Random is only greyed out (the switch's "There's no room for a random span" message was removed in the T-022 QA walk, Jeff). Jeff kept this when amending the Contract, rather than refusing a blank time. An inline "Enter a time" with Save disabled would close it.
 - **Single mode saves a negative time without complaint.** Both dialogs check only `> 600`, and the API stores point times unchecked. Pre-existing; T-022's Contract froze Single.
 - **Disabled primary buttons look enabled.** `styles.css` sets `.btn-primary`'s colours with `!important`, which overrides DaisyUI's disabled look. Affected: the span dialogs' Save, the Test modal's Run, and every other disabled `btn-primary`.
 - **A channel swap that throws leaves the scripter stuck.** `doSwapChannel` doesn't catch a throw, so the lane is left half-swapped and the page stays on "Swapping Channels…" until a reload. T-025 removes the throw for spans (`useEventConverter`), but not the missing catch.

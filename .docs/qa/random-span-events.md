@@ -371,9 +371,9 @@ This is the "click just left of a bar" case: lane clicks round to 0.1 s, so a cl
 1. Click the GPIO lane in empty space and type Event Time 12, inside the 10–15 s span.
 2. **Pass:**
    - "This overlaps another event on this channel." shows under Event Time, and Save does nothing.
-   - Random is greyed out, with "There's no room for a random span at this time." under the switch.
+   - Random is greyed out, and there's no message under the switch: the overlap error is the one explanation. (The first build also showed "There's no room for a random span at this time." under the switch, which read as if you were making a span.)
 3. Type 10, the span's start.
-4. **Pass:** the same errors.
+4. **Pass:** the same: the overlap error, and Random greyed out with no message under the switch.
 5. Type 15, the span's end.
 6. **Pass:** no errors, and Save adds the point.
 7. On the servo lane, which has no span over 10 s, type 10.

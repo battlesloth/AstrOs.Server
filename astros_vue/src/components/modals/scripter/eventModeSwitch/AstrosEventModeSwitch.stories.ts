@@ -36,7 +36,7 @@ export const Random: Story = {
   args: { random: true },
 };
 
-// No span fits at the Single time: Random is disabled, with the reason.
+// No span fits at the Single time: Random is disabled, with no message.
 export const NoRoom: Story = {
   args: { kind: 'gpio', randomDisabled: true },
 };
