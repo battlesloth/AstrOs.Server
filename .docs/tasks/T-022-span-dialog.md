@@ -138,7 +138,23 @@ Builder's choices (2026-12-03):
     - `ScripterView`'s computed now comes after the store.
   - 12 mutants against the fixes, all killed.
   - Declined: joining the hint and the slow note with a space (two whole sentences; fine for every Latin-script locale, and enUS is the only one).
-- [ ] By-hand Verification on a dev-DB copy
+- [x] By-hand Verification on a dev-DB copy (2026-12-03). Setup:
+  - A copy of `.data/database.sqlite3`, migrated by the built API on boot (backup, then 9 and m010). Body GPIO ch 0 enabled as "QA gpio" in the copy only.
+  - The built API on the bench's serial port, the Vue dev server, and a headless browser with a minted 1 h token.
+  - Results:
+    1. **Create one span of each kind.** QA gpio, Channel 6 (servo) and CH 1 Relay (Maestro digital), through the real dialogs, typing 10, 20 and 30 s.
+       - The defaults were as in QA case 16, and so were the hints ("About 5–250 changes / 5–50 moves over 5 s.").
+       - No alerts. Focus on Start.
+       - The script save answered 200. The rows were `100|150|{"minGapMs":20,"maxGapMs":1000}`, `200|250|…"channel":6,"isServo":true…"maxMove":null…` and `300|350|…"channel":0,"isServo":false…`, so the API replaced `-1`.
+    2. **Reload and edit.** Each box opened in Random with its saved values and no alerts.
+       - GPIO: End 14, then Close, then reopen showed 15.
+       - Servo: Start 21, Max move 40, Speed 30. The hint added "Fewer if the servo is slow.", and after a script save the row was `210|250|…"maxMove":40,"speed":30…`.
+       - Drawing until T-023: a servo span shows as a point box with a red block (no arm, from the NaN rotation), and a GPIO span shows the Low arrow. No errors.
+    3. **Upload.**
+       - The reply was `{"message":"success","skipped":[]}`, with no `skipping random span` line in the API log.
+       - `GET /api/scripts?id=…` showed each span's `endTime` and payload.
+       - Both bench controllers acked within 1.4 s: body (master) and core (Ashoka) both have `script_deployments` rows.
+       - The script was not run.
 - [x] Pre-push `/pr-review-toolkit:review-pr` (2026-12-03): five agents. No Critical code bug.
   - **Contract.** Three agents flagged Single's Save going past "unchanged except for one check". Jeff amended the Contract rather than revert.
   - **Code fixed:**
