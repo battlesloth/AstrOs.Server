@@ -56,9 +56,23 @@ covered by `random-span-events.md` case 15.
   link or the API, then click **Test**): the status line and each assigned
   location's caption read "Failed", an unassigned location keeps "Not
   Assigned", Run is disabled (whether acks arrive before or after the failure),
-  and no skipped-span warning shows. Before
+  and neither a skipped-span warning nor an error toast shows. Before
   T-010 the modal stayed at "Uploading script..." (its catch could never run,
   since the store answers a failure instead of throwing).
+- **Upload refused** (T-026: the server can't convert a point event, so it
+  answers 422 and posts nothing). Use the database copy and the `T-008 QA`
+  script of `scripts-page.md` § Refused upload (`$DB` and the API started as
+  its preconditions say). Open the scripter on that script, and only then
+  disable its GPIO point's channel:
+  `sqlite3 $DB "UPDATE gpio_channels SET enabled = 0 WHERE name = 'QA gpio'"`
+  (for another script, disable its point's own channel).
+  The scripter can't open a script that uses a disabled channel (Backlog,
+  1.4.0 repair wizard), which is why the order matters. Click **Test**: the
+  save lands, then the upload is refused. Expected: the captions as above
+  (Failed, or Not Assigned for an unassigned location), Run disabled, and one red toast over
+  the modal for 10 s: "Script not uploaded: 1 event(s) use a channel that is
+  disabled or deleted. Check the Modules page". No ack arrives. Re-enable the
+  channel afterwards.
 - **No assigned locations** (degenerate — migration_0 seeds Body → master, but the
   assignment can be cleared through the locations API): the modal stays at
   "Uploading script..." with Run disabled; use Cancel. Known gap (Backlog).

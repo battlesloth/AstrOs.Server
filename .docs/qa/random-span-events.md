@@ -2,7 +2,7 @@
 
 Tests for random span events: a script event with an end time, inside which the ESP improvises GPIO toggles or servo moves. Spec: `.docs/specs/20261022-0748-random-span-events-design.md`.
 
-The plan grows with the project. T-007 added the data model, so this file starts with the upgrade path. The scripter can't create a span yet (Phase B), so the span cases plant rows by hand SQL. T-008 converts a span to command 6 (Maestro) or 7 (GPIO). Without T-008, the converter has no span case. A Maestro span uploads as a point command with `position` `undefined`, which reboots the controller. A script with any GPIO event (span or point) built in the Vue scripter fails to convert at all, so every controller is sent an empty script. Do not upload a script with a hand-coded span on a build without T-008. T-009 refuses a bad span on save with a 400 and the reason (Save validation). T-010 reports the spans an upload skipped, and Vue warns (Upload report). The bench cases from the spec (GPIO flicker, servo twitch, panel flap, panic mid-span, padawan span, idle playlist loop, old firmware) arrive with those tasks.
+The plan grows with the project. T-007 added the data model, so this file starts with the upgrade path. The scripter can't create a span yet (Phase B), so the span cases plant rows by hand SQL. T-008 converts a span to command 6 (Maestro) or 7 (GPIO). Without T-008, the converter has no span case. A Maestro span uploads as a point command with `position` `undefined`, which reboots the controller. A script with any GPIO event (span or point) built in the Vue scripter fails to convert at all, so every controller is sent an empty script. Do not upload a script with a hand-coded span on a build without T-008. T-009 refuses a bad span on save with a 400 and the reason (Save validation). T-010 reports the spans an upload skipped, and Vue warns (Upload report). T-026 refuses an upload whose point events can't all be converted, where a throw used to send every controller an empty script (`scripts-page.md` cases 16–20); spans are still skipped and reported. The bench cases from the spec (GPIO flicker, servo twitch, panel flap, panic mid-span, padawan span, idle playlist loop, old firmware) arrive with those tasks.
 
 ## Preconditions
 
@@ -128,14 +128,15 @@ const [dbFile, scriptId] = process.argv.slice(2);
 const { db } = createKyselyConnection(dbFile);
 const locations = await db.selectFrom('locations').select(['id', 'name']).execute();
 const names = new Map(locations.map((l) => [l.id, l.name]));
-const result = await new ScriptConverter(new ScriptRepository(db)).convertScript(scriptId);
-if (result.size === 0) console.log('EMPTY MAP');
+const converter = new ScriptConverter(new ScriptRepository(db));
+const result = await converter.convertScript(scriptId);
+if (result.size === 0) console.log('EMPTY MAP', JSON.stringify(converter.uploadProblems()));
 for (const [id, script] of result) console.log(`${names.get(id)}: ${script}`);
 await db.destroy();
 EOF
 ```
 
-Run it as `cd astros_api && npx tsx /tmp/astros-print-conversion.mts $DB <script id>`. It prints one `<location>: <commands>` line per location, or `EMPTY MAP` when the conversion threw (the upload would then send every controller an empty script). A skipped span also prints the converter's JSON warn line, which pino writes asynchronously, so it can come after the location lines.
+Run it as `cd astros_api && npx tsx /tmp/astros-print-conversion.mts $DB <script id>`. It prints one `<location>: <commands>` line per location, or `EMPTY MAP` followed by the problems when the script can't be fully converted (T-026: the upload would then be refused with `422` and nothing sent). A skipped span also prints the converter's JSON warn line, which pino writes asynchronously, so it can come after the location lines.
 
 ### 8. A GPIO point and two spans convert to commands 5, 7 and 6
 
@@ -233,7 +234,7 @@ get > /tmp/astros-t009-before.json
 
 ## Upload report
 
-T-010: `GET /api/scripts/upload` answers `{ message: 'success', skipped }`, one entry per span the converter sent as a no-op (`[]` when the whole conversion throws), each with a `SpanSkipReason` code. The Scripts page and the scripter's Test modal warn with a count per group: spans with no usable channel ("Check the Modules page") and the rest ("open the script"). Read the reply in the browser's DevTools → Network tab (the `upload?id=…` request).
+T-010: `GET /api/scripts/upload` answers `{ message: 'success', skipped }`, one entry per span the converter sent as a no-op, each with a `SpanSkipReason` code. A script the converter can't fully convert is refused with `422` and no `skipped` instead (T-026, `scripts-page.md` cases 16–20). The Scripts page and the scripter's Test modal warn with a count per group: spans with no usable channel ("Check the Modules page") and the rest ("open the script"). Read the reply in the browser's DevTools → Network tab (the `upload?id=…` request).
 
 Case 15 uploads to the bench, so run the built API: `cd astros_api && npm run build && DATABASE_PATH=<the copy's directory> npm run start`. Under `start:tsx` the serial worker can't load (tsx's loader doesn't reach Worker threads), so the Modules page hangs on "syncing controllers" and nothing reaches a controller.
 
@@ -258,7 +259,7 @@ Continues on case 9's script. Cases 10–14 leave it as case 9 did: `qa-t008-bad
    sqlite3 $DB "INSERT INTO script_events (id, script_id, script_channel_id, module_type, module_sub_type, time, end_time, data) VALUES ('qa-t010-channel-span', '<script id>', '<QA gpio 2 script channel id>', 3, 301, 30, 50, '{\"minGapMs\":50,\"maxGapMs\":400}');
      UPDATE gpio_channels SET enabled = 0 WHERE name = 'QA gpio 2'"
    ```
-   Don't disable `QA gpio` (channel 0) for this: its point at 1.0 s makes the whole conversion throw, so every controller is sent an empty script (overwriting its stored one) and nothing is reported (PLAN.md Backlog: converter throw).
+   Don't disable `QA gpio` (channel 0) for this: its point at 1.0 s refuses the whole upload (T-026, `scripts-page.md` case 16), so no span warning shows.
 8. **Pass:** two warnings, about 10 s each: "2 random span(s) won't play: open the script to fix them" and "1 random span(s) won't play: their channel is disabled or missing. Check the Modules page". The reply lists `qa-t010-channel-span` with `SPAN_CHANNEL_NOT_FOUND`, and the API log has `GPIO channel 1 (<id>) is disabled`.
 9. Disable the case 8 Maestro channel and upload again:
    `sqlite3 $DB "UPDATE maestro_channels SET enabled = 0 WHERE id = '<Maestro module_channel_id>'"`
@@ -278,14 +279,14 @@ Continues on case 9's script. Cases 10–14 leave it as case 9 did: `qa-t008-bad
   - its GPIO channel number or UART index is not an integer ≥ 0 (`SPAN_CHANNEL_NOT_FOUND`: module config, fixed on the Modules page);
   - its Maestro channel is still `-1`, or missing from the payload (`SPAN_PARAMETERS_INVALID`);
   - its sub-type has no span payload (`SPAN_UNSUPPORTED_SUBTYPE`; only a script passed to the converter directly, as the unit test does, reaches it: `readScriptEvents` drops such rows on load (case 6), so no upload reports it).
-- `skippedSpans()` reports every skipped span in the script, nothing for a valid one, nothing left over from the previous conversion (whose commands are checked, so a throw can't pass for "nothing skipped"), and nothing when the conversion throws (every controller is sent an empty script then); a list already read is not changed by the next conversion (`script_converter.test.ts`). A span on a disabled GPIO or Maestro channel is skipped with `GPIO channel <n> (<id>) is disabled` or `Maestro channel <n> (<id>) is disabled` and reports `SPAN_CHANNEL_NOT_FOUND`, through the real repository too (`script_converter.test.ts`, `script_converter.integration.test.ts`). The upload reply carries the list, `[]` when nothing was skipped, the upload still goes out (with the span's command when nothing was skipped), and the warn line keeps the detail (`api_server.script_upload.test.ts`).
+- `skippedSpans()` reports every skipped span in the script, nothing for a valid one, nothing left over from the previous conversion (whose commands are checked, so a refusal can't pass for "nothing skipped"), and nothing when the upload is refused (T-026: nothing is sent then); a list already read is not changed by the next conversion (`script_converter.test.ts`). A span on a disabled GPIO or Maestro channel is skipped with `GPIO channel <n> (<id>) is disabled` or `Maestro channel <n> (<id>) is disabled` and reports `SPAN_CHANNEL_NOT_FOUND`, through the real repository too (`script_converter.test.ts`, `script_converter.integration.test.ts`). The upload reply carries the list, `[]` when nothing was skipped, the upload still goes out (with the span's command when nothing was skipped), and the warn line keeps the detail (`api_server.script_upload.test.ts`).
 - Vue warns only when `skipped` isn't empty, on the Scripts page and in the Test modal: `SPAN_CHANNEL_NOT_FOUND` spans get the "channel is disabled or missing" warning with their own count, and every other code, including one Vue doesn't know, the "open the script" warning; a reply without `skipped`, an empty reply or a `skipped` that isn't an array counts as none. A failed upload shows the upload error on the Scripts page and Failed for each assigned location in the Test modal (an unassigned one keeps Not Assigned), with no warning (`scripts.spec.ts`, `ScriptsView.upload.spec.ts`, `AstrosScriptTestModal.spec.ts`). Vue's `SpanSkipReason` matches the API's codes (`spanSkipReason.spec.ts`).
 - A span whose end is before its start, `NaN` or `Infinity` counts as ending at its start, and an event with a `NaN` start is left out of the script's end, so one bad row can't extend or poison the other locations' end buffers; the bad row's own controller still gets a `NaN` delta (PLAN.md Backlog: non-finite event times) (`script_converter.test.ts`).
-- A span whose payload throws on conversion (JSON such as `{"toString": 1, "valueOf": 1}` in a field) is skipped with `unexpected error: …` instead of emptying the upload, and reported as `SPAN_CONVERSION_ERROR` (`script_converter.test.ts`).
+- A span whose payload throws on conversion (JSON such as `{"toString": 1, "valueOf": 1}` in a field) is skipped with `unexpected error: …` instead of refusing the upload, and reported as `SPAN_CONVERSION_ERROR` (`script_converter.test.ts`).
 - Spans and points sharing a start time: only the last command of the group in wire order carries the delta, a skipped span in the group carries `0`, and a span followed by a point sends the delta to the point, not its span length (`script_converter.test.ts`).
 - Save → load → convert through a real in-memory database gives the expected strings: the GPIO channel lookup, a disabled GPIO channel, the save's `-1` → channel-number overwrite, and a Maestro channel stored as servo or as digital all match what the repository actually returns (`script_converter.integration.test.ts`).
 - A digital payload on a servo channel is validated as servo and skipped when its servo fields are missing (`script_converter.test.ts`).
-- A Maestro point without a numeric `position` is skipped with a warning instead of reaching the controller as `undefined` (`script_converter.test.ts`).
+- A Maestro point whose `position` is missing, `null`, `""` or `NaN` refuses the upload as `SCRIPT_EVENT_INVALID` instead of reaching the controller as `undefined` (T-026; T-008 sent it as a no-op and played the rest) (`script_converter.test.ts`).
 - A client that omits `endTime` (for example a browser tab loaded before the upgrade) saves point events: `end_time` is stored NULL and reads back `null` (`script_repository.test.ts`).
 - Saving a span on a sub-type with no span payload fails the whole save and leaves the stored script as it was (`script_repository.test.ts`).
 - Save validation (T-009, `script_repository.test.ts`): each rule refuses with its exact message and writes nothing (stored rows and name unchanged):

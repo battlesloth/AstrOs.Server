@@ -5,3 +5,4 @@ export * from './scriptEvent';
 export * from './scriptTest';
 export * from './events';
 export * from './skippedSpan';
+export * from './uploadProblem';

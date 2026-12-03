@@ -8,9 +8,11 @@ import { useLocationStore } from '@/stores/location';
 import { useI18n } from 'vue-i18n';
 import AstrosWriteButton from '@/components/common/AstrosWriteButton.vue';
 import { useSkippedSpansWarning } from '@/composables/useSkippedSpansWarning';
+import { useUploadRefusal } from '@/composables/useUploadRefusal';
 
 const { t } = useI18n();
 const warnSkippedSpans = useSkippedSpansWarning();
+const showUploadRefusal = useUploadRefusal();
 
 interface Caption {
   str: string;
@@ -219,6 +221,8 @@ onMounted(async () => {
       warnSkippedSpans(result.skipped);
     } else {
       markUploadFailed(bodyAssigned, coreAssigned, domeAssigned);
+      // a refusal says why (T-026); any other failure has only the captions
+      showUploadRefusal(result.problems);
     }
   } else {
     markUploadFailed(bodyAssigned, coreAssigned, domeAssigned);

@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import { AstrosLayout, AstrosScriptRow } from '@/components';
 import { useToast } from '@/composables/useToast';
 import { useSkippedSpansWarning } from '@/composables/useSkippedSpansWarning';
+import { useUploadRefusal } from '@/composables/useUploadRefusal';
 import { useScriptsStore } from '@/stores/scripts';
 import { UploadStatus, Location } from '@/enums';
 import AstrosFieldFilter from '@/components/common/fields/AstrosFieldFilter.vue';
@@ -14,6 +15,7 @@ const router = useRouter();
 const { t } = useI18n();
 const { success, error } = useToast();
 const warnSkippedSpans = useSkippedSpansWarning();
+const showUploadRefusal = useUploadRefusal();
 
 const scriptStore = useScriptsStore();
 
@@ -94,6 +96,9 @@ const uploadScript = async (id: string) => {
     setUploadingStatus(id);
     success(t('scripts_view.upload_success'));
     warnSkippedSpans(result.skipped);
+  } else if (result.problems.length > 0) {
+    // refused: nothing was sent, and the controllers keep their copy (T-026)
+    showUploadRefusal(result.problems);
   } else {
     error(t('scripts_view.upload_error'));
   }

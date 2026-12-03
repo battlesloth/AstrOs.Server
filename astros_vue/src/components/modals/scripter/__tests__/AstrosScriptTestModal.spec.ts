@@ -225,6 +225,41 @@ describe('AstrosScriptTestModal', () => {
     expect(wrapper.text()).not.toContain('Uploading');
     expect(wrapper.get('[data-testid="run-button"]').attributes('disabled')).toBeDefined();
     expect(toast.warning).not.toHaveBeenCalled();
+    // the Failed captions say it; only a refusal adds an error (T-026)
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  // T-026: the server refuses a script it can't fully convert, and posts
+  // nothing, so no ack follows.
+  it('shows Failed and the refusal error when the server refuses the script', async () => {
+    scripterStore.script = makeScript({});
+    apiGet.mockRejectedValue(
+      Object.assign(new Error('Request failed with status code 422'), {
+        isAxiosError: true,
+        response: {
+          status: 422,
+          data: {
+            message: 'script_not_converted',
+            problems: [{ code: 'SCRIPT_EVENT_INVALID', eventId: 'e1', scriptChannelId: 'c1' }],
+          },
+        },
+      }),
+    );
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const wrapper = mountModal();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Body: Failed');
+    expect(wrapper.text()).toContain('Core: Failed');
+    expect(wrapper.text()).toContain('Dome: Not Assigned');
+    expect(wrapper.text()).not.toContain('Uploading');
+    expect(wrapper.get('[data-testid="run-button"]').attributes('disabled')).toBeDefined();
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(toast.error).toHaveBeenCalledWith(
+      'Script not uploaded: 1 event(s) are incomplete. Open the script to fix them',
+      10_000,
+    );
   });
 
   // A late ack (from a cancelled earlier run, or a request that failed after

@@ -97,3 +97,115 @@ that its table fits at any desktop width (no horizontal scrollbar in case
     disabled New button. Expected: its tooltip appears, and the window does
     not scroll sideways or show a second vertical scrollbar. The tooltip may
     be cut off at the window's right edge, as it always has been.
+
+## Refused upload (T-026)
+
+A script plays whole or not at all. If even one point event can't be
+converted, the upload answers `422 { message: 'script_not_converted', problems }`
+and nothing is posted, so the controllers keep their stored copy. Random spans
+are still skipped and reported instead (`random-span-events.md` case 15).
+
+**Preconditions:** the bench, and the copy of the dev database that
+`random-span-events.md` works on (`$DB` is its `database.sqlite3`). Run the
+built API against it: `cd astros_api && npm run build &&
+DATABASE_PATH=<the copy's directory> npm run start` (`start:tsx` can't load the
+serial worker, and without the override the API reads another database, so
+every `sqlite3` step does nothing). Use the `T-008 QA` script of
+`random-span-events.md` case 8: its `QA gpio` point at 1.0 s on core and a
+Maestro servo channel on body. In the scripter, add a Maestro point at 15.0 s
+on that channel and save: after the Maestro span's 14.0 s end, since an event
+may not sit inside a span. Upload it once and **Run** it
+from its row, and note how it plays. On the master's ESP console, the upload
+logged `Saved /sdcard/scripts/<script id>`. Note the Maestro point's id and
+position:
+`sqlite3 $DB "SELECT id, json_extract(data, '$.position') FROM script_events WHERE script_id = '<script id>' AND module_sub_type = 104 AND end_time IS NULL"`.
+
+16. **A disabled channel refuses the upload.** Disable the GPIO point's channel:
+    `sqlite3 $DB "UPDATE gpio_channels SET enabled = 0 WHERE name = 'QA gpio'"`.
+    Upload the script from its row. Expected:
+    - one red toast for 10 s: "Script not uploaded: 1 event(s) use a channel
+      that is disabled or deleted. Check the Modules page";
+    - no green "Script upload started!", no "Error requesting upload", and the
+      row's status badges don't change;
+    - in the Network tab, `422` with `"message":"script_not_converted"` and one
+      `SCRIPT_CHANNEL_UNAVAILABLE` problem naming the point's `eventId`, and no
+      `skipped`;
+    - in the API log, the converter's `can't convert event … GPIO channel 0 (…)
+      is disabled` warn and its `can't be fully converted (1 problem(s))`
+      line. The GPIO span on the same channel also logs its `skipping random
+      span qa-t008-gpio-span …` warn; the refused reply still has no
+      `skipped`;
+    - no new `Saved /sdcard/scripts/<script id>` on any ESP console: nothing
+      was sent. (The API log can't show this: the `DEPLOY_SCRIPT` payload is
+      logged at debug, which never reaches the log.)
+
+    **Run** the script from its row: the controllers play the copy from the
+    preconditions, GPIO point included. Before T-026 they were sent an empty
+    script, so Run played nothing.
+17. **An incomplete event refuses the upload.** Re-enable the channel and clear
+    the Maestro point's position:
+    `sqlite3 $DB "UPDATE gpio_channels SET enabled = 1 WHERE name = 'QA gpio'; UPDATE script_events SET data = json_set(data, '$.position', NULL) WHERE id = '<Maestro point id>'"`.
+    Upload. Expected: one red toast, "Script not uploaded: 1 event(s) are
+    incomplete. Open the script to fix them", and a `SCRIPT_EVENT_INVALID`
+    problem in the reply. The log warn says `position null is not a number`.
+    Before T-026 the point was sent as a no-op and the rest played.
+18. **Both groups.** Disable `QA gpio` again, keeping the cleared position, and
+    upload. Expected: two red toasts, the channel one and the event one, each
+    counting 1.
+19. **Restored.** Re-enable `QA gpio`, then set the position back:
+    `sqlite3 $DB "UPDATE gpio_channels SET enabled = 1 WHERE name = 'QA gpio'; UPDATE script_events SET data = json_set(data, '$.position', <noted position>) WHERE id = '<Maestro point id>'"`.
+    Upload. Expected: the green toast and the usual `200` with `skipped`, and
+    `Saved /sdcard/scripts/<script id>` on the ESP consoles; **Run** plays the
+    whole script.
+20. **A deleted channel gets the server-log error.** A module deleted on the
+    Modules page takes its channel rows with it, and loading the script then
+    fails before the converter can name the channel. Note the Maestro script
+    channel's current module channel first:
+    `sqlite3 $DB "SELECT module_channel_id FROM script_channels WHERE id = (SELECT script_channel_id FROM script_events WHERE id = '<Maestro point id>')"`.
+    Then simulate the deletion by pointing it at a channel that doesn't exist:
+    `sqlite3 $DB "UPDATE script_channels SET module_channel_id = 'qa-gone' WHERE id = (SELECT script_channel_id FROM script_events WHERE id = '<Maestro point id>')"`.
+    Upload. Expected: one red toast, "Script not uploaded: it
+    couldn't be prepared. Check the server log", and one
+    `SCRIPT_CONVERSION_FAILED` problem with `eventId` and `scriptChannelId`
+    `null`. The API log has `UartRepository.readMaestroChannel`, then
+    `Exception converting script <id>` with an `err` of type `NoResultError`.
+    Nothing is sent. Put the noted `module_channel_id` back
+    and upload once more to confirm the green toast. A message of its own
+    for this case is planned for 1.4.0 (PLAN.md § 1.4.0).
+21. **Another failure keeps the generic error.** Stop the API and upload.
+    Expected: only "Error requesting upload. Check logs.", and none of the
+    "Script not uploaded" toasts.
+
+### Covered by tests
+
+- Each problem code from each converter site: a GPIO channel missing or
+  disabled, no UART module (generic serial, HCR, Kangaroo, Maestro), no I2C
+  module, and a script channel whose module is gone, even with no events
+  (`SCRIPT_CHANNEL_UNAVAILABLE`); a Maestro position that isn't a finite
+  number, a Maestro channel below 0 (channel 0 converts), a UART or I2C
+  sub-type or module type with no case, and a stored event of module type
+  `none` (`SCRIPT_EVENT_INVALID`); a
+  read failure of each repository call, a module with no location id, and an
+  unexpected throw, which keeps the problems before it
+  (`SCRIPT_CONVERSION_FAILED`). Every problem in a script is listed. A refused
+  script returns no commands for any location and reports no skipped spans.
+  The list resets between conversions, and one already read doesn't change.
+  A missing UART or I2C module is reported before a Maestro point's channel
+  or position and before an I2C point's sub-type. The warn lines name the event and the detail, and the refusal
+  logs one summary line (`script_converter.test.ts`). Through the real
+  repository: a point on a disabled GPIO channel, and a point whose module was
+  deleted (`SCRIPT_CONVERSION_FAILED`) (`script_converter.integration.test.ts`).
+- The route answers `422` with the problems and posts nothing to the serial
+  worker. T-010's reply is unchanged for a script that converts
+  (`api_server.script_upload.test.ts`).
+- The store returns the refusal's problems and skips entries that aren't
+  objects. Another status, another message, a missing or non-array list, an
+  empty body or a network error give an empty list
+  (`scripts.spec.ts`). The Scripts page shows one error per group with a count
+  above 0, the server-log one once and for unknown codes too, and the generic
+  error for any other failure. A refusal leaves the row's status alone; a
+  started upload marks it uploading (`ScriptsView.upload.spec.ts`). The Test modal
+  shows Failed, disables Run and shows the refusal error, and no error toast
+  for any other failure (`AstrosScriptTestModal.spec.ts`). Vue's
+  `ScriptUploadProblem` and refusal message match the API's
+  (`scriptUploadProblem.spec.ts`).

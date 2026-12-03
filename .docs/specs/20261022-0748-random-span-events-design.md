@@ -123,7 +123,7 @@ These rules keep the random behavior well defined. They are enforced in the dial
 - **Firmware:** rejects a malformed or out-of-range random command, logs it and skips it. The rest of the script keeps its timing.
 - **Server:** ~~adds no new save-time validator, consistent with today's trust model.~~ Superseded by T-009 (Jeff, 2026-10-27/28/29): `PUT /api/scripts/` answers 400 with the reason, and writes nothing, for a span on a sub-type without span support or other than its stored channel's, a span whose channel is not in the database, an `endTime` that is not a finite number after `time`, or a span outside 0–600 s (the order and range checks judge the times as stored, in whole deciseconds). It does not check the payload's fields; the dialog above and the converter's skip do.
 - **Converter:** **skips just the invalid span**. It does not throw. It logs a warning that names the script, channel and event id. The skipped span's end time still counts toward duration and the end buffer, so the rest of the script keeps its timing. This matches the firmware's skip-and-continue (my call).
-  - The converter's existing throw paths are out of scope. `convertScript` turns a throw into an empty map, and the upload then sends `''` to every controller and returns 200. See Backlog notes.
+  - ~~The converter's existing throw paths are out of scope. `convertScript` turns a throw into an empty map, and the upload then sends `''` to every controller and returns 200. See Backlog notes.~~ Fixed by T-026 (Jeff, 2026-12-02): a point event the converter can't send refuses the whole upload with `422 { message: 'script_not_converted', problems }`, and nothing is posted. Spans stay skip-and-report.
 
 ## Scripter (Vue + PixiJS timeline)
 
@@ -353,7 +353,7 @@ These are two new command types, mirroring the existing `1` (Maestro) / `5` (GPI
 
 ## Backlog notes (found during design, not in this project's scope)
 
-- **Server:** a converter throw makes `convertScript` return an empty map. `uploadScript` only logs it, `createScriptUpload` sends `''` to every controller, and that overwrites their stored scripts. The route returns 200, so the UI shows success.
+- **Server:** ~~a converter throw makes `convertScript` return an empty map. `uploadScript` only logs it, `createScriptUpload` sends `''` to every controller, and that overwrites their stored scripts. The route returns 200, so the UI shows success.~~ Fixed by T-026: the upload answers 422 and posts nothing.
 - **AstrOs.ESP:** `MaestroCommand.cpp` and the other per-type parsers use unchecked `std::stoi`. With exceptions disabled, a non-numeric field aborts and reboots the controller. Harden them to `strtol`, the same as the new 6/7 parsers.
 - **AstrOs.ESP:** the `GpioModule.cpp` bounds check is off by one (see the firmware section).
 
