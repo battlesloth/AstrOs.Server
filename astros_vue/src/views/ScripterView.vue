@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, useTemplateRef } from 'vue';
+import { computed, onMounted, ref, useTemplateRef } from 'vue';
 import { ModalMode, ModalType, ScriptChannelType } from '@/enums';
 import { useScripterStore } from '@/stores/scripter';
 import { useRoute, onBeforeRouteLeave } from 'vue-router';
@@ -44,6 +44,15 @@ const channelTestValue = ref<ChannelTestValue | null>(null);
 
 const route = useRoute();
 const scripterStore = useScripterStore();
+
+// The selected event's channel, for the span checks in the servo and GPIO
+// dialogs.
+const selectedChannelEvents = computed<ScriptEvent[]>(() => {
+  const event = selectedScriptEvent.value;
+  if (!event) return [];
+  const channel = scripterStore.getChannel(event.scriptChannel);
+  return channel ? Object.values(channel.events) : [];
+});
 
 const { eventTypeToModalType, getDefaultScriptEvent } = useScriptEvents();
 
@@ -453,6 +462,7 @@ onMounted(async () => {
         @save="doAddEvent"
         @remove="doRemoveEvent"
         :mode="modalMode"
+        :channel-events="selectedChannelEvents"
       />
       <AstrosHumanCyborgModal
         v-if="showModal === ModalType.HCR_EVENT && selectedScriptEvent"
@@ -490,6 +500,7 @@ onMounted(async () => {
         @save="doAddEvent"
         @remove="doRemoveEvent"
         :mode="modalMode"
+        :channel-events="selectedChannelEvents"
       />
       <AstrosUartEventModal
         v-if="showModal === ModalType.UART_EVENT && selectedScriptEvent"

@@ -108,15 +108,34 @@ Builder's choices (2026-12-03):
   - Inputs point `aria-describedby` at their errors and set `aria-invalid`, as T-015's release field does.
 - **Copy.** The error keys live in `span_errors.*` in both groups; the GPIO group has only the codes a GPIO span can report. `MIN_GAP_BELOW_FLOOR` takes the floor and the range codes take 600 from the `spanRules` constants, so the copy can't drift from them. When the hint's two counts are equal it reads "About N moves" (a plural key), not "About N–N". "Fewer if the servo is slow." is a second sentence after the hint.
 - **Known gap until T-024:** the existing box drag writes only `time`, so dragging a span's box (drawn as a point box until T-023) moves its start but not its end. Don't drag a span in the QA walk; T-024 replaces that drag for spans.
+- Found while building (2026-12-03):
+  - The GPIO dialog now initializes in setup, not `onMounted`, as the servo dialog does, so an existing span doesn't first draw the Single form.
+  - Single mode's Save writes the time the overlap check judges (`singleSaveTime`): on the 0.1 s grid, and an emptied field as 0 s. Before, both dialogs saved a typed time as entered (the API rounded it on save), and the GPIO dialog saved an emptied time as `''`. The check skipped an emptied time while Save wrote 0 s, so a span at 0 s didn't block it; the pre-commit review found that.
+  - Speed and acceleration sit under a legend, "Speed and acceleration (0 to 255, 0 is unlimited)", with short labels. The existing long labels don't wrap (DaisyUI 5's `.label`), so two of them side by side overlapped.
+  - The existing dialog stories used times like `5000` and `2000` (ms, not s). Past 600 s there is no room for a span, so they would all show the no-room error; they now use seconds.
+  - Not changed, for Jeff: `styles.css` sets `.btn-primary`'s colours with `!important`, which overrides DaisyUI's disabled look. Every disabled primary button in the app looks enabled, including this Save and the Test modal's Run. Save is disabled; it just doesn't look it.
 
-- [ ] RED → GREEN: servo dialog spec: the switch, defaults, the cut max gap, no room, Single mode's overlap, each field's error, the hint, the payload (ms gaps, `maxMove: null`, `endTime`, snapped times), Random → Single, focus, TEST mode
-- [ ] RED → GREEN: GPIO dialog spec: the same for ESP GPIO and Maestro digital, with both payloads
-- [ ] i18n drift spec: every code a kind can report has its `span_errors` key
-- [ ] `ScripterView` passes `channelEvents`; an existing span opens in Random
-- [ ] Mutation: gaps emitted in seconds fail the payload test
-- [ ] Stories: Random for servo, ESP GPIO and Maestro digital
-- [ ] QA cases in `.docs/qa/random-span-events.md`
-- [ ] Vue gates, pre-commit review
+- [x] RED → GREEN: servo dialog spec: the switch, defaults, the cut max gap, no room, Single mode's overlap, each field's error, the hint, the payload (ms gaps, `maxMove: null`, `endTime`, snapped times), Random → Single, focus, TEST mode
+- [x] RED → GREEN: GPIO dialog spec: the same for ESP GPIO and Maestro digital, with both payloads
+- [x] i18n drift spec: every code a kind can report has its `span_errors` key (deleting a key fails it)
+- [x] `ScripterView` passes `channelEvents` (`ScripterView.spans.spec.ts`: both dialogs, the right channel, an existing span opens in Random without an overlap with itself, a new span reaches the store and the timeline). The store needed no change.
+- [x] Mutation sweep (2026-12-03): 32 mutants, all killed, including gaps emitted in seconds (the Acceptance mutant: 4 payload tests fail). The first pass left 3 survivors, which became tests: gaps that only rounding makes whole (2.01 s and 2.03 s), and the edited event on its own channel (a point switched to Random; a span opened in Random). Left as equivalent: the handler guards behind a disabled Save, the `!isTest` guard on loading a span (TEST mode never opens one), and the Close revert of `endTime` (the dialog writes nothing before Save).
+- [x] Stories: Random for servo, ESP GPIO and Maestro digital, plus servo with errors and a Single time inside a span. Checked in Storybook under the app's `winter` theme: the switch, the errors, the hint, and the focus ring on the switch.
+- [x] QA cases 16–21 in `.docs/qa/random-span-events.md`
+- [x] Vue gates, pre-commit review (2026-12-03). No Critical. Fixed:
+  - Important: Single mode's emptied-time and off-grid bugs (above).
+  - Minors fixed:
+    - Random → Single with an edited start had no test; it now has one, mutation-verified.
+    - QA case 18 used the wrong span (21–25, not 21–26), and its Min move row would also raise Max move. Cases 16 and 17 had two steps that couldn't fail: a lane click "at about" a time, and the Low arrow before T-023.
+    - The time error now clears on a mode change.
+    - A span with no payload opens with errors instead of failing.
+    - Comment drift: `channelEvents` and the hint gate.
+    - A vacuous TEST-mode assertion.
+    - The servo-only code set moved into its spec.
+    - The Single radio now carries the no-room reason, because a disabled radio can't take focus.
+    - `ScripterView`'s computed now comes after the store.
+  - 12 mutants against the fixes, all killed.
+  - Declined: joining the hint and the slow note with a space (two whole sentences; fine for every Latin-script locale, and enUS is the only one).
 - [ ] By-hand Verification on a dev-DB copy
 - [ ] Pre-push `/pr-review-toolkit:review-pr`
 - [ ] PLAN.md close-out at merge
