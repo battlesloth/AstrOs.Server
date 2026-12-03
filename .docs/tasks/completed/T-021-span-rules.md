@@ -1,6 +1,6 @@
 # T-021: Shared span rules for the scripter (overlap, clamp, validation, hints)
 
-<!-- File: .docs/tasks/T-021-span-rules.md. Branch: feature/T-021-span-rules. PR title: "T-021: Shared span rules for the scripter". -->
+<!-- File: .docs/tasks/completed/T-021-span-rules.md. Branch: feature/T-021-span-rules. PR title: "T-021: Shared span rules for the scripter". -->
 
 ## Context
 
@@ -76,19 +76,19 @@
 
 ## Acceptance criteria
 
-- [ ] **The overlap rule:**
+- [x] **The overlap rule:**
   - a point on a span's end is allowed, and a point on its start or inside it is not;
   - spans that touch are allowed;
   - `ignoreId` lets an edited event keep its own place.
-- [ ] **Every clamp in the spec:**
+- [x] **Every clamp in the spec:**
   - from the left and from the right;
   - a span's right edge exactly on an event, and its left edge 0.1 s after one;
   - 0 and 600;
   - an edge stopping at `minLengthS`.
-- [ ] **`defaultSpanEnd`:** 5 s with room; cut at the next event; cut at 600; `null` with no room; `ignoreId` skips the switched event (amended 2026-12-03).
-- [ ] **`validateSpan`:** each code at its boundary (just valid / just invalid), for GPIO and servo floors, and a blank max move.
-- [ ] **`spanHintRange`:** `ceil(T / gap)` (amended 2026-12-03), including a gap range that divides the length exactly.
-- [ ] **Mutations:**
+- [x] **`defaultSpanEnd`:** 5 s with room; cut at the next event; cut at 600; `null` with no room; `ignoreId` skips the switched event (amended 2026-12-03).
+- [x] **`validateSpan`:** each code at its boundary (just valid / just invalid), for GPIO and servo floors, and a blank max move.
+- [x] **`spanHintRange`:** `ceil(T / gap)` (amended 2026-12-03), including a gap range that divides the length exactly.
+- [x] **Mutations:**
   - the half-open rule made closed fails;
   - the 0.1 s left-side offset dropped fails.
 
@@ -163,4 +163,5 @@ Builder's choices (2026-12-03):
   - Fixed (Important): T-022's default max gap was "cut to the span's length" without saying which; from a raw `end − start` an off-grid start opens Random with an error (start 10.06, next event at 10.2: 0.14 s against a stored 0.1 s). T-022 and the spec now say the length as stored, as the hint note does.
   - Fixed (Minor): the new code's output position wasn't pinned (two order rows; 4 position mutants killed); two events sharing the dragged id let a clamp pass through the second (each clamp now throws; 4 mutants killed); T-024's Contract assumed max ≥ min (now the larger gap, with the expression back in its Context); T-022's Context didn't name Single mode's `findOverlap` in its `ignoreId` and throw notes, or say to call it with a finite time; "reports it too" needed "when the max gap is at least the min gap"; Single mode's message key (it reuses `OVERLAPS_EVENT`); spec siblings (Single "is today's form", "no room for even the minimum span", "the span's own id"); the PLAN.md item (a raw `PUT` gets past the dialog too, the cross-reference to the older int32 item, `ROUND` in the SQL); stale test names and record wording; "under one step" is "rounds to under one step". Left: the `maxGapMs !== null` guard is an equivalent mutant TypeScript needs.
 - [x] Gates after the decisions (2026-12-03): format, lint, the CI prettier check, `npm run build`, and `npx vitest run` (74 files, 1200 tests; 232 in `spanRules.spec.ts`, 3 in `spanRules.contract.spec.ts`), re-run after the review's fixes
-- [ ] PLAN.md close-out at merge
+- [x] PR #147 review (Copilot, 2026-12-03): no issues; CI green (API, Vue, Playwright, smoke)
+- [x] PLAN.md close-out at merge (PR #147, merged 2026-12-03)
