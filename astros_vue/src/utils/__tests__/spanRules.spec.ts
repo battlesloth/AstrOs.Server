@@ -365,7 +365,7 @@ describe('clampSpanEdge', () => {
 
   it.each([
     ['not a number', NaN],
-    ['missing (a hand-edited span with no min gap)', undefined],
+    ['missing (a hand-edited span with no gap)', undefined],
   ])('never shrinks the span when minLengthS is %s, but lets it grow', (_case, minLengthS) => {
     const events = [span('s', 20, 25)];
     expect(clampSpanEdge(events, 's', 'end', 10, minLengthS as number)).toBe(25);
@@ -377,7 +377,7 @@ describe('clampSpanEdge', () => {
     expect(clampSpanEdge(withPoints, 's', 'end', 27.04, 0.5)).toBe(27);
   });
 
-  describe('a span already shorter than minLengthS (stored before its min gap grew)', () => {
+  describe('a span already shorter than minLengthS (stored before its gaps changed)', () => {
     // 0.5 s long against a 1 s minimum, with a point 0.3 s away on each side
     const events = [point('q', 19.7), span('s', 20, 20.5), point('p', 20.8)];
 
@@ -528,17 +528,17 @@ describe('validateSpan', () => {
       ['an end past 600', { start: 595, end: 600.1 }, [E.EndOutOfRange]],
       [
         'a start and end past 600',
-        { start: 600.1, end: 600.2 },
+        { start: 600.1, end: 600.2, maxGapS: 0.1 },
         [E.StartOutOfRange, E.EndOutOfRange],
       ],
       ['a start and end below 0', { start: -2, end: -1 }, [E.StartOutOfRange, E.EndOutOfRange]],
-      ['an end one step after the start', { start: 10, end: 10.1 }, []],
+      ['an end one step after the start', { start: 10, end: 10.1, maxGapS: 0.1 }, []],
       ['an end on the start', { start: 10, end: 10 }, [E.EndNotAfterStart]],
       ['an end before the start', { start: 10, end: 9 }, [E.EndNotAfterStart]],
       ['an end below 0', { start: 0, end: -1 }, [E.EndNotAfterStart, E.EndOutOfRange]],
       [
         'a float-error start one step before the end',
-        { start: 0.1 + 0.2, end: 0.4, minGapS: 0.1 },
+        { start: 0.1 + 0.2, end: 0.4, minGapS: 0.1, maxGapS: 0.1 },
         [],
       ],
       ['a start that is not a number', { start: NaN }, [E.StartOutOfRange]],
@@ -552,12 +552,12 @@ describe('validateSpan', () => {
 
   describe('gaps and length', () => {
     it.each<[string, SpanKind, Partial<SpanFields>, SpanFieldError[]]>([
-      ['a span exactly the min gap long', 'gpio', { end: 10.5, minGapS: 0.5, maxGapS: 1 }, []],
+      ['a span exactly the min gap long', 'gpio', { end: 10.5, minGapS: 0.5, maxGapS: 0.5 }, []],
       [
-        'a span shorter than the min gap',
+        'a span shorter than the min gap, so shorter than the max gap too',
         'gpio',
         { end: 10.5, minGapS: 0.51, maxGapS: 1 },
-        [E.SpanShorterThanMinGap],
+        [E.SpanShorterThanMinGap, E.MaxGapLongerThanSpan],
       ],
       ['a GPIO min gap at its 0.02 s floor', 'gpio', { minGapS: 0.02 }, []],
       ['a GPIO min gap below its floor', 'gpio', { minGapS: 0.01 }, [E.MinGapBelowFloor]],
@@ -717,8 +717,61 @@ describe('validateSpan', () => {
       { start: -1, end: -2 },
       [E.StartOutOfRange, E.EndNotAfterStart, E.EndOutOfRange],
     ],
+    [
+      'a span shorter than the max gap, below the floor',
+      { end: 10.1, minGapS: 0.01, maxGapS: 0.2 },
+      [E.MinGapBelowFloor, E.MaxGapLongerThanSpan],
+    ],
+    [
+      'a span shorter than both gaps',
+      { end: 10.1, minGapS: 0.2, maxGapS: 0.3 },
+      [E.SpanShorterThanMinGap, E.MaxGapLongerThanSpan],
+    ],
   ])('keeps the table order for %s', (_case, changes, expected) => {
     expect(check('gpio', changes)).toEqual(expected);
+  });
+
+  it.each<[string, SpanKind, Partial<SpanFields>, SpanFieldError[]]>([
+    ['a max gap as long as the span', 'gpio', { end: 12, maxGapS: 2 }, []],
+    [
+      'a max gap 1 ms longer than the span',
+      'gpio',
+      { end: 12, maxGapS: 2.001 },
+      [E.MaxGapLongerThanSpan],
+    ],
+    ['a float-error max gap, judged in whole ms', 'gpio', { end: 12, maxGapS: 2.0004 }, []],
+    [
+      'an off-grid span, judged as stored (5.1 s)',
+      'gpio',
+      { start: 10.04, end: 15.06, maxGapS: 5.1 },
+      [],
+    ],
+    [
+      'a servo max gap longer than the span',
+      'servo',
+      { end: 11, maxGapS: 2 },
+      [E.MaxGapLongerThanSpan],
+    ],
+    [
+      'a reversed span, whose length is not judged',
+      'gpio',
+      { start: 15, end: 10, maxGapS: 9 },
+      [E.EndNotAfterStart],
+    ],
+    ['a blank max gap', 'gpio', { end: 10.1, maxGapS: NaN }, [E.MaxGapBelowMinGap]],
+  ])('max gap no longer than the span: %s (%s)', (_case, kind, changes, expected) => {
+    expect(check(kind, changes)).toEqual(expected);
+  });
+
+  it('keeps the table order around the max-gap code, through to the overlap', () => {
+    const changes = { start: 10, end: 10.1, minGapS: 0.3, maxGapS: 0.2, minMove: 0 };
+    expect(check('servo', changes, [point('p', 10)])).toEqual([
+      E.SpanShorterThanMinGap,
+      E.MaxGapBelowMinGap,
+      E.MaxGapLongerThanSpan,
+      E.MinMoveInvalid,
+      E.OverlapsEvent,
+    ]);
   });
 
   it('throws for a kind that is neither gpio nor servo', () => {
@@ -778,6 +831,25 @@ describe('an event whose time is not a number', () => {
   });
 });
 
+describe('two events sharing the dragged id', () => {
+  // The free stretch skips every event with the dragged id, so a duplicate
+  // would let the drag pass through it: a data bug, so each clamp throws.
+  it('makes clampPointTime throw', () => {
+    const lane = [point('p', 25), point('p', 28), span('a', 30, 40)];
+    expect(() => clampPointTime(lane, 'p', 25, 50)).toThrow(/2 events share the id 'p'/);
+  });
+
+  it('makes clampSpanMove throw', () => {
+    const lane = [span('s', 20, 25), span('s', 30, 35)];
+    expect(() => clampSpanMove(lane, 's', 20, 40, 5)).toThrow(/2 events share the id 's'/);
+  });
+
+  it('makes clampSpanEdge throw', () => {
+    const lane = [span('s', 20, 25), span('s', 30, 35)];
+    expect(() => clampSpanEdge(lane, 's', 'end', 50, 0.5)).toThrow(/2 events share the id 's'/);
+  });
+});
+
 describe('SpanFieldError', () => {
   it("holds the Contract's codes in its table order", () => {
     expect(Object.values(SpanFieldError)).toEqual([
@@ -787,6 +859,7 @@ describe('SpanFieldError', () => {
       'SPAN_SHORTER_THAN_MIN_GAP',
       'MIN_GAP_BELOW_FLOOR',
       'MAX_GAP_BELOW_MIN_GAP',
+      'MAX_GAP_LONGER_THAN_SPAN',
       'POSITION_RANGE_INVALID',
       'MIN_MOVE_INVALID',
       'MAX_MOVE_INVALID',

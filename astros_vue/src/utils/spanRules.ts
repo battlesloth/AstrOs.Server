@@ -55,6 +55,8 @@ export enum SpanFieldError {
   // below 0.02 s for GPIO, 0.1 s for a servo
   MinGapBelowFloor = 'MIN_GAP_BELOW_FLOOR',
   MaxGapBelowMinGap = 'MAX_GAP_BELOW_MIN_GAP',
+  // longer than end − start: a wait past the end makes no change
+  MaxGapLongerThanSpan = 'MAX_GAP_LONGER_THAN_SPAN',
   // not 0 ≤ minPos < maxPos ≤ 100, in whole percent
   PositionRangeInvalid = 'POSITION_RANGE_INVALID',
   // not 1 ≤ minMove ≤ range / 2, in whole percent
@@ -199,6 +201,13 @@ function targetOrThrow(value: number, name: string, fn: string): number {
   return value;
 }
 
+// The free stretch skips every event with the dragged id, so a second event
+// sharing it would let the drag pass through that event: a data bug.
+function checkUniqueId(events: TimedEvent[], id: string, fn: string) {
+  const count = events.filter((e) => e.id === id).length;
+  if (count > 1) throw new Error(`${fn}: ${count} events share the id '${id}'`);
+}
+
 // clampPointTime and clampSpanMove skip the event `id` names, so the id of
 // the wrong kind of event would let the drag pass through that event: throw.
 // An id that isn't in `events` is allowed, since they take the dragged
@@ -222,8 +231,8 @@ function checkDraggedKind(events: TimedEvent[], id: string, kind: 'point' | 'spa
  * The point's place is `fromTime`, so an `eventId` not in `events` is fine
  * (unlike clampSpanEdge, which reads the span from `events`). Throws when
  * `fromTime` isn't a finite number, `toTime` is NaN, `eventId` names a span
- * (which would be skipped and let the point through it), or an event it
- * reads has a time that isn't a number.
+ * (which would be skipped and let the point through it) or more than one
+ * event, or an event it reads has a time that isn't a number.
  */
 export function clampPointTime(
   events: TimedEvent[],
@@ -232,6 +241,7 @@ export function clampPointTime(
   toTime: number,
 ): number {
   checkDraggedKind(events, eventId, 'point', 'clampPointTime');
+  checkUniqueId(events, eventId, 'clampPointTime');
   const from = toDs(finiteOrThrow(fromTime, 'fromTime', 'clampPointTime'));
   targetOrThrow(toTime, 'toTime', 'clampPointTime');
 
@@ -254,9 +264,9 @@ export function clampPointTime(
  * `endTime − time` of off-grid times can round a step the other way when
  * saved, and put the end one step into the next event. The span's place is
  * `fromStart`, so a `spanId` not in `events` is fine. Throws when `fromStart`
- * or `length` isn't a finite number, `length` is under one step, `toStart`
- * is NaN, `spanId` names a point, or an event it reads has a time that
- * isn't a number.
+ * or `length` isn't a finite number, `length` rounds to under one step,
+ * `toStart` is NaN, `spanId` names a point or more than one event, or an
+ * event it reads has a time that isn't a number.
  */
 export function clampSpanMove(
   events: TimedEvent[],
@@ -266,6 +276,7 @@ export function clampSpanMove(
   length: number,
 ): number {
   checkDraggedKind(events, spanId, 'span', 'clampSpanMove');
+  checkUniqueId(events, spanId, 'clampSpanMove');
   const from = toDs(finiteOrThrow(fromStart, 'fromStart', 'clampSpanMove'));
   const lengthDs = toDs(finiteOrThrow(length, 'length', 'clampSpanMove'));
   if (lengthDs < 1) throw new Error(`clampSpanMove: length ${length} is under one 0.1 s step`);
@@ -281,12 +292,13 @@ export function clampSpanMove(
  * rules as clampSpanMove, never making the span shorter than `minLengthS`
  * (judged in whole ms, rounded up to the grid, and at least one step). It
  * reads the span's place from `events`. A span already shorter than that
- * (stored before its min gap grew), or a `minLengthS` that isn't a number,
- * may grow but not shrink. A `toTime` of ±Infinity stops at the boundary; a
- * span whose shortest length doesn't fit its free stretch (stored partly
- * outside 0–600) stays where it is. Throws when `spanId` isn't a span in
- * `events` or doesn't end after it starts, `toTime` is NaN, or an event it
- * reads (the span included) has a time that isn't a number.
+ * (left by SQL, a raw PUT or data from before the rule), or a `minLengthS`
+ * that isn't a number, may grow but not shrink. A `toTime` of ±Infinity
+ * stops at the boundary; a span whose shortest length doesn't fit its free
+ * stretch (stored partly outside 0–600) stays where it is. Throws when
+ * `spanId` isn't a span in `events`, names more than one event, or doesn't
+ * end after it starts, `toTime` is NaN, or an event it reads (the span
+ * included) has a time that isn't a number.
  */
 export function clampSpanEdge(
   events: TimedEvent[],
@@ -295,6 +307,7 @@ export function clampSpanEdge(
   toTime: number,
   minLengthS: number,
 ): number {
+  checkUniqueId(events, spanId, 'clampSpanEdge');
   const dragged = events.find((event) => event.id === spanId);
   if (dragged?.endTime == null) {
     throw new Error(`clampSpanEdge: no span '${spanId}' in events`);
@@ -374,10 +387,12 @@ function isWhole(value: unknown): value is number {
  * Every rule of the spec's § Validation that `fields` breaks, in the
  * SpanFieldError order, each at most once. A field that isn't a finite
  * number breaks its own rule. A code that only follows from another is left
- * out: the length and the overlap are judged only when the end is after the
- * start, the max gap is held to the min gap only when the min gap is a
- * number, the moves are held to the range only when the range is valid, and
- * the max move to the min move only when the min move is a whole number.
+ * out: the length (against both gaps) and the overlap are judged only when
+ * the end is after the start, the max gap is held to the min gap only when
+ * the min gap is a number, the moves are held to the range only when the
+ * range is valid, and the max move to the min move only when the min move is
+ * a whole number. A span shorter than the min gap is also shorter than a
+ * valid max gap, and reports both: reaching the min gap alone wouldn't do.
  * `ignoreId` skips the span being edited. Throws for a kind other than gpio
  * or servo.
  */
@@ -405,6 +420,9 @@ export function validateSpan(
   if (minGapMs === null || minGapMs < floorMs) errors.push(SpanFieldError.MinGapBelowFloor);
   if (maxGapMs === null || (minGapMs !== null && maxGapMs < minGapMs)) {
     errors.push(SpanFieldError.MaxGapBelowMinGap);
+  }
+  if (lengthDs !== null && maxGapMs !== null && maxGapMs > lengthDs * MS_PER_DS) {
+    errors.push(SpanFieldError.MaxGapLongerThanSpan);
   }
   if (kind === 'servo') errors.push(...servoErrors(fields));
   if (lengthDs !== null && findOverlap(events, fields.start, fields.end, ignoreId) !== null) {
