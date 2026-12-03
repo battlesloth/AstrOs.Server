@@ -7,6 +7,11 @@
 - **Spec:** `.docs/specs/20261022-0748-random-span-events-design.md` § Scripter / Interaction: dragging, the overlap rule, and every path stopping at the boundary.
 - **Project:** PLAN.md § Random span events, Phase B. Needs T-021 (the clamps) and T-023 (the bar).
 - **Today's drag:** `useEventBoxes.handleEventBoxDrag` writes the time into the store on every pointer move. Every path here keeps that behaviour: it stops at a boundary and never snaps back.
+- **From T-021 (2026-12-03):**
+  - Pass the lane's events with the dragged event still in them. `clampSpanEdge` reads the span's place from them and throws without it. `clampPointTime` and `clampSpanMove` throw if the id names the other kind of event.
+  - Body drag: pass `length` as stored, the grid-rounded end minus the grid-rounded start, and write the end as the returned start plus that length. Never write `start + (endTime − time)`: for off-grid times that can save the end one step onto the next event.
+  - `minLengthS` is the span's min gap in seconds: pass `typeof minGapMs === 'number' ? minGapMs / 1000 : NaN`, since a JSON `null` divided by 1000 is 0, which would let the span shrink to one step. If it isn't a number (a hand edit), the edge drag lets the span grow but never shrink.
+  - The clamps throw only on caller or data bugs, each message naming the function and the value: a missing span, a wrong-kind id, a `fromTime`, `fromStart` or `length` that isn't a finite number, a `length` under one step, a stored span that doesn't end after it starts, an `edge` other than `'start'` or `'end'`, a NaN pointer time, or an event on the lane whose time isn't a number. A ±Infinity pointer time stops at the boundary. Catch at the Pixi handler: end the drag, leave the store alone (so nothing snaps back), and `console.error` with the ids. An exception in a Pixi listener doesn't reach Vue's `errorHandler`, and one thrown before the drag state clears (as `endEventBoxDrag` does) makes every later pointer move throw again.
 
 ## Contract (pinned — do not change)
 

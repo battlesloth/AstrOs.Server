@@ -89,6 +89,11 @@ describe('findOverlap', () => {
     expect(findOverlap([span('s', 10, 20)], 15, undefined as unknown as null)?.id).toBe('s');
   });
 
+  it('does not skip an event that has no id when ignoreId is omitted', () => {
+    const noId = { time: 15, endTime: null } as unknown as TimedEvent;
+    expect(findOverlap([noId], 10, 20)).toBe(noId);
+  });
+
   it('finds nothing on an empty channel', () => {
     expect(findOverlap([], 10, 20)).toBeNull();
   });
@@ -139,6 +144,35 @@ describe('clampPointTime', () => {
     expect(clampPointTime([legacy, point('p', 25)], 'p', 25, 21)).toBe(21);
   });
 
+  it('throws when eventId names a span, which would let the point through it', () => {
+    expect(() => clampPointTime(events, 'a', 25, 5)).toThrow(/'a' is a span/);
+  });
+
+  it('throws when any event with that id is a span, even after a point with the same id', () => {
+    expect(() => clampPointTime([point('p', 25), span('p', 30, 40)], 'p', 25, 50)).toThrow(
+      /'p' is a span/,
+    );
+  });
+
+  it('allows an eventId that is not in events, since the place comes from fromTime', () => {
+    expect(clampPointTime([span('a', 10, 20)], 'new', 25, 5)).toBe(20);
+  });
+
+  it('throws when toTime is NaN, rather than snap back to fromTime', () => {
+    expect(() => clampPointTime(events, 'p', 25, NaN)).toThrow(/clampPointTime: toTime/);
+  });
+
+  it.each([
+    ['+Infinity', Infinity, 600],
+    ['-Infinity', -Infinity, 20],
+  ])('stops at the boundary for a toTime of %s', (_case, toTime, expected) => {
+    expect(clampPointTime([span('a', 10, 20)], 'p', 25, toTime)).toBe(expected);
+  });
+
+  it('throws when fromTime is not a number', () => {
+    expect(() => clampPointTime(events, 'p', NaN, 28)).toThrow(/clampPointTime: fromTime/);
+  });
+
   it('is not blocked by other points', () => {
     expect(clampPointTime([point('p', 25), point('q', 27)], 'p', 25, 28)).toBe(28);
   });
@@ -156,6 +190,8 @@ describe('clampPointTime', () => {
     // a hand edit put 'p' inside span A; B still blocks it
     expect(clampPointTime(events, 'p', 15, 25)).toBe(25);
     expect(clampPointTime(events, 'p', 15, 35)).toBe(29.9);
+    // leftward inside A: A would stop it at its end (20) if it blocked
+    expect(clampPointTime(events, 'p', 15, 12)).toBe(12);
     // on span B's start is inside it too
     expect(clampPointTime(events, 'p', 30, 31)).toBe(31);
   });
@@ -202,6 +238,47 @@ describe('clampSpanMove', () => {
       expect(clampSpanMove(events, 's', 20, 0, 5)).toBe(14.1);
       expect(clampSpanMove(events, 's', 20, 60, 5)).toBe(23);
     });
+  });
+
+  it('throws when spanId names a point, which it would otherwise let the span cover', () => {
+    expect(() => clampSpanMove(withPoints, 'p', 20, 28, 5)).toThrow(/'p' is a point/);
+  });
+
+  it('leaves room for the stored length of an off-grid span', () => {
+    // e1 is stored as 6.2 → 7.0 and e2 from 8.2. The caller passes the grid
+    // end minus the grid start (0.8) and writes the end as start + 0.8 = 8.2,
+    // on e2's start; start + the raw 0.85 would be saved as 8.3, inside e2.
+    const events = [span('e1', 6.15, 7.0), span('e2', 8.22, 8.44)];
+    expect(clampSpanMove(events, 'e1', 6.15, 1000, 7.0 - 6.2)).toBe(7.4);
+  });
+
+  it('is not blocked by its own stored place when fromStart is the drag origin', () => {
+    // the store already holds the span at 30 while the drag started at 20
+    expect(clampSpanMove([span('s', 30, 35)], 's', 20, 32, 5)).toBe(32);
+  });
+
+  it('throws when toStart is NaN, rather than snap back to fromStart', () => {
+    expect(() => clampSpanMove(withPoints, 's', 20, NaN, 5)).toThrow(/clampSpanMove: toStart/);
+  });
+
+  it.each([
+    ['+Infinity', Infinity, 595],
+    ['-Infinity', -Infinity, 2.1],
+  ])('stops at the boundary for a toStart of %s', (_case, toStart, expected) => {
+    expect(clampSpanMove([point('q', 2)], 's', 20, toStart, 5)).toBe(expected);
+  });
+
+  it.each([
+    ['fromStart is not a number', NaN, 5, /clampSpanMove: fromStart/],
+    ['length is not a number', 20, NaN, /clampSpanMove: length/],
+    ['length is under one step (a reversed span)', 20, -5, /clampSpanMove: length/],
+    ['length rounds to 0 steps', 20, 0.04, /clampSpanMove: length/],
+  ])('throws when %s', (_case, fromStart, length, message) => {
+    expect(() => clampSpanMove(withPoints, 's', fromStart, 23, length)).toThrow(message);
+  });
+
+  it('stays put when the span is longer than the timeline (stored before T-009)', () => {
+    expect(clampSpanMove([span('s', 0, 700)], 's', 0, 5, 700)).toBe(0);
   });
 
   it('returns a start on the 0.1 s grid', () => {
@@ -282,13 +359,18 @@ describe('clampSpanEdge', () => {
     const events = [point('x', 22), span('s', 20, 25), point('p', 30)];
     expect(clampSpanEdge(events, 's', 'end', 35, 0.5)).toBe(30);
     expect(clampSpanEdge(events, 's', 'start', 23, 0.5)).toBe(23);
+    // span 'o' overlaps the span's start: if it blocked, the start would stop at its end (21)
+    expect(clampSpanEdge([span('o', 18, 21), span('s', 20, 25)], 's', 'start', 19, 0.5)).toBe(19);
   });
 
   it.each([
     ['not a number', NaN],
     ['missing (a hand-edited span with no min gap)', undefined],
-  ])('keeps at least one step when minLengthS is %s', (_case, minLengthS) => {
-    expect(clampSpanEdge([span('s', 20, 25)], 's', 'end', 10, minLengthS as number)).toBe(20.1);
+  ])('never shrinks the span when minLengthS is %s, but lets it grow', (_case, minLengthS) => {
+    const events = [span('s', 20, 25)];
+    expect(clampSpanEdge(events, 's', 'end', 10, minLengthS as number)).toBe(25);
+    expect(clampSpanEdge(events, 's', 'start', 24, minLengthS as number)).toBe(20);
+    expect(clampSpanEdge(events, 's', 'end', 27, minLengthS as number)).toBe(27);
   });
 
   it('returns a time on the 0.1 s grid', () => {
@@ -309,6 +391,43 @@ describe('clampSpanEdge', () => {
     });
   });
 
+  it.each(['end', 'start'] as const)('throws when toTime is NaN (%s edge)', (edge) => {
+    expect(() => clampSpanEdge(withPoints, 's', edge, NaN, 0.5)).toThrow(/clampSpanEdge: toTime/);
+  });
+
+  it.each([
+    ['end', Infinity, 600],
+    ['start', -Infinity, 2.1],
+  ] as const)(
+    'stops at the boundary for an infinite toTime (%s edge)',
+    (edge, toTime, expected) => {
+      expect(clampSpanEdge([point('q', 2), span('s', 20, 25)], 's', edge, toTime, 0.5)).toBe(
+        expected,
+      );
+    },
+  );
+
+  it('throws, naming the span, when its own time is not a number', () => {
+    expect(() => clampSpanEdge([span('s', NaN, 25)], 's', 'end', 27, 0.5)).toThrow(
+      /'s' has a time/,
+    );
+  });
+
+  it('stays put when its shortest length does not fit (stored before T-009)', () => {
+    expect(clampSpanEdge([span('s', 610, 620)], 's', 'end', 700, 1)).toBe(620);
+    expect(clampSpanEdge([span('s', -5, -1)], 's', 'start', 3, 1)).toBe(-5);
+  });
+
+  it('throws for an edge that is neither start nor end', () => {
+    expect(() => clampSpanEdge(withPoints, 's', 'middle' as 'end', 27, 0.5)).toThrow(/middle/);
+  });
+
+  it('throws for a stored span whose end is not after its start', () => {
+    expect(() => clampSpanEdge([span('s', 20, 15)], 's', 'end', 27, 0.5)).toThrow(
+      /doesn't end after/,
+    );
+  });
+
   it('throws when spanId is not a span in events', () => {
     expect(() => clampSpanEdge(withPoints, 'missing', 'end', 27, 0.5)).toThrow(/no span 'missing'/);
     expect(() => clampSpanEdge(withPoints, 'p', 'end', 27, 0.5)).toThrow(/no span 'p'/);
@@ -318,6 +437,7 @@ describe('clampSpanEdge', () => {
 describe('defaultSpanEnd', () => {
   it.each([
     ['5 s on an empty channel', [], 10, 15],
+    ['5 s from the timeline start', [], 0, 5],
     ['cut short at the next point', [point('p', 12)], 10, 12],
     ['cut short at the next span start', [span('b', 13, 20)], 10, 13],
     ['cut short at 600', [], 597, 600],
@@ -336,6 +456,7 @@ describe('defaultSpanEnd', () => {
     ['at 600', [], 600],
     ['past 600', [], 600.1],
     ['before 0', [], -1],
+    ['one step before 0', [], -0.1],
   ])('is null for a start %s', (_case, events, start) => {
     expect(defaultSpanEnd(events, start, 0.1)).toBeNull();
   });
@@ -347,14 +468,24 @@ describe('defaultSpanEnd', () => {
     expect(defaultSpanEnd(events, 10, 0.1)).toBe(12);
   });
 
-  it('ignoreId skips the point being switched to Random, which sits on the start', () => {
+  it('ignoreId skips the event being switched to Random, which sits on the start', () => {
     const events = [point('p', 10), point('next', 13)];
     expect(defaultSpanEnd(events, 10, 0.1, 'p')).toBe(13);
     expect(defaultSpanEnd(events, 10, 0.1)).toBeNull();
   });
 
-  it('keeps at least one step when minLengthS is not a number', () => {
-    expect(defaultSpanEnd([point('p', 10.1)], 10, NaN)).toBe(10.1);
+  it.each([
+    ['NaN', NaN],
+    ['-Infinity', -Infinity],
+    ['an emptied input', ''],
+    ['null', null],
+  ])('is null when minLengthS is %s, since no length can be judged', (_case, minLengthS) => {
+    expect(defaultSpanEnd([], 10, minLengthS as number)).toBeNull();
+  });
+
+  it('is cut at an event that has no id when ignoreId is omitted', () => {
+    const noId = { time: 12, endTime: null } as unknown as TimedEvent;
+    expect(defaultSpanEnd([noId], 10, 0.1)).toBe(12);
   });
 
   it('is null when the next event leaves less than minLengthS, rounded up to the grid', () => {
@@ -484,6 +615,12 @@ describe('validateSpan', () => {
       ['a max position past 100', { maxPos: 101 }, [E.PositionRangeInvalid]],
       ['equal positions', { minPos: 50, maxPos: 50 }, [E.PositionRangeInvalid]],
       ['a fractional position', { minPos: 20.5 }, [E.PositionRangeInvalid]],
+      ['a fractional max position', { maxPos: 99.5 }, [E.PositionRangeInvalid]],
+      [
+        'positions entered the wrong way round',
+        { minPos: 60, maxPos: 40 },
+        [E.PositionRangeInvalid],
+      ],
       ['a missing position', { minPos: undefined }, [E.PositionRangeInvalid]],
       ['a min move of half the range', { minMove: 40 }, []],
       ['a min move past half the range', { minMove: 41 }, [E.MinMoveInvalid]],
@@ -569,6 +706,25 @@ describe('validateSpan', () => {
     });
   });
 
+  it.each<[string, Partial<SpanFields>, SpanFieldError[]]>([
+    [
+      'a short span with reversed gaps',
+      { end: 10.1, minGapS: 0.2, maxGapS: 0.1 },
+      [E.SpanShorterThanMinGap, E.MaxGapBelowMinGap],
+    ],
+    [
+      'a span reversed below 0',
+      { start: -1, end: -2 },
+      [E.StartOutOfRange, E.EndNotAfterStart, E.EndOutOfRange],
+    ],
+  ])('keeps the table order for %s', (_case, changes, expected) => {
+    expect(check('gpio', changes)).toEqual(expected);
+  });
+
+  it('throws for a kind that is neither gpio nor servo', () => {
+    expect(() => validateSpan(GPIO, 'maestro' as SpanKind, [])).toThrow(/maestro/);
+  });
+
   it('reports every broken rule at once, in the table order', () => {
     expect(
       check(
@@ -594,6 +750,48 @@ describe('validateSpan', () => {
       E.MaxMoveInvalid,
       E.MotionOutOfRange,
       E.OverlapsEvent,
+    ]);
+  });
+});
+
+describe('an event whose time is not a number', () => {
+  // A NaN time would spread: every clamp on the lane would return NaN, and the
+  // drag would write it into the dragged event. Each function names the event.
+  const GPIO: SpanFields = { start: 10, end: 15, minGapS: 0.05, maxGapS: 0.4 };
+
+  it.each([
+    ['a point with no time', point('bad', NaN)],
+    ['a span with no end', span('bad', 40, NaN)],
+    [
+      'a point whose time is null',
+      { id: 'bad', time: null, endTime: null } as unknown as TimedEvent,
+    ],
+    ['a span that ends at Infinity', span('bad', 40, Infinity)],
+  ])('makes every function throw, naming it: %s', (_case, bad) => {
+    const lane = [bad, point('p', 30), span('s', 20, 25)];
+    expect(() => findOverlap(lane, 10, 20)).toThrow(/'bad'/);
+    expect(() => validateSpan(GPIO, 'gpio', lane)).toThrow(/'bad'/);
+    expect(() => defaultSpanEnd(lane, 10, 0.1)).toThrow(/'bad'/);
+    expect(() => clampPointTime(lane, 'p', 30, 35)).toThrow(/'bad'/);
+    expect(() => clampSpanMove(lane, 's', 20, 22, 5)).toThrow(/'bad'/);
+    expect(() => clampSpanEdge(lane, 's', 'end', 27, 0.5)).toThrow(/'bad'/);
+  });
+});
+
+describe('SpanFieldError', () => {
+  it("holds the Contract's codes in its table order", () => {
+    expect(Object.values(SpanFieldError)).toEqual([
+      'START_OUT_OF_RANGE',
+      'END_NOT_AFTER_START',
+      'END_OUT_OF_RANGE',
+      'SPAN_SHORTER_THAN_MIN_GAP',
+      'MIN_GAP_BELOW_FLOOR',
+      'MAX_GAP_BELOW_MIN_GAP',
+      'POSITION_RANGE_INVALID',
+      'MIN_MOVE_INVALID',
+      'MAX_MOVE_INVALID',
+      'MOTION_OUT_OF_RANGE',
+      'OVERLAPS_EVENT',
     ]);
   });
 });

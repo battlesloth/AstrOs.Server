@@ -160,7 +160,7 @@ These rules keep the random behavior well defined. They are enforced in the dial
 - **Point event dragged toward a span:**
   - Coming from the right, it stops at the span's end time.
   - Coming from the left, it stops one step (0.1 s) before the span's start.
-- **Span moved or resized toward an event:** the leading edge stops at that event. A right edge may land exactly on the event's time. A left edge stops 0.1 s after the event's time.
+- **Span moved or resized toward an event:** the leading edge stops at that event. A right edge may land exactly on the event's time. A left edge stops 0.1 s after a point's time, or on a span's end, since spans may touch. (Amended 2026-12-03, in T-021: matches its pinned Contract and the overlap rule.)
 - **Timeline bounds:** both drags also stop at 0 and 600 s.
 - **Clicking inside a span** opens that span's edit dialog. The bar consumes the tap, the same way event boxes do, so it never adds an event.
 - **Typed times in the dialog** that would overlap show an inline error, and Save stays disabled. In edit mode, the check ignores the span's own id.

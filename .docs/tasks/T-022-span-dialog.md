@@ -14,6 +14,8 @@
   - In edit mode, always pass the edited event's id as `defaultSpanEnd`'s and `validateSpan`'s `ignoreId`. The event still sits on `start` in the store until Save (a point being switched to Random, or a span toggled Single → Random), so without it `defaultSpanEnd` returns `null` and Random can't be chosen.
   - `spanHintRange` assumes gaps above 0: show the hint only when `validateSpan` reports no time or gap error, or it renders `Infinity` or `NaN`. Pass it the length from grid-rounded start and end (as stored), not a raw `end − start` of off-grid typed values, which can be one step off.
   - `validateSpan` reads an emptied `v-model.number` input (`''`) as invalid. Turn an emptied max move into `null` (blank) before validating.
+  - `validateSpan` and `defaultSpanEnd` throw on a caller or data bug, not on user input: an event on the lane whose time isn't a number, and (`validateSpan`) a `kind` other than `'gpio'` or `'servo'`. They run in computeds, so a throw there is a bug to fix, not an error to show.
+  - Snap Start and End to the 0.1 s grid (`Math.round(s × 10) / 10`) before writing them into the store, as the Contract's "on the 0.1 s grid" implies. Today's dialogs write a typed time as entered, and an off-grid span stays off-grid in memory until reload: T-024's body drag would then take its length from rounded times, and a store holding raw ones can put the saved end one step onto the next event (pre-push review, 2026-12-03).
 
 ## Contract (pinned — do not change)
 
