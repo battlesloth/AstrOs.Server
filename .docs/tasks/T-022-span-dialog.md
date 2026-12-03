@@ -29,7 +29,7 @@
   - start is the clicked time, and end is `defaultSpanEnd(…)` (T-021);
   - the gaps are the kind's floor to 1.0 s, with the max cut to the span's length as stored (the returned end minus the start rounded to 0.1 s, not a raw `end − start` of an off-grid start) when that is shorter than 1.0 s, and `defaultSpanEnd`'s `minLengthS` is the kind's floor (amended 2026-12-03, Jeff: a span's max gap may not be longer than the span);
   - for servos: position 0–100, min move 10, max move blank, and speed and acceleration 0.
-  - If `defaultSpanEnd` returns `null`, the switch shows an inline error and Random can't be chosen.
+  - If `defaultSpanEnd` returns `null`, the switch shows an inline error and Random can't be chosen. (Amended 2026-12-03, Jeff, from the QA walk: no message under the switch; Random is only disabled. Single mode's own overlap error explains the usual case, and a second message read as if the user were making a span.)
 - **Switching an existing event's mode** keeps its start. Random → Single drops `endTime` and the random parameters. (Clarified 2026-12-03, Jeff, from the QA walk: "drops" is what a Save in Single writes; the open dialog keeps the Random form, and a switch back with the time unchanged restores it.)
 - **Fields:**
   - Start and End, in seconds on the 0.1 s grid;
@@ -97,7 +97,9 @@ Builder's choices (2026-12-03):
   - Each dialog builds its own payload, so the three payloads read as the Contract pins them. The i18n group follows the kind: `servo` → `modals.servo_event`, `gpio` → `modals.gpio_event`.
 - **The channel's events.** Both dialogs gain a required `channelEvents: TimedEvent[]` prop: left out, it would turn every check off. `ScripterView` passes the selected event's channel events from the store. The edited event's id is always passed as `ignoreId`: in add mode the new event's id isn't in the list yet, so it skips nothing.
 - **TEST mode** (the channel Test button) has no switch and no overlap check. It sends one command, which a span can't be, and it has no time field.
-- **No room.** When `defaultSpanEnd` returns `null` for the Single time, the Random radio is disabled and the inline error shows under the switch (Single mode only). This happens when the time is inside a span, on a span's start, on another point, or at 600. In practice it mostly comes with Single mode's own overlap error. An emptied time counts as no room.
+- **No room.** When `defaultSpanEnd` returns `null` for the Single time, the Random radio is disabled (Single mode only), with no message under the switch (Jeff, 2026-12-03, from the QA walk; the first build showed "There's no room for a random span at this time." there).
+  - This happens when the time is inside a span, on a span's start, on another point, or at 600, and an emptied time counts as no room.
+  - Inside a span or on its start, Single mode's own overlap error explains it. On a point, at 600, or with an emptied time, nothing does. Jeff accepted that: a user who is stumped can ask on Discord.
 - **Switching.**
   - A switch to Random takes the start from the Single time (snapped to the grid) and fills the other fields with the defaults, unless the time field still holds the start Random → Single put there (below).
   - Random → Single puts the start back in the time field. A Save in Single drops the random values, as the Contract says, and Close still reverts an edit.
@@ -214,4 +216,5 @@ Builder's choices (2026-12-03):
     - the typed-back test;
     - the `chooseRandom` comment;
     - the QA bullet's "unchanged".
+- [ ] QA-walk fix (2026-12-03, Jeff): no message under the switch when there's no room; Random is only disabled. TDD in both dialog specs, mutation-checked; `no_room` keys removed; QA case 20 updated; pre-commit review.
 - [ ] PLAN.md close-out at merge
