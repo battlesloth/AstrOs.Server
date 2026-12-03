@@ -49,10 +49,10 @@ Today this means hand-placing dozens of point events, and they play the same way
 
 - **Start and end times** use the same 0.1 s resolution as other event times.
 - **The first change happens at the span's start (my call).**
-- **Gap between changes:** each gap is a random value between min time and max time. Both are required, and max ≥ min.
+- **Gap between changes:** each gap is a random value between min time and max time. Both are required, and min ≤ max ≤ the span's length. (Amended 2026-12-03, Jeff, in T-021: a wait longer than the span makes no change, and the cap keeps the gap well inside the firmware's limits.)
   - Gaps are entered in seconds with 0.01 s steps, because the ESP's timing step is 10 ms (my call).
   - Floors: **0.02 s for GPIO** (fast enough for a convincing flicker) and **0.1 s for servos** (my call).
-- **Minimum span length:** at least the span's min time between changes (my call). Shortening the span by drag stops there.
+- **Minimum span length:** at least the span's ~~min~~ max time between changes (my call; max amended 2026-12-03, Jeff, with the rule above). Shortening the span by drag stops there.
 - **Span end:** no change is issued at or after the end time. The channel stays in its last state.
 - **Panic** immediately stops every active span on every controller.
   - Existing panic behavior is otherwise unchanged. Servo channels are turned off. ESP GPIO and Maestro digital channels are left as they are.
@@ -110,7 +110,7 @@ Today this means hand-placing dozens of point events, and they play the same way
 These rules keep the random behavior well defined. They are enforced in the dialog, with inline errors and Save disabled.
 
 - `0 ≤ start < end ≤ 600` s. `end − start ≥ min time`.
-- `min time ≥ floor` (0.02 s GPIO / 0.1 s servo). `max time ≥ min time`.
+- `min time ≥ floor` (0.02 s GPIO / 0.1 s servo). `max time ≥ min time`, and `max time ≤ end − start` (amended 2026-12-03, Jeff).
 - **Servo only:**
   - `0 ≤ min position < max position ≤ 100`.
   - `1 ≤ min move ≤ (max position − min position) / 2`. This is what lets the direction rule always find room **(Jeff: "sane validations")**.
@@ -160,25 +160,26 @@ These rules keep the random behavior well defined. They are enforced in the dial
 - **Point event dragged toward a span:**
   - Coming from the right, it stops at the span's end time.
   - Coming from the left, it stops one step (0.1 s) before the span's start.
-- **Span moved or resized toward an event:** the leading edge stops at that event. A right edge may land exactly on the event's time. A left edge stops 0.1 s after the event's time.
+- **Span moved or resized toward an event:** the leading edge stops at that event. A right edge may land exactly on the event's time. A left edge stops 0.1 s after a point's time, or on a span's end, since spans may touch. (Amended 2026-12-03, in T-021: matches its pinned Contract and the overlap rule.)
 - **Timeline bounds:** both drags also stop at 0 and 600 s.
 - **Clicking inside a span** opens that span's edit dialog. The bar consumes the tap, the same way event boxes do, so it never adds an event.
-- **Typed times in the dialog** that would overlap show an inline error, and Save stays disabled. In edit mode, the check ignores the span's own id.
-- **One shared pure helper** carries the overlap and clamp logic, and every creation or move path calls it. It returns the blocking interval or the clamped time. The paths are click-to-add, both drags, the dialog, and channel swap. The helper is unit-tested first (TDD).
+- **Typed times in the dialog** that would overlap show an inline error, and Save stays disabled. In edit mode, the check ignores the event's own id.
+- **One shared pure helper** carries the overlap and clamp logic, and every creation or move path calls it. It returns the blocking interval or the clamped time. The paths are click-to-add, both drags, the dialog~~, and channel swap~~. (Amended 2026-12-03, in T-021: T-025's pinned Contract has a channel swap move a lane's events as they are without re-checking overlap, since the target lane gets exactly the source lane's events.) Click-to-add covers a point too: Single mode checks its time against spans (amended 2026-12-03, Jeff, in T-022's Contract). The helper is unit-tested first (TDD).
 
 ### Dialog
 
-- The existing servo and GPIO event dialogs gain a **Single / Random switch** at the top. Single is today's form. Opening the dialog is unchanged: click an empty spot on the lane (my call).
+- The existing servo and GPIO event dialogs gain a **Single / Random switch** at the top. Single is today's form, except that it refuses a time on or inside a span (amended 2026-12-03, Jeff). Opening the dialog is unchanged: click an empty spot on the lane (my call).
 - **Random defaults:**
   - start = the clicked time
   - end = start + 5 s, cut short to stop at the next event on the channel and at 600 s
-  - If there's no room for even the minimum span, the switch shows an inline error.
+  - gaps = the floor to 1.0 s, with the max cut to the span's length as stored (on the 0.1 s grid) when that is shorter (amended 2026-12-03, Jeff)
+  - If there's no room for even the shortest span (the kind's floor, rounded up to 0.1 s), the switch shows an inline error. (Amended 2026-12-03: the minimum span length in § Behavior is the max gap, which the default cuts to fit.)
 - **Switching an existing event's mode** keeps the start time. Random → Single drops the end time and the random parameters (my call).
 - **Fields:**
   - Start, End
   - Min/Max time between changes
   - Servo only: Min/Max position, Min move, Max move (labelled optional), Speed, Acceleration
-- **Hint line:** "About N–M moves/changes over T s". It is computed from the span length and the gap range: `floor(T / max) + 1` to `floor(T / min) + 1`, counting the first change at the start (my call).
+- **Hint line:** "About N–M moves/changes over T s". It is computed from the span length and the gap range: ~~`floor(T / max) + 1` to `floor(T / min) + 1`~~ `ceil(T / max)` to `ceil(T / min)`, counting the first change at the start (my call). (Amended 2026-12-03, Jeff, in T-021: the floor form counted a change at the end time whenever the gap divides the length exactly, and no change is issued at or after the end.)
   - For servos, travel time can stretch gaps, so the hint adds "fewer if the servo is slow" whenever speed or acceleration is non-zero. The dialog does not model travel itself (my call).
 - **i18n and a11y:**
   - All strings come from `enUS.json` under the existing `modals.servo_event.*` / `modals.gpio_event.*` groups. New copy does not repeat the existing hardcoded "Event time cannot be larger than…" error.
