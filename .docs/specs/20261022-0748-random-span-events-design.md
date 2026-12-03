@@ -178,7 +178,7 @@ These rules keep the random behavior well defined. They are enforced in the dial
   - Start, End
   - Min/Max time between changes
   - Servo only: Min/Max position, Min move, Max move (labelled optional), Speed, Acceleration
-- **Hint line:** "About N–M moves/changes over T s". It is computed from the span length and the gap range: `floor(T / max) + 1` to `floor(T / min) + 1`, counting the first change at the start (my call).
+- **Hint line:** "About N–M moves/changes over T s". It is computed from the span length and the gap range: ~~`floor(T / max) + 1` to `floor(T / min) + 1`~~ `ceil(T / max)` to `ceil(T / min)`, counting the first change at the start (my call). (Amended 2026-12-03, Jeff, in T-021: the floor form counted a change at the end time whenever the gap divides the length exactly, and no change is issued at or after the end.)
   - For servos, travel time can stretch gaps, so the hint adds "fewer if the servo is slow" whenever speed or acceleration is non-zero. The dialog does not model travel itself (my call).
 - **i18n and a11y:**
   - All strings come from `enUS.json` under the existing `modals.servo_event.*` / `modals.gpio_event.*` groups. New copy does not repeat the existing hardcoded "Event time cannot be larger than…" error.
