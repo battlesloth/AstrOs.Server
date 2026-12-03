@@ -292,14 +292,43 @@ describe('AstrosServoEventModal — the Single / Random switch', () => {
     expect(saveButton(w).attributes('disabled')).toBeDefined();
   });
 
-  it('switching back to Random gives the defaults again', async () => {
-    const w = mountServo(servoSpan(10, 14), { mode: ModalMode.EDIT });
+  it('switching back to Random with the time unchanged restores it as it was', async () => {
+    const scriptEvent = servoSpan(21, 25, { maxMove: 40, speed: 30 });
+    const w = mountServo(scriptEvent, { mode: ModalMode.EDIT });
+    await w.find('#span-min-move').setValue('7');
     await chooseSingle(w);
     await chooseRandom(w);
-    expect(value(w, '#span-start')).toBe('10');
-    expect(value(w, '#span-end')).toBe('15');
+    expect(value(w, '#span-start')).toBe('21');
+    expect(value(w, '#span-end')).toBe('25');
+    expect(value(w, '#span-min-move')).toBe('7');
+    expect(value(w, '#span-max-move')).toBe('40');
+    expect(value(w, '#span-speed')).toBe('30');
+
+    await saveButton(w).trigger('click');
+    expect(scriptEvent.endTime).toBe(25);
+    expect(scriptEvent.event).toMatchObject({ minMove: 7, maxMove: 40, speed: 30 });
+  });
+
+  it('switching back to Random restores it when the time was changed and typed back', async () => {
+    const w = mountServo(servoSpan(21, 25, { maxMove: 40, speed: 30 }), { mode: ModalMode.EDIT });
+    await chooseSingle(w);
+    await w.find('#time').setValue('22');
+    await w.find('#time').setValue('21');
+    await chooseRandom(w);
+    expect(value(w, '#span-end')).toBe('25');
+    expect(value(w, '#span-max-move')).toBe('40');
+  });
+
+  it('switching back to Random after changing the time gives the defaults from the new time', async () => {
+    const w = mountServo(servoSpan(21, 25, { maxMove: 40, speed: 30 }), { mode: ModalMode.EDIT });
+    await chooseSingle(w);
+    await w.find('#time').setValue('22');
+    await chooseRandom(w);
+    expect(value(w, '#span-start')).toBe('22');
+    expect(value(w, '#span-end')).toBe('27');
     expect(value(w, '#span-min-gap')).toBe('0.1');
-    expect(value(w, '#span-min-pos')).toBe('0');
+    expect(value(w, '#span-max-move')).toBe('');
+    expect(value(w, '#span-speed')).toBe('0');
   });
 
   it('keeps the Single fields across a round trip to Random', async () => {

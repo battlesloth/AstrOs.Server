@@ -322,8 +322,12 @@ A lane click lands on the nearest 0.1 s, so each step types the time before choo
 8. **Pass:** Event Time shows 30 and has focus, and the Random fields are gone.
 9. Save, then save the script.
 10. **Pass:** `sqlite3 $DB "SELECT end_time, data FROM script_events WHERE script_id = '<script id>' AND time = 300"` prints an empty `end_time` (NULL) and `"position":500` (Low).
-11. Open the servo span (edited in step 1), choose Single, then Random again.
-12. **Pass:** the defaults come back: Max move blank and Speed 0, not the stored 40 and 30. Start stays 21. Close.
+11. Open the servo span (edited in step 1), set Min move 7, choose Single, then Random again.
+12. **Pass:** Random comes back as it was: 21 to 25 s, Min move 7, Max move 40 and Speed 30. (The first build gave the defaults here, End 26 among them, and typing End 25 back and saving quietly dropped the 40 and 30.)
+13. Choose Single, change Event Time to 22, and choose Random.
+14. **Pass:** the defaults from 22 s: End 27, Max move blank and Speed 0, since the old end and gaps were sized for the old start. Close.
+15. Reopen the span.
+16. **Pass:** 21 to 25 s with Min move 10, Max move 40 and Speed 30: Close threw away the switches and the edit.
 
 ### 18. Each inline error blocks Save
 
@@ -391,6 +395,7 @@ This is the "click just left of a bar" case: lane clicks round to 0.1 s, so a cl
   - A Maestro digital span saves `isServo: false` with its other fields at 0 / `null`; an ESP GPIO span saves only the two gaps.
   - TEST mode has no switch and no overlap check.
   - Switching modes clears the "Event time cannot be larger…" error, and Random → Single brings an edited start back to Event Time.
+  - Switching back to Random while Event Time still holds the start it was given (typed away and back counts) restores Random as it was left, edits included. A changed time gets the defaults from the new time. With no room at the time, Random stays unavailable even when the time is unchanged (`useRandomSpanForm.spec.ts`), so it can be chosen exactly when its radio is enabled.
   - A span saved with no payload (a hand edit) opens in Random with errors to fix, rather than failing to open. A stored servo value that is missing or not a number opens blank with its error, not as a 0 that Save would write. A missing max move is no maximum. One that isn't a number is an error, though its field shows blank next to a message that says blank is fine: type a number, or type one and delete it, to clear it.
   - Close in edit mode leaves the span as it was, in the dialog and through the scripter's store. An unchanged servo or ESP GPIO span saves with the payload it was loaded with, max move included, and Save is disabled exactly when it would write nothing.
   - A typed Event Time past 600 s is refused as before, judged before it is snapped: 600.04 gets "Event time cannot be larger…", not a save at 600.

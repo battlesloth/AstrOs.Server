@@ -30,7 +30,7 @@
   - the gaps are the kind's floor to 1.0 s, with the max cut to the span's length as stored (the returned end minus the start rounded to 0.1 s, not a raw `end − start` of an off-grid start) when that is shorter than 1.0 s, and `defaultSpanEnd`'s `minLengthS` is the kind's floor (amended 2026-12-03, Jeff: a span's max gap may not be longer than the span);
   - for servos: position 0–100, min move 10, max move blank, and speed and acceleration 0.
   - If `defaultSpanEnd` returns `null`, the switch shows an inline error and Random can't be chosen.
-- **Switching an existing event's mode** keeps its start. Random → Single drops `endTime` and the random parameters.
+- **Switching an existing event's mode** keeps its start. Random → Single drops `endTime` and the random parameters. (Clarified 2026-12-03, Jeff, from the QA walk: "drops" is what a Save in Single writes; the open dialog keeps the Random form, and a switch back with the time unchanged restores it.)
 - **Fields:**
   - Start and End, in seconds on the 0.1 s grid;
   - Min and Max time between changes, in seconds with 0.01 s steps;
@@ -99,9 +99,9 @@ Builder's choices (2026-12-03):
 - **TEST mode** (the channel Test button) has no switch and no overlap check. It sends one command, which a span can't be, and it has no time field.
 - **No room.** When `defaultSpanEnd` returns `null` for the Single time, the Random radio is disabled and the inline error shows under the switch (Single mode only). This happens when the time is inside a span, on a span's start, on another point, or at 600. In practice it mostly comes with Single mode's own overlap error. An emptied time counts as no room.
 - **Switching.**
-  - A switch to Random takes the start from the Single time (snapped to the grid) and fills the other fields with the defaults, except when it is a switch back (below).
+  - A switch to Random takes the start from the Single time (snapped to the grid) and fills the other fields with the defaults, unless the time field still holds the start Random → Single put there (below).
   - Random → Single puts the start back in the time field. A Save in Single drops the random values, as the Contract says, and Close still reverts an edit.
-  - **Switching back to Random restores it as it was** when the time field still holds the start Random → Single put there (Jeff, 2026-12-03, from the QA walk). A changed time gets the defaults from the new time, since the old end and gaps were sized for the old start. The first build gave the defaults on every switch: in the walk, Single → Random on a 21–25 s span showed End 26 (21 + 5), and typing End 25 back and saving quietly replaced the span's Max move 40 and Speed 30 with the defaults. The no-room guard still comes first, so Random can be chosen exactly when its radio is enabled.
+  - **Switching back to Random restores it as it was** when the time field still holds the start Random → Single put there, a time typed away and back included, and an off-grid start stays as typed until Save snaps it (Jeff, 2026-12-03, from the QA walk). A changed time gets the defaults from the new time, since the old end and gaps were sized for the old start. The first build gave the defaults on every switch: in the walk, Single → Random on a 21–25 s span showed End 26 (21 + 5), and typing End 25 back and saving quietly replaced the span's Max move 40 and Speed 30 with the defaults. The no-room guard still comes first, so Random can be chosen exactly when its radio is enabled.
   - Single mode's own fields (position, speed, acceleration, state) keep their values across switches. A span opened in Random gets their usual defaults: a span payload has no `position` or `setHigh`.
   - Focus moves to the first field of the form just shown: Start in Random, the time field in Single. It moves on a switch, not when the dialog opens.
 - **Layout.**
@@ -196,5 +196,22 @@ Builder's choices (2026-12-03):
     - Where `<script id>` comes from.
     - A max move that isn't a number shows blank beside a message that says blank is fine.
   - **Mutants:** 9 against this pass. 8 killed. One equivalent: `savedSpan()`'s servo finiteness checks, since `validateSpan` already reports a missing servo value, so they only narrow the type.
-- [ ] QA-walk fix (2026-12-03, Jeff): switching back to Random restores it when the time is unchanged. TDD in both dialog specs, mutation-checked; QA case 17 updated; pre-commit review.
+- [x] QA-walk fix (2026-12-03, Jeff): switching back to Random restores it when the time is unchanged.
+  - **Tests (RED first):**
+    - Each dialog spec gained a restore test (the servo one saves and checks `endTime` 25 with `minMove` 7, `maxMove` 40, `speed` 30, the data the walk lost) and a changed-time test.
+    - The servo spec also gained a time typed away and back. It replaces "switching back to Random gives the defaults again".
+    - A new `composables/__tests__/useRandomSpanForm.spec.ts` covers a check the UI can't reach (a disabled radio fires no change): with no room at the time, Random stays unavailable even when the time is unchanged.
+  - **Mutants:** 7, all killed:
+    - no restore; restore whatever the time; `chooseSingle` not recording the start; restore leaving Single showing;
+    - restore before the no-room guard, and no guard on a restore (the composable spec);
+    - forgetting the start once the time moves away (only the typed-back test).
+  - **Docs:**
+    - QA case 17 steps 11–16 walk the restore, a changed time and Close, plus an edge-case bullet.
+    - The builder's choices record the decision.
+    - At Jeff's call, the Contract line on switching, and its twin in the design spec, gained a dated clarification ("drops" is what a Save in Single writes).
+  - **Pre-commit review:** no Critical. Important: the Contract line read against the new behavior, now clarified (Jeff). Minors fixed:
+    - the switch wording in the builder's choices;
+    - the typed-back test;
+    - the `chooseRandom` comment;
+    - the QA bullet's "unchanged".
 - [ ] PLAN.md close-out at merge

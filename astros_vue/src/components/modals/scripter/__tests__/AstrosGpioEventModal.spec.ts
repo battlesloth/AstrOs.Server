@@ -223,6 +223,30 @@ describe('AstrosGpioEventModal — the Single / Random switch', () => {
     expect(scriptEvent.time).toBe(14);
   });
 
+  it('switching back to Random with the time unchanged restores it as it was', async () => {
+    const w = mountGpio(gpioPoint(12));
+    await chooseRandom(w);
+    await w.find('#span-end').setValue('14');
+    await w.find('#span-max-gap').setValue('0.5');
+    await chooseSingle(w);
+    await chooseRandom(w);
+    expect(value(w, '#span-start')).toBe('12');
+    expect(value(w, '#span-end')).toBe('14');
+    expect(value(w, '#span-max-gap')).toBe('0.5');
+  });
+
+  it('switching back to Random after changing the time gives the defaults from the new time', async () => {
+    const w = mountGpio(gpioPoint(12));
+    await chooseRandom(w);
+    await w.find('#span-end').setValue('14');
+    await chooseSingle(w);
+    await w.find('#time').setValue('13');
+    await chooseRandom(w);
+    expect(value(w, '#span-start')).toBe('13');
+    expect(value(w, '#span-end')).toBe('18');
+    expect(value(w, '#span-max-gap')).toBe('1');
+  });
+
   it('clears the time error on switching modes', async () => {
     const w = mountGpio(gpioPoint(12));
     await w.find('#time').setValue('700');

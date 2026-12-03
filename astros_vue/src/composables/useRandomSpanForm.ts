@@ -209,12 +209,23 @@ export function useRandomSpanForm(options: RandomSpanFormOptions) {
     isRandom.value = true;
   }
 
-  // Switches to Random with the defaults, starting at the Single time.
-  // False, and still Single, when there's no room.
+  // The start chooseSingle put in the time field. Single mode doesn't touch
+  // the form, so while the time field still holds it, the form is Random as
+  // it was left. Null until the first switch to Single.
+  let leftAt: NumberInput | null = null;
+
+  // Switches to Random, starting at the Single time: as it was left when
+  // switching back with the time unchanged, otherwise with the defaults
+  // from the time. False,
+  // and still Single, when there's no room, so Random can be chosen exactly
+  // when its radio is enabled.
   function chooseRandom(): boolean {
     const time = options.singleTime();
     const end = defaultEnd.value;
     if (!isFiniteNumber(time) || end === null) return false;
+
+    isRandom.value = true;
+    if (time === leftAt) return true;
 
     const start = snap(time);
     form.value = {
@@ -229,15 +240,15 @@ export function useRandomSpanForm(options: RandomSpanFormOptions) {
       speed: 0,
       acceleration: 0,
     };
-    isRandom.value = true;
     return true;
   }
 
   // Back to Single, where Save writes a point and no random values. Returns
-  // the start, for the time field.
+  // the start, for the time field. The form is kept for a switch back.
   function chooseSingle(): NumberInput {
     isRandom.value = false;
-    return form.value.start;
+    leftAt = form.value.start;
+    return leftAt;
   }
 
   // The span Save writes, or null unless Random holds a span with no
