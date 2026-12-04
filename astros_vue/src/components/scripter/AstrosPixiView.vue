@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Application, Container, Graphics } from 'pixi.js';
 import { onUnmounted, ref, shallowRef, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 // Import composables
 import { useZoomState, ZOOM_LEVELS } from '@/composables/useZoomState';
@@ -40,6 +41,7 @@ import {
   calculateViewportRatio,
   calculateThumbSize,
 } from '@/utils/scrollCalculations';
+import { timelineScrollWidth } from '@/utils/timelineScroll';
 import { PixiScrollBar } from '@/pixiComponents/pixiScrollBar';
 import { ScrollBarDirection } from '@/pixiComponents/pixiScrollBarOptions';
 import { PixiChannelData } from '@/pixiComponents/pixiChannelData';
@@ -52,6 +54,7 @@ import { PixiTimeline, type PixiTimelineOptions } from '@/pixiComponents/pixiTim
 import { PixiChannelList } from '@/pixiComponents/pixiChannelList';
 import { ScriptChannelType } from '@/enums';
 import type { ScriptEvent } from '@/models';
+import { spanSummary } from '@/utils/spanSummary';
 
 // ============================================================================
 // APPLICATION REFS
@@ -204,6 +207,8 @@ const {
   updateVerticalScrollByWheel,
 } = useScrollState();
 
+const { t } = useI18n();
+
 const { isDraggingTimeline, dragStartX, dragStartY, dragStartWorldX, dragStartWorldY, hasDragged } =
   useDragState();
 
@@ -225,9 +230,16 @@ const {
   updateAllEventBoxPositions,
   handleEventBoxDrag,
   endEventBoxDrag,
-} = useEventBoxes(TIMELINE_WIDTH, TIMELINE_DURATION_SECONDS, ROW_HEIGHT, (event) => {
-  emitEditEvent(event);
-});
+} = useEventBoxes(
+  TIMELINE_WIDTH,
+  TIMELINE_DURATION_SECONDS,
+  ROW_HEIGHT,
+  (event) => {
+    emitEditEvent(event);
+  },
+  isDraggingTimeline,
+  (event) => spanSummary(event, t),
+);
 
 // Other
 let resizeObserver: ResizeObserver | null = null;
@@ -255,7 +267,7 @@ watch(horizontalScrollOffset, (newOffset) => {
   if (scrollableContentContainer.value && timeline.value && app.value) {
     const canvasWidth = app.value.screen.width;
     const scrollbarWidth = canvasWidth - CHANNEL_LIST_WIDTH;
-    const maxScroll = calculateMaxScroll(TIMELINE_WIDTH.value, scrollbarWidth);
+    const maxScroll = calculateMaxScroll(timelineScrollWidth(TIMELINE_WIDTH.value), scrollbarWidth);
     const worldX = calculateWorldPosition(newOffset, maxScroll);
     currentWorldX.value = worldX; // Store current world position
 
@@ -413,10 +425,11 @@ onUnmounted(() => {
     pixiContainer.value.removeEventListener('wheel', handleWheel);
   }
 
-  // Explicitly destroy any tracked PixiChannelData / PixiChannelEvent
-  // containers before the Pixi app tears down. This ensures our custom
-  // destroy methods run (clearing listeners) even if Pixi's cascading
-  // destroy path changes in a future release.
+  // Destroy each channel row (PixiChannelEventRow) before the Pixi app tears
+  // down. Its children cascade runs the custom destroy() of every
+  // PixiChannelEvent box and PixiSpanEvent bar on it, which removes listeners
+  // and turns pending icon loads into no-ops. The channel list's PixiChannelData rows go
+  // with app.destroy below.
   for (const rowContainer of channelRowContainers.value.values()) {
     rowContainer.destroy({ children: true });
   }
@@ -483,7 +496,7 @@ function createHorizontalScrollbar() {
   if (!app.value || !uiLayer.value) return;
 
   const barWidth = app.value.screen.width - CHANNEL_LIST_WIDTH;
-  const viewportRatio = calculateViewportRatio(barWidth, TIMELINE_WIDTH.value);
+  const viewportRatio = calculateViewportRatio(barWidth, timelineScrollWidth(TIMELINE_WIDTH.value));
   const thumbSize = calculateThumbSize(barWidth, viewportRatio, MIN_SCROLL_THUMB_WIDTH);
 
   const options = {
@@ -546,21 +559,22 @@ function createZoomButtons() {
   const canvasWidth = app.value.screen.width;
   const positions = getZoomButtonPositions(canvasWidth);
 
-  // Create buttons (minus on left, plus on right)
-  minusButton.value = createCircularButton(
+  // Each button at its own slot, as updateZoomButtonPositions places them
+  // after a resize (getZoomButtonPositions sets the order)
+  plusButton.value = createCircularButton(
     positions.plus.x,
     positions.plus.y,
     positions.radius,
-    drawMinusIcon,
-    () => zoom('out'),
+    drawPlusIcon,
+    () => zoom('in'),
   );
 
-  plusButton.value = createCircularButton(
+  minusButton.value = createCircularButton(
     positions.minus.x,
     positions.minus.y,
     positions.radius,
-    drawPlusIcon,
-    () => zoom('in'),
+    drawMinusIcon,
+    () => zoom('out'),
   );
 
   uiLayer.value.addChild(plusButton.value as unknown as Container);
@@ -676,7 +690,7 @@ function doRemoveChannel(chId: string) {
 
   channels.value.splice(channelIndex, 1);
 
-  // Destroy all PixiChannelEvent instances for this channel before tearing
+  // Destroy all of this channel's event boxes and span bars before tearing
   // down the row container. This short-circuits any in-flight Assets.load
   // callbacks on the events and removes their pointer listeners.
   removeAllEventBoxesForChannel(chId);
@@ -743,13 +757,7 @@ function doAddEvent(event: ScriptEvent, scriptChannelType: ScriptChannelType) {
     console.error('Channel row container not found for channel ID:', event.scriptChannel);
     return;
   }
-  addEventBox(
-    rowContainer as unknown as Container,
-    event.scriptChannel,
-    event,
-    scriptChannelType,
-    isDraggingTimeline,
-  );
+  addEventBox(rowContainer as unknown as Container, event.scriptChannel, event, scriptChannelType);
 }
 
 function doRemoveEvent(chlId: string, eventId: string) {
@@ -794,16 +802,16 @@ function zoom(direction: 'in' | 'out') {
     const scrollbarWidth = canvasWidth - CHANNEL_LIST_WIDTH;
 
     // Calculate the old max scroll to determine position in timeline
-    const oldMaxScroll = calculateMaxScroll(oldTimelineWidth, scrollbarWidth);
+    const oldMaxScroll = calculateMaxScroll(timelineScrollWidth(oldTimelineWidth), scrollbarWidth);
 
     // Determine the focus point based on current scroll position
     let focusPointX: number;
 
     if (oldMaxScroll === 0) {
-      // Timeline fits entirely in viewport, use center
+      // The timeline and its overscroll (timelineScrollWidth) fit in the viewport: use the center
       focusPointX = scrollbarWidth / 2;
     } else {
-      // Calculate how far through the timeline we are (0 = start, 1 = end)
+      // How far through the scroll range we are (0 = start, 1 = end, past 600 s by the overscroll)
       const scrollProgress = currentWorldX.value / oldMaxScroll;
 
       // If at the end (>95%), keep the end visible
@@ -843,7 +851,10 @@ function zoom(direction: 'in' | 'out') {
 
     // Calculate new scroll position to keep the focus time at the focus point
     const newWorldX = newFocusPositionX - focusPointX;
-    const newMaxScroll = calculateMaxScroll(TIMELINE_WIDTH.value, scrollbarWidth);
+    const newMaxScroll = calculateMaxScroll(
+      timelineScrollWidth(TIMELINE_WIDTH.value),
+      scrollbarWidth,
+    );
 
     if (newMaxScroll > 0) {
       // If we were at the beginning before (<5%), snap to the beginning after zoom
@@ -894,7 +905,7 @@ function zoom(direction: 'in' | 'out') {
   if (app.value) {
     const canvasWidth = app.value.screen.width;
     const scrollbarWidth = canvasWidth - CHANNEL_LIST_WIDTH;
-    const maxScroll = calculateMaxScroll(TIMELINE_WIDTH.value, scrollbarWidth);
+    const maxScroll = calculateMaxScroll(timelineScrollWidth(TIMELINE_WIDTH.value), scrollbarWidth);
     const worldX = calculateWorldPosition(horizontalScrollOffset.value, maxScroll);
     currentWorldX.value = worldX;
     updateContainerPositions(worldX, currentWorldY.value);
@@ -921,16 +932,19 @@ function handleResize() {
   const scrollbarWidth = newCanvasWidth - CHANNEL_LIST_WIDTH;
 
   // Calculate new scroll offset based on the stored world position
-  const newMaxScroll = calculateMaxScroll(TIMELINE_WIDTH.value, scrollbarWidth);
+  const newMaxScroll = calculateMaxScroll(
+    timelineScrollWidth(TIMELINE_WIDTH.value),
+    scrollbarWidth,
+  );
 
-  // If the viewport is now larger than or equal to the timeline, reset to start
+  // If the viewport now holds the timeline and its overscroll, reset to start
   if (newMaxScroll <= 0) {
     horizontalScrollOffset.value = 0;
     currentWorldX.value = 0;
   } else {
     // Clamp the world position to not exceed the new maximum scroll
     const clampedWorldX = clampHorizontalScroll({
-      contentSize: TIMELINE_WIDTH.value,
+      contentSize: timelineScrollWidth(TIMELINE_WIDTH.value),
       viewportSize: scrollbarWidth,
     });
     // Manually update the container position since watch might not trigger if scrollOffset doesn't change
@@ -969,7 +983,10 @@ function updateHorizontalScrollbar() {
   const canvasWidth = app.value.screen.width;
   const scrollbarWidth = canvasWidth - CHANNEL_LIST_WIDTH;
 
-  const viewportRatio = calculateViewportRatio(scrollbarWidth, TIMELINE_WIDTH.value);
+  const viewportRatio = calculateViewportRatio(
+    scrollbarWidth,
+    timelineScrollWidth(TIMELINE_WIDTH.value),
+  );
   const newThumbWidth = calculateThumbSize(scrollbarWidth, viewportRatio, MIN_SCROLL_THUMB_WIDTH);
 
   horizontalScrollBar.value.resize(scrollbarWidth, newThumbWidth, 0, horizontalScrollOffset.value);
@@ -1061,7 +1078,7 @@ function handleGlobalMouseMove(event: MouseEvent) {
     updateHorizontalScrollByDelta(
       deltaX,
       {
-        contentSize: TIMELINE_WIDTH.value,
+        contentSize: timelineScrollWidth(TIMELINE_WIDTH.value),
         viewportSize: scrollbarWidth,
       },
       dragStartWorldX.value,
@@ -1198,6 +1215,7 @@ function getZoomButtonPositions(canvasWidth: number) {
   const rightMargin = VERTICAL_SCROLL_BAR_WIDTH + 10;
   const topMargin = SCROLL_BAR_HEIGHT + 10;
 
+  // Plus on the left, minus on the right
   return {
     plus: {
       x: canvasWidth - rightMargin - buttonRadius * 4 - buttonSpacing,
