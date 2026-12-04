@@ -132,7 +132,7 @@ describe('PixiSpanEvent', () => {
       expect(bar.boxHeight).toBe(86);
     });
 
-    it('lays its content out again only when a new width differs', () => {
+    it('lays its content out again only when its drawn width or its span’s length changes', () => {
       const bar = makeBar();
       vi.mocked(wrapText).mockClear();
 
@@ -203,10 +203,67 @@ describe('PixiSpanEvent', () => {
       expect(backgroundDrawing(makeBar())).toEqual({ fillRight: [300], lines: [[0, 300]] });
     });
 
-    it('draws the greyed-out part under the background, so the border stays dark', () => {
-      const bar = makeBar({ timelineWidth: 1500 });
-      const { extension, background } = partsOf(bar);
-      expect(bar.getChildIndex(extension)).toBeLessThan(bar.getChildIndex(background));
+    it('greys the part past its true end in see-through box colour, and marks the end as the border', () => {
+      const { extension, background } = partsOf(makeBar({ timelineWidth: 1500 }));
+      const fills = (g: Graphics) =>
+        g.context.instructions.flatMap((i) => (i.action === 'fill' ? [i.data] : []));
+      const strokes = (g: Graphics) =>
+        g.context.instructions.flatMap((i) => (i.action === 'stroke' ? [i.data] : []));
+      const [greyed] = fills(extension);
+      const [box] = fills(background);
+      const [border, trueEnd] = strokes(background);
+
+      expect(greyed!.style.color).toBe(box!.style.color);
+      expect(box!.style.alpha).toBe(1);
+      expect(greyed!.style.alpha).toBeGreaterThan(0);
+      expect(greyed!.style.alpha).toBeLessThan(1);
+      expect(extension.bounds.minY).toBeCloseTo(0);
+      expect(extension.bounds.maxY).toBeCloseTo(86);
+
+      expect(trueEnd!.style).toMatchObject({
+        color: border!.style.color,
+        width: border!.style.width,
+        alpha: border!.style.alpha,
+      });
+      expect(trueEnd!.path.bounds.minY).toBeCloseTo(0);
+      expect(trueEnd!.path.bounds.maxY).toBeCloseTo(86);
+    });
+
+    it.each([
+      ['servo', ScriptChannelType.SERVO, servoSpan(), ['background', 'band', 'divider']],
+      ['GPIO', ScriptChannelType.GPIO, gpioSpan(), ['background', 'divider']],
+    ])(
+      'builds a %s bar’s parts in drawing order, the greyed-out part under the background so the border stays dark',
+      (_lane, scriptChannelType, scriptEvent, middle) => {
+        const bar = makeBar({
+          scriptEvent: scriptEvent as PixiSpanEventOptions['scriptEvent'],
+          scriptChannelType,
+        });
+        expect(bar.children.map((child) => child.label)).toEqual([
+          'extension',
+          ...middle,
+          'icons',
+          'summary',
+        ]);
+      },
+    );
+
+    it('greys out the whole bar when its span has no length (an end before its start)', () => {
+      const bar = makeBar({
+        scriptEvent: { ...servoSpan(), endTime: 5 } as PixiSpanEventOptions['scriptEvent'],
+      });
+      const { extension } = partsOf(bar);
+
+      expect(bar.boxWidth).toBe(40);
+      expect(extension.bounds.minX).toBeCloseTo(0);
+      expect(extension.bounds.maxX).toBeCloseTo(40);
+      expect(backgroundDrawing(bar)).toEqual({
+        fillRight: [],
+        lines: [
+          [0, 40],
+          [0, 0],
+        ],
+      });
     });
 
     it('lays out again when only the span’s length changes, at the minimum width', () => {
@@ -220,8 +277,52 @@ describe('PixiSpanEvent', () => {
       const { extension } = partsOf(bar);
       expect(bar.boxWidth).toBe(40);
       expect(extension.bounds.minX).toBeCloseTo(15);
-      expect(extension.context.instructions).toHaveLength(1);
       expect(backgroundDrawing(bar).lines[1]).toEqual([15, 15]);
+    });
+
+    // Bars are built at the current zoom, which starts at the closest, so a
+    // zoom is how most bars cross the minimum width.
+    it('zoomed out past the minimum: greys out past the true end and hides what no longer fits', () => {
+      const bar = makeBar();
+      bar.updatePosition(1500);
+      const parts = partsOf(bar);
+
+      expect(bar.boxWidth).toBe(40);
+      expect(parts.extension.visible).toBe(true);
+      expect(parts.extension.bounds.minX).toBeCloseTo(12.5);
+      expect(backgroundDrawing(bar)).toEqual({
+        fillRight: [12.5],
+        lines: [
+          [0, 40],
+          [12.5, 12.5],
+        ],
+      });
+      expect(parts.divider.visible).toBe(false);
+      expect(parts.text.visible).toBe(false);
+      expect(parts.band!.context.instructions).toHaveLength(0);
+    });
+
+    it('zoomed in past the minimum: drops the greyed-out part and the true-end line', () => {
+      const bar = makeBar({ timelineWidth: 1500 });
+      bar.updatePosition(36000);
+      const parts = partsOf(bar);
+
+      expect(bar.boxWidth).toBe(300);
+      expect(parts.extension.visible).toBe(false);
+      expect(parts.extension.context.instructions).toHaveLength(0);
+      expect(backgroundDrawing(bar)).toEqual({ fillRight: [300], lines: [[0, 300]] });
+      expect(parts.divider.visible).toBe(true);
+      expect(parts.text.visible).toBe(true);
+      expect(parts.band!.bounds.minX).toBeCloseTo(39.5);
+    });
+
+    it('rebuilt after a zoom, keeps the zoom’s scale', () => {
+      const bar = makeBar();
+      bar.updatePosition(1500);
+      bar.rebuild();
+
+      expect(bar.boxWidth).toBe(40);
+      expect(partsOf(bar).extension.bounds.minX).toBeCloseTo(12.5);
     });
 
     it('wraps the summary to the room beside the icons, on up to three lines', () => {

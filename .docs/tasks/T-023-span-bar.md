@@ -82,7 +82,7 @@
 
 Notes against the Contract (for Jeff's review; the Contract stands as written, with the minimum width amended into it):
 
-- **`endTime != null`, not `!== null`.** A span is read with the shared `isSpanEvent` (`utils/spanRules.ts`), as the API, `spanRules` and the dialogs read it, so an event object that lacks `endTime` stays a point instead of becoming a zero-width bar. The API always returns `endTime` (null for a point), so it's the same result for every event it sends.
+- **`endTime != null`, not `!== null`.** A span is read with the shared `isSpanEvent` (`utils/spanRules.ts`), as the API, `spanRules` and the dialogs read it, so an event object that lacks `endTime` stays a point instead of becoming a bar with no length. The API always returns `endTime` (null for a point), so it's the same result for every event it sends.
 - **"Truncates when narrow".** The summary wraps onto up to three lines, the last ending in "..." when cut (the mockup shows two lines). It hides below 80 px. Bars are at least 40 px wide (the amended Contract), so the icons always show (QA case 23).
 - **Left tap only.** "As event boxes do" would open on any button, since a point box's tap doesn't check one. A bar opens on a left tap only, so a right click or a middle-button pan that starts and ends on it opens nothing. It still consumes every tap.
 - **Signatures.** `useEventBoxes` gains `isDraggingTimeline` and `summarizeSpan`, and `addEventBox` loses its `isDraggingTimeline` argument. The only caller is `AstrosPixiView.vue`.

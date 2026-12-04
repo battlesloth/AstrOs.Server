@@ -116,7 +116,8 @@ export class PixiSpanEvent extends Container {
     });
   }
 
-  // The width last laid out.
+  // The drawn width last laid out: at least SPAN_ICON_ZONE_WIDTH, so wider
+  // than a short span (see spanBarGeometry). Not the span's length.
   get boxWidth(): number {
     return this.laidOutWidth;
   }
@@ -181,7 +182,7 @@ export class PixiSpanEvent extends Container {
 
   private geometry() {
     // endTime is null only while an edit turns the span into a point, before
-    // the bar is swapped; it has no width then.
+    // the bar is swapped; it has no length then, and draws at the minimum.
     const { time, endTime } = this.scriptEvent;
     return spanBarGeometry(
       time,
@@ -232,10 +233,11 @@ export class PixiSpanEvent extends Container {
     this.layout();
   }
 
-  // Draws the parts that depend on the width, and hides what doesn't fit.
+  // Draws the parts that depend on the drawn width and the span's own, and
+  // hides what doesn't fit. spanBarGeometry keeps spanWidth ≤ width.
   private layout() {
     const width = this.laidOutWidth;
-    const spanWidth = Math.min(this.laidOutSpanWidth, width);
+    const spanWidth = this.laidOutSpanWidth;
     const widened = spanWidth < width;
     const parts = spanBarParts(width);
 

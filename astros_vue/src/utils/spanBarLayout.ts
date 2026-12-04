@@ -5,7 +5,10 @@
 // The left zone holding the random glyph and the channel-type icon.
 export const SPAN_ICON_ZONE_WIDTH = 40;
 // A bar is never drawn narrower than its icon zone, so a short span can be
-// seen, clicked and told apart from a point (Jeff, 2026-12-04).
+// seen, clicked and told apart from a point (Jeff, 2026-12-04). It must not
+// exceed the icon zone: PixiSpanEvent lays the band, divider and summary out
+// against the drawn width, so on a wider minimum they would run past the
+// greyed-out true end.
 const SPAN_MIN_WIDTH = SPAN_ICON_ZONE_WIDTH;
 // Space between the summary and the icon zone, and the bar's right edge.
 const SPAN_TEXT_PADDING_X = 8;
@@ -17,15 +20,15 @@ export interface SpanBarGeometry {
   x: number;
   // The width drawn: the span's, but at least SPAN_MIN_WIDTH.
   width: number;
-  // The span's own length in pixels, where its true end is. Less than
-  // width when the bar is drawn wider than the span.
+  // The span's own length in pixels: x + spanWidth is its true end. Less
+  // than width when the bar is drawn wider than the span.
   spanWidth: number;
 }
 
 // Which parts of the bar fit at a width. The icon zone always does.
 export interface SpanBarParts {
-  // The line between the icon zone and the rest, once there is room past
-  // the zone; at the minimum width it would sit on the right border.
+  // The line between the icon zone and the rest, from 48 px (the zone plus
+  // the text padding); at the minimum width it would sit on the right border.
   divider: boolean;
   // Where the summary goes, or null when it doesn't fit.
   text: { x: number; width: number } | null;
@@ -33,7 +36,8 @@ export interface SpanBarParts {
 
 // Times in seconds, like ScriptEvent.time; a span's length in pixels is
 // (end − start) / duration × timeline width. An end before the start (only
-// a hand edit makes one) has no length, and still draws at the minimum.
+// a hand edit makes one), or a NaN in memory, has no length, and still draws
+// at the minimum. (A stored end that isn't a number arrives as null: a point.)
 export function spanBarGeometry(
   start: number,
   end: number,
@@ -41,7 +45,9 @@ export function spanBarGeometry(
   durationS: number,
 ): SpanBarGeometry {
   const pxPerS = timelineWidth / durationS;
-  const spanWidth = Math.max(0, (end - start) * pxPerS);
+  // Not Math.max(0, …), which passes NaN through.
+  const length = (end - start) * pxPerS;
+  const spanWidth = length > 0 ? length : 0;
   return { x: start * pxPerS, width: Math.max(SPAN_MIN_WIDTH, spanWidth), spanWidth };
 }
 

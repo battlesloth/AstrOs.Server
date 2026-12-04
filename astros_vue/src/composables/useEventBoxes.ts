@@ -235,7 +235,7 @@ export function useEventBoxes(
 
     // Update positions of all event boxes based on current timeline width.
     // A point box's position is its centre (thanks to pivot); a bar starts
-    // at its span's start and is resized to its length.
+    // at its span's start and is resized to its length, but at least 40 px.
     events.forEach((event) => {
       if (event instanceof PixiSpanEvent) {
         event.updatePosition(TIMELINE_WIDTH.value);

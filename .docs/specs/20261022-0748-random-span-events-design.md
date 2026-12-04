@@ -131,7 +131,7 @@ These rules keep the random behavior well defined. They are enforced in the dial
 
 - **Size and position:**
   - The bar's left edge is the span start (no centering).
-  - Width is `(end − start) / 600 × TIMELINE_WIDTH`. It is recomputed on every zoom, alongside the existing `updateEventBoxPositions` pass.
+  - The span's length is `(end − start) / 600 × TIMELINE_WIDTH`, and the bar is that wide, but see the minimum below. It is recomputed on every zoom, alongside the existing `updateEventBoxPositions` pass.
   - A bar is never drawn narrower than 40 px, the icon zone's width, so its icons always show. Past the span's true end, a wider bar is greyed out, with a dark line at the true end **(Jeff, 2026-12-04, T-023)**.
   - The bar uses the same light box and dark border as other events.
 - **Contents:**
@@ -148,7 +148,7 @@ These rules keep the random behavior well defined. They are enforced in the dial
 - **Body drag** moves the whole span and keeps its length **(Jeff)**.
 - **Edge drag** moves only that edge **(Jeff)**:
   - Edge hit zones are about 8 px, with an `ew-resize` cursor.
-  - When a bar is drawn narrower than about 24 px (far zoom-out), it is body-drag only, and you resize it in the dialog (my call).
+  - When a bar is drawn narrower than about 24 px (far zoom-out), it is body-drag only, and you resize it in the dialog (my call). (This predates T-023's 40 px minimum width, so no bar is drawn that narrow now; T-024 decides what the rule reads. See the `PLAN.md` Backlog.)
 
 **Overlap rule.** A span blocks the half-open interval `[start, end)` on its channel.
 

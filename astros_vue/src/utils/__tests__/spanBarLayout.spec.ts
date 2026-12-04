@@ -34,8 +34,9 @@ describe('spanBarGeometry', () => {
     expect(x + spanWidth).toBe(36000);
   });
 
-  it('a short span ending at 600 s is drawn past the edge, as a point box at 600 s is', () => {
-    // 0.5 s at 2.5 px/s is 1.25 px, drawn 40 px.
+  it('a short span ending at 600 s is drawn on past the timeline edge', () => {
+    // 0.5 s at 2.5 px/s is 1.25 px, drawn 40 px: the extra width all lies
+    // past the edge (the PLAN.md Backlog has what that hides).
     const { x, width, spanWidth } = spanBarGeometry(599.5, 600, 1500, DURATION_S);
     expect(x + spanWidth).toBe(1500);
     expect(x + width).toBeCloseTo(1538.75, 6);
@@ -50,6 +51,12 @@ describe('spanBarGeometry', () => {
     expect(geometry.spanWidth).toBe(0);
     expect(geometry.width).toBe(40);
     expect(geometry.x).toBe(900);
+  });
+
+  it('an end that isn’t a number has no length, and is drawn at the minimum', () => {
+    const geometry = spanBarGeometry(10, NaN, 36000, DURATION_S);
+    expect(geometry.spanWidth).toBe(0);
+    expect(geometry.width).toBe(40);
   });
 });
 
