@@ -17,6 +17,7 @@
   - the left edge is the span's start, with no centring;
   - the width is `(end − start) / 600 × TIMELINE_WIDTH`, recomputed on every zoom in the existing `updateEventBoxPositions` pass, but never less than 40 px, the icon zone's width. A bar drawn wider than its span is greyed out past the span's true end, with a dark line at the true end. (Amended 2026-12-04, Jeff, before the QA walk: a 0.4 s span was 1 px wide at the farthest zoom and couldn't be seen or clicked. The 40 px minimum means every bar shows its icons; the mark keeps the drawn width from misstating the timing.)
   - it has the same light box and dark border as other events.
+- **Scroll range** (added 2026-12-04, Jeff, before the QA walk): the timeline scrolls 56 px past its end (the 40 px minimum, the bar's 1 px border and the 15 px vertical scrollbar), so a short span near 600 s, and a point box at 600 s, can be scrolled wholly into view. The rows and the ruler still end at 600 s. (The minimum width put a short span's extra width past the end of the scroll range: at the farthest zoom on a laptop-width canvas, its die couldn't be scrolled into view.)
 - **Contents:**
   - a left icon zone with a new "random" glyph (an asset in `pixiComponents/assets/`) and the channel-type icon (servo, or the up/down arrows for GPIO);
   - summary text that truncates when the bar is narrow:
@@ -76,6 +77,7 @@
 - [x] `AstrosPixiView.vue`: pass `spanSummary` with `t` and `isDraggingTimeline`
 - [x] QA cases in `.docs/qa/random-span-events.md` (22–27, and cases 16, 17 and 20 updated for the bar)
 - [x] Minimum width (amended 2026-12-04): `spanBarGeometry` returns the drawn width (at least 40 px) and the span's true width; the bar greys out the part past the true end, with a line there, and lays out again when either width changes; the icons always show, and the divider only when there's room past the icon zone
+- [ ] Overscroll (added 2026-12-04): `TIMELINE_END_OVERSCROLL` and `timelineScrollWidth` (TDD, `utils/__tests__/scrollCalculations.spec.ts`: at full scroll, every zoom level and canvas width shows a span ending at 600 s and a point box at 600 s whole, left of the vertical scrollbar); every horizontal scroll range in `AstrosPixiView.vue` (the scroll watcher, both thumb sizings, zoom, resize and drag) uses it, while time ↔ pixel mapping stays on the timeline's own width
 - [ ] Verification: vitest, format + lint, build; by hand in the scripter
   - After the minimum width, the same run again at every zoom (no console errors), with a 4× screenshot of a widened bar at the farthest zoom: the light true part, the line at the true end, the greyed-out part to 40 px.
   - Before the walk, a headless Chromium run against a stubbed API stepped through every zoom level, from the closest (index 0 of `ZOOM_LEVELS`) to the farthest (index 11), with screenshots checked at 0, 3 and 11. It also covered a tap on each kind of bar, a point on a span's end, middle and right clicks, point → span → point, removing a span and a channel, and leaving and returning. No console errors.
