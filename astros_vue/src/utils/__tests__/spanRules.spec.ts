@@ -5,6 +5,7 @@ import {
   clampSpanMove,
   defaultSpanEnd,
   findOverlap,
+  isSpanEvent,
   SpanFieldError,
   spanHintRange,
   validateSpan,
@@ -881,5 +882,16 @@ describe('spanHintRange', () => {
     ['an off-grid length as the 0.1 s grid stores it (5.04 s is 5.0 s)', 5.04, 0.1, 0.1, 50, 50],
   ])('counts %s', (_case, lengthS, minGapS, maxGapS, min, max) => {
     expect(spanHintRange(lengthS, minGapS, maxGapS)).toEqual({ min, max });
+  });
+});
+
+describe('isSpanEvent', () => {
+  it.each([
+    ['an end time', { endTime: 15 }, true],
+    ['an end time of 0', { endTime: 0 }, true],
+    ['a null end time', { endTime: null }, false],
+    ['no end time, as an old client saves a point', {}, false],
+  ])('an event with %s (%o) is a span: %s', (_case, event, expected) => {
+    expect(isSpanEvent(event)).toBe(expected);
   });
 });

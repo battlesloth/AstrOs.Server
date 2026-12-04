@@ -1,0 +1,315 @@
+import { ScriptChannelType } from '@/enums';
+import type { RandomMaestroEvent, ScriptEvent } from '@/models';
+import {
+  Assets,
+  Container,
+  FederatedPointerEvent,
+  Graphics,
+  Sprite,
+  Text,
+  TextStyle,
+  Texture,
+} from 'pixi.js';
+import {
+  SPAN_ICON_ZONE_WIDTH,
+  spanBandY,
+  spanBarGeometry,
+  spanBarParts,
+} from '@/utils/spanBarLayout';
+import { wrapText } from './helpers';
+
+// A random span on the timeline: a bar from its start to its end (T-023;
+// spec .docs/specs/20261022-0748-random-span-events-design.md § The bar,
+// mockup option A). The icon zone holds the random glyph and the
+// channel-type icon, the summary is written out beside it, and a servo span
+// shades its min–max position range.
+
+export interface PixiSpanEventOptions {
+  scriptEvent: ScriptEvent;
+  scriptChannelType: ScriptChannelType;
+  rowHeight: number;
+  timelineWidth: number;
+  timelineDurationSeconds: number;
+  // The bar's text: spanSummary with the app's t.
+  summarize: (scriptEvent: ScriptEvent) => string;
+  onPointerTap: (event: FederatedPointerEvent, scriptEvent: ScriptEvent) => void;
+}
+
+// The light box and dark border of a point event's box (PixiChannelEvent).
+const BOX_COLOR = 0xf5f5f5;
+const BORDER_COLOR = 0x3a3a3a;
+const DIVIDER_COLOR = 0xbbbbbb;
+const TEXT_COLOR = 0x222222;
+const TEXT_SIZE = 12;
+const TEXT_TOP = 6;
+const MAX_TEXT_LINES = 3;
+const BAND_COLOR = 0x3b82f6;
+const BAND_FILL_ALPHA = 0.18;
+const BAND_LINE_ALPHA = 0.7;
+// The band and divider keep clear of the 2 px border.
+const INSET = 4;
+// Icons: a white tint leaves an SVG's own white fill and black outline.
+const NO_TINT = 0xffffff;
+const GPIO_HIGH_TINT = 0x00e500;
+const GPIO_LOW_TINT = 0xbbbbbb;
+const GLYPH_SIZE = 24;
+const SERVO_ICON_SIZE = 26;
+// The arm sits above the body's centre, in a point box's proportions
+// (10 px at its 115 px icon).
+const SERVO_ARM_OFFSET = (SERVO_ICON_SIZE * 10) / 115;
+const ARROW_SIZE = 16;
+
+export class PixiSpanEvent extends Container {
+  scriptEvent: ScriptEvent;
+  scriptChannelType: ScriptChannelType;
+  options: PixiSpanEventOptions;
+  boxWidth = 0;
+  boxHeight: number;
+  private timelineWidth: number;
+  private isDestroyed = false;
+  // Bumped by rebuild(), so an icon load still in flight from the old
+  // content can't add its icon to the new one.
+  private contentGeneration = 0;
+  private summary = '';
+  // Set by setContainerContent(), which the constructor calls.
+  private background!: Graphics;
+  private band: Graphics | null = null;
+  private divider!: Graphics;
+  private icons!: Container;
+  private summaryText!: Text;
+
+  constructor(options: PixiSpanEventOptions) {
+    super();
+    this.scriptEvent = options.scriptEvent;
+    this.scriptChannelType = options.scriptChannelType;
+    this.options = options;
+    this.timelineWidth = options.timelineWidth;
+
+    this.boxHeight = options.rowHeight - 10;
+    this.y = 5;
+
+    // A tap opens the span's dialog. No drag until T-024, so the cursor
+    // doesn't offer one.
+    this.eventMode = 'static';
+    this.cursor = 'pointer';
+
+    this.setContainerContent();
+
+    this.on('pointertap', (event: FederatedPointerEvent) => {
+      options.onPointerTap(event, this.scriptEvent);
+    });
+  }
+
+  /**
+   * Places and sizes the bar from the span's times for a timeline width.
+   * Called on every zoom and after an edit. The content is laid out again
+   * only when the width changes.
+   */
+  updatePosition(timelineWidth: number) {
+    if (this.isDestroyed) return;
+    this.timelineWidth = timelineWidth;
+    const { x, width } = this.geometry();
+    this.x = x;
+    if (width !== this.boxWidth) {
+      this.boxWidth = width;
+      this.layout();
+    }
+  }
+
+  /**
+   * Rebuilds the bar from scriptEvent. Call this after the span is edited.
+   */
+  rebuild() {
+    if (this.isDestroyed) return;
+    this.contentGeneration++;
+
+    // Destroy and remove all existing children to avoid leaking Pixi objects
+    while (this.children.length > 0) {
+      const child = this.removeChildAt(0);
+      child.destroy({ children: true });
+    }
+
+    this.setContainerContent();
+  }
+
+  /**
+   * Override of Pixi's Container.destroy so we can mark the instance as
+   * destroyed (which short-circuits any in-flight Assets.load callbacks) and
+   * explicitly detach pointer listeners before the normal teardown runs.
+   *
+   * Idempotent — safe to call more than once.
+   */
+  override destroy(options?: Parameters<Container['destroy']>[0]): void {
+    if (this.isDestroyed) return;
+    this.isDestroyed = true;
+    this.removeAllListeners();
+    super.destroy(options ?? { children: true });
+  }
+
+  private geometry() {
+    const { time, endTime } = this.scriptEvent;
+    return spanBarGeometry(
+      time,
+      endTime ?? time,
+      this.timelineWidth,
+      this.options.timelineDurationSeconds,
+    );
+  }
+
+  private isServo(): boolean {
+    return this.scriptChannelType === ScriptChannelType.SERVO;
+  }
+
+  private setContainerContent() {
+    this.summary = this.options.summarize(this.scriptEvent);
+
+    this.background = new Graphics();
+    this.band = this.isServo() ? new Graphics() : null;
+
+    this.divider = new Graphics();
+    this.divider
+      .moveTo(SPAN_ICON_ZONE_WIDTH, INSET)
+      .lineTo(SPAN_ICON_ZONE_WIDTH, this.boxHeight - INSET)
+      .stroke({ width: 1, color: DIVIDER_COLOR });
+
+    this.icons = new Container();
+    this.loadIcons();
+
+    this.summaryText = new Text({
+      text: '',
+      style: new TextStyle({ fontFamily: 'Arial', fontSize: TEXT_SIZE, fill: TEXT_COLOR }),
+    });
+    this.summaryText.y = TEXT_TOP;
+
+    this.addChild(this.background);
+    if (this.band) this.addChild(this.band);
+    this.addChild(this.divider, this.icons, this.summaryText);
+
+    const { x, width } = this.geometry();
+    this.x = x;
+    this.boxWidth = width;
+    this.layout();
+  }
+
+  // Draws the parts that depend on the width, and hides what doesn't fit.
+  private layout() {
+    const parts = spanBarParts(this.boxWidth);
+
+    this.background
+      .clear()
+      .rect(0, 0, this.boxWidth, this.boxHeight)
+      .fill(BOX_COLOR)
+      .stroke({ width: 2, color: BORDER_COLOR });
+
+    this.drawBand(parts.contentLeft);
+
+    this.divider.visible = parts.icons;
+    this.icons.visible = parts.icons;
+
+    this.summaryText.visible = parts.textWidth > 0;
+    if (this.summaryText.visible) {
+      this.summaryText.x = parts.textX;
+      this.summaryText.text = wrapText(
+        this.summary,
+        this.summaryText.style,
+        parts.textWidth,
+        MAX_TEXT_LINES,
+      );
+    }
+  }
+
+  // The servo's min–max position range, 100 % at the top, across the bar
+  // after the icon zone.
+  private drawBand(left: number) {
+    if (!this.band) return;
+    this.band.clear();
+
+    const payload = this.scriptEvent.event as Partial<RandomMaestroEvent> | undefined;
+    const y = spanBandY(
+      payload?.minPos ?? NaN,
+      payload?.maxPos ?? NaN,
+      INSET,
+      this.boxHeight - 2 * INSET,
+    );
+    const start = Math.max(left, 1);
+    const end = this.boxWidth - 1;
+    if (!y || end <= start) return;
+
+    this.band
+      .rect(start, y.top, end - start, y.bottom - y.top)
+      .fill({ color: BAND_COLOR, alpha: BAND_FILL_ALPHA });
+    this.band
+      .moveTo(start, y.top)
+      .lineTo(end, y.top)
+      .moveTo(start, y.bottom)
+      .lineTo(end, y.bottom)
+      .stroke({ width: 1, color: BAND_COLOR, alpha: BAND_LINE_ALPHA });
+  }
+
+  private loadIcons() {
+    const centre = SPAN_ICON_ZONE_WIDTH / 2;
+    const glyphY = this.boxHeight * 0.32;
+    const channelY = this.boxHeight * 0.68;
+
+    this.loadAsset('random', (texture) => {
+      this.addIcon(texture, centre, glyphY, GLYPH_SIZE, NO_TINT);
+    });
+
+    switch (this.scriptChannelType) {
+      case ScriptChannelType.SERVO:
+        // The body with its arm upright, as a point box draws a servo at 50 %.
+        this.loadAsset('servo', (texture) => {
+          this.addIcon(texture, centre, channelY, SERVO_ICON_SIZE, NO_TINT);
+          this.loadAsset('servo_arm', (arm) => {
+            const icon = this.addIcon(arm, centre, channelY - SERVO_ARM_OFFSET, SERVO_ICON_SIZE);
+            icon.anchor.set(0.5, 0.4);
+          });
+        });
+        break;
+      case ScriptChannelType.GPIO:
+        this.loadAsset('arrowUp', (texture) => {
+          this.addIcon(texture, centre - ARROW_SIZE / 2, channelY, ARROW_SIZE, GPIO_HIGH_TINT);
+        });
+        this.loadAsset('arrowDown', (texture) => {
+          this.addIcon(texture, centre + ARROW_SIZE / 2, channelY, ARROW_SIZE, GPIO_LOW_TINT);
+        });
+        break;
+      default:
+        // Spans exist on servo and GPIO channels only; the glyph is enough.
+        break;
+    }
+  }
+
+  /**
+   * Loads a texture asynchronously and applies it via the callback, but
+   * aborts if the bar has been destroyed or rebuilt in the meantime, so a
+   * late `.then()` never adds an icon to a destroyed container or a second
+   * copy to rebuilt content.
+   */
+  private loadAsset(asset: string, apply: (texture: Texture) => void) {
+    const generation = this.contentGeneration;
+    // The rejection handler sees load failures only; an error thrown by apply
+    // stays an unhandled rejection rather than being reported as a load.
+    Assets.load(asset).then(
+      (texture: Texture) => {
+        if (this.isDestroyed || generation !== this.contentGeneration) return;
+        apply(texture);
+      },
+      (err: unknown) => {
+        console.error(`PixiSpanEvent: failed to load icon '${asset}'`, err);
+      },
+    );
+  }
+
+  private addIcon(texture: Texture, x: number, y: number, size: number, tint = NO_TINT): Sprite {
+    const icon = new Sprite(texture);
+    icon.anchor.set(0.5);
+    icon.width = size;
+    icon.height = size;
+    icon.tint = tint;
+    icon.x = x;
+    icon.y = y;
+    this.icons.addChild(icon);
+    return icon;
+  }
+}

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Application, Container, Graphics } from 'pixi.js';
 import { onUnmounted, ref, shallowRef, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 // Import composables
 import { useZoomState, ZOOM_LEVELS } from '@/composables/useZoomState';
@@ -52,6 +53,7 @@ import { PixiTimeline, type PixiTimelineOptions } from '@/pixiComponents/pixiTim
 import { PixiChannelList } from '@/pixiComponents/pixiChannelList';
 import { ScriptChannelType } from '@/enums';
 import type { ScriptEvent } from '@/models';
+import { spanSummary } from '@/utils/spanSummary';
 
 // ============================================================================
 // APPLICATION REFS
@@ -204,6 +206,8 @@ const {
   updateVerticalScrollByWheel,
 } = useScrollState();
 
+const { t } = useI18n();
+
 const { isDraggingTimeline, dragStartX, dragStartY, dragStartWorldX, dragStartWorldY, hasDragged } =
   useDragState();
 
@@ -225,9 +229,16 @@ const {
   updateAllEventBoxPositions,
   handleEventBoxDrag,
   endEventBoxDrag,
-} = useEventBoxes(TIMELINE_WIDTH, TIMELINE_DURATION_SECONDS, ROW_HEIGHT, (event) => {
-  emitEditEvent(event);
-});
+} = useEventBoxes(
+  TIMELINE_WIDTH,
+  TIMELINE_DURATION_SECONDS,
+  ROW_HEIGHT,
+  (event) => {
+    emitEditEvent(event);
+  },
+  isDraggingTimeline,
+  (event) => spanSummary(event, t),
+);
 
 // Other
 let resizeObserver: ResizeObserver | null = null;
@@ -413,8 +424,8 @@ onUnmounted(() => {
     pixiContainer.value.removeEventListener('wheel', handleWheel);
   }
 
-  // Explicitly destroy any tracked PixiChannelData / PixiChannelEvent
-  // containers before the Pixi app tears down. This ensures our custom
+  // Explicitly destroy any tracked PixiChannelData / PixiChannelEvent /
+  // PixiSpanEvent containers before the Pixi app tears down. This ensures our custom
   // destroy methods run (clearing listeners) even if Pixi's cascading
   // destroy path changes in a future release.
   for (const rowContainer of channelRowContainers.value.values()) {
@@ -676,7 +687,7 @@ function doRemoveChannel(chId: string) {
 
   channels.value.splice(channelIndex, 1);
 
-  // Destroy all PixiChannelEvent instances for this channel before tearing
+  // Destroy all of this channel's event boxes and span bars before tearing
   // down the row container. This short-circuits any in-flight Assets.load
   // callbacks on the events and removes their pointer listeners.
   removeAllEventBoxesForChannel(chId);
@@ -743,13 +754,7 @@ function doAddEvent(event: ScriptEvent, scriptChannelType: ScriptChannelType) {
     console.error('Channel row container not found for channel ID:', event.scriptChannel);
     return;
   }
-  addEventBox(
-    rowContainer as unknown as Container,
-    event.scriptChannel,
-    event,
-    scriptChannelType,
-    isDraggingTimeline,
-  );
+  addEventBox(rowContainer as unknown as Container, event.scriptChannel, event, scriptChannelType);
 }
 
 function doRemoveEvent(chlId: string, eventId: string) {

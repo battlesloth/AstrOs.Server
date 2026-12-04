@@ -1,8 +1,13 @@
 import { ref, shallowRef, type Ref } from 'vue';
 import { Container, FederatedPointerEvent, type ContainerChild } from 'pixi.js';
 import { PixiChannelEvent } from '@/pixiComponents/pixiChannelEvent';
+import { PixiSpanEvent } from '@/pixiComponents/pixiSpanEvent';
 import type { ScriptEvent } from '@/models';
 import type { ScriptChannelType } from '@/enums';
+import { isSpanEvent } from '@/utils/spanRules';
+
+// A box on a channel's row: a point event's box, or a random span's bar.
+export type EventBox = PixiChannelEvent | PixiSpanEvent;
 
 /**
  * Composable for managing event boxes on the timeline
@@ -13,8 +18,12 @@ export function useEventBoxes(
   TIMELINE_DURATION_SECONDS: number,
   rowHeight: number,
   onEditEvent: (event: ScriptEvent) => void,
+  // A point box's pointerdown doesn't start a drag while the timeline pans.
+  isDraggingTimeline: Ref<boolean>,
+  // A bar's text: spanSummary with the app's t.
+  summarizeSpan: (event: ScriptEvent) => string,
 ) {
-  // shallowRef (not ref): these hold PixiChannelEvent instances. A deep
+  // shallowRef (not ref): these hold PixiChannelEvent and PixiSpanEvent instances. A deep
   // reactive proxy from ref() wraps every property access, so a box read back
   // out of the map (e.g. in rebuildEventBox) is a Vue Proxy, not the raw
   // object in the Pixi scene graph. rebuild() then mutates the proxy's
@@ -22,49 +31,72 @@ export function useEventBoxes(
   // object's identity — never picks up the change, so an edited event vanishes
   // until an unrelated transform (zoom) forces a full re-render. Keeping these
   // shallow stores the raw instances. See AstrosPixiView.vue's shallowRef note.
-  const channelEventBoxes = shallowRef<Map<string, PixiChannelEvent[]>>(new Map());
+  const channelEventBoxes = shallowRef<Map<string, EventBox[]>>(new Map());
   const isDraggingEventBox = ref(false);
   const draggedEventBox = shallowRef<PixiChannelEvent | null>(null);
   const eventBoxDragStartX = ref(0);
   const eventBoxStartTime = ref(0);
   const hasEventBoxDragged = ref(false);
 
-  /**
-   * Creates a new event box at the specified time
-   */
-  function addEventBox(
-    rowContainer: Container,
+  const onEventPointerTap = (event: FederatedPointerEvent, scriptEvent: ScriptEvent) => {
+    event.stopPropagation(); // Always stop propagation to prevent row click
+    if (hasEventBoxDragged.value) {
+      hasEventBoxDragged.value = false;
+      return;
+    }
+    onEditEvent(scriptEvent);
+  };
+
+  // A bar consumes every tap, so a click inside a span never adds an event,
+  // but only a left tap edits. Pixi sends a tap of any button to the
+  // object that got both the press and the release, so a right click, or a
+  // middle-button pan that starts and ends on the same bar, lands here and
+  // must not open it. (One that ends elsewhere goes to the row, which takes
+  // left taps only.)
+  const onSpanPointerTap = (event: FederatedPointerEvent, scriptEvent: ScriptEvent) => {
+    if (event.button !== 0) {
+      event.stopPropagation();
+      return;
+    }
+    onEventPointerTap(event, scriptEvent);
+  };
+
+  const onEventPointerDown = (event: FederatedPointerEvent, eventBox: PixiChannelEvent) => {
+    console.log('Event box pointerdown', { isDraggingTimeline: isDraggingTimeline.value });
+    if (isDraggingTimeline.value) return;
+
+    isDraggingEventBox.value = true;
+    draggedEventBox.value = eventBox;
+    eventBoxDragStartX.value = event.global.x;
+    eventBoxStartTime.value = eventBox.deciseconds;
+    hasEventBoxDragged.value = false; // Reset at start
+    eventBox.cursor = 'grabbing';
+    console.log('Set isDraggingEventBox to true', {
+      eventBoxDragStartX: eventBoxDragStartX.value,
+    });
+    event.stopPropagation();
+  };
+
+  // A span gets a bar, which has no pointerdown, so it can't be dragged
+  // until T-024; a point gets a box.
+  function createEventBox(
     channelId: string,
     scriptEvent: ScriptEvent,
     scriptChannelType: ScriptChannelType,
-    isDraggingTimeline: Ref<boolean>,
-  ) {
-    const onEventPointerTap = (event: FederatedPointerEvent, scriptEvent: ScriptEvent) => {
-      event.stopPropagation(); // Always stop propagation to prevent row click
-      if (hasEventBoxDragged.value) {
-        hasEventBoxDragged.value = false;
-        return;
-      }
-      onEditEvent(scriptEvent);
-    };
-
-    const onEventPointerDown = (event: FederatedPointerEvent, eventBox: PixiChannelEvent) => {
-      console.log('Event box pointerdown', { isDraggingTimeline: isDraggingTimeline.value });
-      if (isDraggingTimeline.value) return;
-
-      isDraggingEventBox.value = true;
-      draggedEventBox.value = eventBox;
-      eventBoxDragStartX.value = event.global.x;
-      eventBoxStartTime.value = eventBox.deciseconds;
-      hasEventBoxDragged.value = false; // Reset at start
-      eventBox.cursor = 'grabbing';
-      console.log('Set isDraggingEventBox to true', {
-        eventBoxDragStartX: eventBoxDragStartX.value,
+  ): EventBox {
+    if (isSpanEvent(scriptEvent)) {
+      return new PixiSpanEvent({
+        scriptEvent,
+        scriptChannelType,
+        rowHeight,
+        timelineWidth: TIMELINE_WIDTH.value,
+        timelineDurationSeconds: TIMELINE_DURATION_SECONDS,
+        summarize: summarizeSpan,
+        onPointerTap: onSpanPointerTap,
       });
-      event.stopPropagation();
-    };
+    }
 
-    const options = {
+    return new PixiChannelEvent({
       channelId,
       deciseconds: scriptEvent.time,
       scriptEvent,
@@ -74,10 +106,44 @@ export function useEventBoxes(
       timelineDurationSeconds: TIMELINE_DURATION_SECONDS,
       onPointerTap: onEventPointerTap,
       onPointerDown: onEventPointerDown,
-    };
+    });
+  }
 
-    const eventBox = new PixiChannelEvent(options);
+  // Bars go under the row's point boxes, so a point on a span's end time
+  // stays on top, where all of it can be clicked.
+  function addToRow(rowContainer: Container, eventBox: EventBox) {
+    if (eventBox instanceof PixiSpanEvent) {
+      const firstPoint = rowContainer.children.findIndex(
+        (child) => child instanceof PixiChannelEvent,
+      );
+      if (firstPoint !== -1) {
+        rowContainer.addChildAt(eventBox, firstPoint);
+        return;
+      }
+    }
     rowContainer.addChild(eventBox);
+  }
+
+  // Detaches and destroys a box, so any pending Assets.load callbacks
+  // short-circuit and pointer listeners are cleaned up.
+  function destroyEventBox(eventBox: EventBox) {
+    if (eventBox.parent) {
+      eventBox.parent.removeChild(eventBox as unknown as ContainerChild);
+    }
+    eventBox.destroy({ children: true });
+  }
+
+  /**
+   * Creates a new event box at the specified time
+   */
+  function addEventBox(
+    rowContainer: Container,
+    channelId: string,
+    scriptEvent: ScriptEvent,
+    scriptChannelType: ScriptChannelType,
+  ) {
+    const eventBox = createEventBox(channelId, scriptEvent, scriptChannelType);
+    addToRow(rowContainer, eventBox);
 
     // Store the event box in the map for tracking
     if (!channelEventBoxes.value.has(channelId)) {
@@ -99,50 +165,59 @@ export function useEventBoxes(
         return;
       }
 
-      // Also remove from PIXI container
-      if (removedBox.parent) {
-        removedBox.parent.removeChild(removedBox as unknown as ContainerChild);
-      }
-      // Destroy so any pending Assets.load callbacks short-circuit and
-      // pointer listeners are cleaned up.
-      removedBox.destroy({ children: true });
+      destroyEventBox(removedBox);
     }
   }
 
   /**
    * Removes and destroys every event box for a channel. Called when the
-   * channel itself is being removed — ensures all PixiChannelEvent instances
-   * for that channel have their listeners cleaned up and their in-flight
-   * Assets.load callbacks short-circuited.
+   * channel itself is being removed — ensures all of the channel's boxes and
+   * bars have their listeners cleaned up and their in-flight Assets.load
+   * callbacks short-circuited.
    */
   function removeAllEventBoxesForChannel(channelId: string) {
     const eventBoxes = channelEventBoxes.value.get(channelId);
     if (!eventBoxes) return;
 
     for (const box of eventBoxes) {
-      if (box.parent) {
-        box.parent.removeChild(box as unknown as ContainerChild);
-      }
-      box.destroy({ children: true });
+      destroyEventBox(box);
     }
     channelEventBoxes.value.delete(channelId);
   }
 
   /**
-   * Rebuilds an event box to reflect updated event data
+   * Rebuilds an event box to reflect updated event data. An edit that turns
+   * a point into a span, or a span into a point, replaces the box with the
+   * other kind, in the same row.
    */
   function rebuildEventBox(channelId: string, eventId: string) {
     const eventBoxes = channelEventBoxes.value.get(channelId);
     if (!eventBoxes) return;
 
-    const eventBox = eventBoxes.find((box) => box.scriptEvent.id === eventId);
+    const index = eventBoxes.findIndex((box) => box.scriptEvent.id === eventId);
+    const eventBox = eventBoxes[index];
     if (!eventBox) {
       console.warn(`Event box with id ${eventId} not found in channel ${channelId}.`);
       return;
     }
 
-    // Rebuild the visual content in place
-    eventBox.rebuild();
+    const wantsBar = isSpanEvent(eventBox.scriptEvent);
+    const isBar = eventBox instanceof PixiSpanEvent;
+    if (wantsBar === isBar) {
+      // Rebuild the visual content in place
+      eventBox.rebuild();
+      return;
+    }
+
+    const rowContainer = eventBox.parent;
+    if (!rowContainer) {
+      console.error(`Event box with id ${eventId} in channel ${channelId} is not on a row.`);
+      return;
+    }
+    const replacement = createEventBox(channelId, eventBox.scriptEvent, eventBox.scriptChannelType);
+    addToRow(rowContainer, replacement);
+    eventBoxes[index] = replacement;
+    destroyEventBox(eventBox);
   }
 
   /**
@@ -151,9 +226,15 @@ export function useEventBoxes(
   function updateEventBoxPositions(channelId: string) {
     const events = channelEventBoxes.value.get(channelId) || [];
 
-    // Update positions of all event boxes based on current timeline width
-    // Position is the center of the box (thanks to pivot)
+    // Update positions of all event boxes based on current timeline width.
+    // A point box's position is its centre (thanks to pivot); a bar starts
+    // at its span's start and is resized to its length.
     events.forEach((event) => {
+      if (event instanceof PixiSpanEvent) {
+        event.updatePosition(TIMELINE_WIDTH.value);
+        return;
+      }
+
       // Update deciseconds from the actual scriptEvent data in case it changed
       event.deciseconds = event.scriptEvent.time;
 

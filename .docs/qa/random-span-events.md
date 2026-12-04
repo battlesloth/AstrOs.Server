@@ -2,7 +2,7 @@
 
 Tests for random span events: a script event with an end time, inside which the ESP improvises GPIO toggles or servo moves. Spec: `.docs/specs/20261022-0748-random-span-events-design.md`.
 
-The plan grows with the project. T-007 added the data model, so this file starts with the upgrade path. Until T-022 the scripter couldn't create a span, so the earlier span cases plant rows by hand SQL. T-008 converts a span to command 6 (Maestro) or 7 (GPIO). Without T-008, the converter has no span case. A Maestro span uploads as a point command with `position` `undefined`, which reboots the controller. A script with any GPIO event (span or point) built in the Vue scripter fails to convert at all, so every controller is sent an empty script. Do not upload a script with a hand-coded span on a build without T-008. T-009 refuses a bad span on save with a 400 and the reason (Save validation). T-010 reports the spans an upload skipped, and Vue warns (Upload report). T-026 refuses an upload whose point events can't all be converted, where a throw used to send every controller an empty script (`scripts-page.md` cases 16–20); spans are still skipped and reported. T-022 makes spans in the scripter's servo and GPIO dialogs (Scripter dialog). The bench cases from the spec (GPIO flicker, servo twitch, panel flap, panic mid-span, padawan span, idle playlist loop, old firmware) arrive with those tasks.
+The plan grows with the project. T-007 added the data model, so this file starts with the upgrade path. Until T-022 the scripter couldn't create a span, so the earlier span cases plant rows by hand SQL. T-008 converts a span to command 6 (Maestro) or 7 (GPIO). Without T-008, the converter has no span case. A Maestro span uploads as a point command with `position` `undefined`, which reboots the controller. A script with any GPIO event (span or point) built in the Vue scripter fails to convert at all, so every controller is sent an empty script. Do not upload a script with a hand-coded span on a build without T-008. T-009 refuses a bad span on save with a 400 and the reason (Save validation). T-010 reports the spans an upload skipped, and Vue warns (Upload report). T-026 refuses an upload whose point events can't all be converted, where a throw used to send every controller an empty script (`scripts-page.md` cases 16–20); spans are still skipped and reported. T-022 makes spans in the scripter's servo and GPIO dialogs (Scripter dialog). T-023 draws a span as a bar on the timeline (Timeline bar). The bench cases from the spec (GPIO flicker, servo twitch, panel flap, panic mid-span, padawan span, idle playlist loop, old firmware) arrive with those tasks.
 
 ## Preconditions
 
@@ -276,8 +276,8 @@ T-022: the servo and GPIO event dialogs gain a Single / Random switch, so a span
 - **Database.** Use the Preconditions copy (`$DB`, migrated by case 1), with the API started against it as there. It may still hold the T-008 spans from cases 8–15, so the queries below filter by script.
 - **API.** `start:tsx` is enough until the upload in case 16, which needs the built API (see Upload report).
 - **Channels.** Have an ESP GPIO channel, a Maestro servo channel, and a Maestro channel set to digital on the Modules page.
-- **Drawing.** Until T-023, a span draws as a point box at its start.
-- **Don't drag a span's box.** Until T-024, the box drag moves only the start, so it can pass the end, and the next save answers 400.
+- **Drawing.** Since T-023 a span draws as a bar from its start to its end (Timeline bar). Before T-023 it drew as a point box at its start.
+- **Dragging.** Until T-024 a bar can't be dragged. (Before T-023 a span's box could be, and the drag moved only its start, so it could pass the end, and the next save answered 400.)
 - **Don't swap a lane that holds a span.** Until T-025 the swap can't convert a span: it throws, leaves the lane half-swapped, and the page stays on "Swapping Channels…" until a reload.
 - **Save button.** A disabled Save looks the same as an enabled one, because the app's `.btn-primary` style overrides DaisyUI's disabled look. "Save does nothing" below means a click doesn't close the dialog.
 
@@ -294,7 +294,7 @@ A lane click lands on the nearest 0.1 s, so each step types the time before choo
    - The hint reads "About 5–250 changes over 5 s."
    - Focus is in Start. There are no errors.
 6. Save.
-7. **Pass:** a box at 10 s.
+7. **Pass:** a bar from 10 to 15 s.
 8. Click the servo lane, set Event Time to 20, and choose Random.
 9. **Pass:**
    - Start 20 and End 25. Min 0.1 and Max 1. Position 0 to 100. Min move 10, Max move blank. Speed 0 and Acceleration 0.
@@ -305,7 +305,7 @@ A lane click lands on the nearest 0.1 s, so each step types the time before choo
     - `100|150|{"minGapMs":20,"maxGapMs":1000}`
     - `200|250|` with `"isServo":true,"minGapMs":100,"maxGapMs":1000,"minPos":0,"maxPos":100,"minMove":10,"maxMove":null,"speed":0,"acceleration":0`, and `channel` set to the channel's number, not `-1`
     - `300|350|` with `"isServo":false,"minGapMs":20,"maxGapMs":1000`
-13. Reload the page and click each box.
+13. Reload the page and click each bar.
 14. **Pass:** each dialog opens in Random, showing what was saved.
 15. With the built API and the bench, upload the script from the Scripts page.
 16. **Pass:** only "Script upload started!": the reply's `skipped` is `[]`, and the API log has no `skipping random span` line. `GET /api/scripts?id=<script id>` (DevTools → Network on the scripter's load) shows each span's `endTime` and payload.
@@ -315,7 +315,7 @@ A lane click lands on the nearest 0.1 s, so each step types the time before choo
 1. Open the servo span. Set Start 21, Max move 40 and Speed 30.
 2. **Pass:** the hint adds "Fewer if the servo is slow."
 3. Save, then reopen the span.
-4. **Pass:** the values are kept, and the box sits at 21 s.
+4. **Pass:** the values are kept, and the bar starts at 21 s.
 5. Open the GPIO span, change End to 14, and Close. Reopen it.
 6. **Pass:** End is 15 again.
 7. Open the digital span and choose Single.
@@ -366,7 +366,7 @@ A lane click lands on the nearest 0.1 s, so each step types the time before choo
 
 ### 20. Single mode refuses a time on or inside a span
 
-This is the "click just left of a bar" case: lane clicks round to 0.1 s, so a click just left of a span opens the dialog on the span's start. Until T-023 the span is a box centred on its start, and a click on the box opens its edit dialog, so type the times instead.
+This is the "click just left of a bar" case: lane clicks round to 0.1 s, so a click just left of a span's bar can open the dialog on the span's start. Type the times, so the case doesn't depend on where the click lands.
 
 1. Click the GPIO lane in empty space and type Event Time 12, inside the 10–15 s span.
 2. **Pass:**
@@ -383,6 +383,81 @@ This is the "click just left of a bar" case: lane clicks round to 0.1 s, so a cl
 
 1. Press Test on each of the three channels.
 2. **Pass:** the dialog has no Single / Random switch, and Test sends the command as before.
+
+## Timeline bar
+
+T-023: a span draws as a bar from its start to its end, with the random glyph, the channel-type icon, a written-out summary and, for a servo, a band showing its position range. Clicking a bar opens its dialog.
+
+- **Script.** Use the case 16 script, or any script with an ESP GPIO span, a Maestro servo span and a Maestro digital span. Make any that are missing with case 16's steps.
+- **Console.** Open DevTools → Console with "Preserve log" on before case 22, and keep it open through case 27.
+
+### 22. Each kind of span draws as a bar
+
+1. Open the servo span. Set Start 21, End 25, Min 0.4, Max 2, Position 20 to 100, Min move 15 and Max move 60. Save.
+2. Open the GPIO span. Set Min 0.05 and Max 0.4. Save.
+3. **Pass:** each span is a light bar with a dark border, like a point box's, that runs from its start's tick to its end's. Its left edge is on the start, not half a box before it, as a point box would be.
+4. **Pass:** each bar has an icon zone on the left, split from the text by a thin grey line:
+   - a die on top;
+   - below it, for the servo span, the servo body with its arm upright; for the GPIO and digital spans, a green up arrow beside a grey down arrow.
+5. **Pass:** the summaries read:
+   - servo: "Random · every 0.4–2.0 s / pos 20–100% · move 15–60%";
+   - GPIO: "Random · toggle every 0.05–0.40 s";
+   - digital: "Random · toggle every …", with its own gaps, written like the GPIO one.
+6. **Pass:** the servo bar has a pale blue band with darker top and bottom lines. Its top is just inside the bar's top edge (100 %) and its bottom about three quarters of the way down (20 %). The GPIO and digital bars have no band.
+7. Open the servo span, empty Max move, set Position 40 to 60 and Min move 10 (at most half the range), and save.
+8. **Pass:** the summary ends "· move ≥10%", and the band narrows to the middle fifth of the bar.
+9. **Fail:** a raw key such as `scripter_view.span_summary.servo`, a bar centred on its start, or a band on a GPIO bar.
+
+### 23. Bars follow every zoom level
+
+1. Zoom out one level at a time to the farthest (the − button, or Ctrl + wheel), then back in to the closest.
+2. **Pass:** at every level, each bar's left edge stays on its start's tick and its right edge on its end's. Point boxes keep their size and stay centred on their times.
+3. **Pass:** as a bar narrows:
+   - the summary wraps onto up to three lines, and the last line ends in "..." when the text is cut;
+   - below about 80 px the text hides;
+   - below 40 px the icons and the grey line hide too, leaving the box (and, for a servo, its band).
+4. **Fail:** a bar left at an earlier level's width or place, text spilling past a bar's right edge, or an icon drawn outside a narrow bar.
+
+### 24. A point on a span's end stays on top
+
+1. If case 20 hasn't already added one, add a point at 15 s, the GPIO span's end: click the GPIO lane right of the bar (a click on the bar opens the span), type Event Time 15 and save.
+2. **Pass:** the point box covers the bar's end, not the other way round.
+3. Click the left half of that point box, where it overlaps the bar.
+4. **Pass:** the point's dialog opens (Single, Event Time 15), not the span's. Close.
+5. Save the script and reload the page.
+6. **Pass:** the point box is still on top of the bar's end. A script can load a point before its span, and the bar is still drawn underneath.
+
+### 25. Clicking a bar opens it and never adds an event
+
+1. Note the event count: `sqlite3 $DB "SELECT COUNT(*) FROM script_events WHERE script_id = '<script id>'"`.
+2. Click inside each bar, away from any point box: near its left edge, in the middle and near its right edge.
+3. **Pass:** each click opens that span's dialog in Random, showing its values. Close each one.
+4. Right-click a bar, and dismiss the browser's menu with Esc. Then press the middle button on a bar, drag sideways and release on the same bar.
+5. **Pass:** no dialog opens. The middle-button drag pans the timeline, as it does elsewhere.
+6. Press the left button on a bar, drag sideways and release.
+7. **Pass:** the bar doesn't move (spans can't be dragged until T-024). Releasing on the bar opens its dialog, as a click does. Close.
+8. Save the script.
+9. **Pass:** the count from step 1 is unchanged: no click on a bar added an event.
+
+### 26. Changing a point to a span, or back, swaps its box
+
+1. On the digital lane, open the point at 30 s (case 17 made it), choose Random and save.
+2. **Pass:** the point box is replaced by a bar from 30 s to its default end, with the GPIO-style summary.
+3. Open that bar, choose Single and save.
+4. **Pass:** the bar is replaced by a point box at 30 s.
+5. Open the servo span, set End 24 and save.
+6. **Pass:** the bar now ends at the 24 s tick, and its text is laid out again for the new width.
+7. **Pass:** the console shows no errors through these steps.
+
+### 27. Removing a span or a channel, and switching scripts
+
+1. Open a span and press Remove.
+2. **Pass:** its bar is gone, and a click where it was opens the add dialog. Close.
+3. Delete a channel that holds a span and a point (the channel's trash icon, then Confirm).
+4. **Pass:** the row and its bar and boxes are gone, and the rows below move up with their bars.
+5. Save. Then go to the Scripts page, open another script that has spans, and come back to this one.
+6. **Pass:** each script shows only its own bars, each in its place.
+7. **Pass:** the console shows no Pixi errors or warnings from any step in cases 22–27.
 
 ## Edge cases covered by tests
 
@@ -402,6 +477,13 @@ This is the "click just left of a bar" case: lane clicks round to 0.1 s, so a cl
   - The hint hides for an emptied start, end or max gap, a max gap of 0, an end past 600 s and a max gap longer than the span. It stays for a position, max move, speed or overlap error, which the count doesn't use, and reads in the singular for one move.
   - The GPIO dialog writes nothing, and logs, for a sub-type with no span payload.
   - Every code a kind can report has a message in its dialog's group (`spanMessages.spec.ts`).
+- The bar (T-023; `spanSummary.spec.ts`, `spanBarLayout.spec.ts`):
+  - The summary comes from the real `enUS` strings, so a missing key fails the spec. A Maestro span reads as a servo span only when its payload's `isServo` is true; a digital one reads like a GPIO span. A sub-type with no span payload reads "Random".
+  - Both gaps in a range share the fewest decimals, from 1 to 3, that show each exactly: 0.1–1.0, 0.45–2.00, 0.125–0.500. A blank or missing max move reads "≥"; a value that isn't a number (a hand edit) reads "?", and so does every value of a span with no payload.
+  - A bar's left edge is its start, with no centring, and its width is (end − start) / 600 × the timeline's width at each zoom. A span ending at 600 s ends at the timeline's edge. An end before the start draws no width rather than a negative one.
+  - The icons need 40 px and the summary 80 px. The band runs from max position (top) to min position, and positions outside 0–100 % are clamped. A range the dialog refuses draws no band: a min at or above the max (a digital payload's 0–0 among them), or a position that isn't a number.
+  - A summary wrapped past three lines keeps two and cuts the rest onto the third, ending in "..." with no space before it (`limitLines`). A gap that isn't whole ms (a hand edit) is read as the whole ms the API sends: 2009.9999999999998 ms reads 2.01 s.
+  - The timeline (`useEventBoxes.spec.ts`, with stand-in boxes): a span gets a bar and a point a box, and an event with no `endTime` is a point. A bar goes under the row's point boxes. An edit that turns a point into a span, or back, swaps the box in the same slot and destroys the old one. A zoom resizes bars. Removing a span or its channel destroys its bar. A middle or right tap on a bar opens nothing but still stops the row adding an event, and the first left tap after a box drag is swallowed, as a point box's is.
 - Every validation range in `.docs/protocol.md` § C has a boundary pair (`random_span_validation.test.ts`).
 - Gaps and span lengths are rounded to whole ms before validation and sending: a 2.01 s gap is sent as `2010`, and a 16.1 → 16.2 s span with a 100 ms min gap is valid (`script_converter.test.ts`).
 - A span is skipped with a warning, and other locations still convert, when (`script_converter.test.ts`; the code each case maps to follows it, and the `skippedSpans` tests pin at least one case per code):

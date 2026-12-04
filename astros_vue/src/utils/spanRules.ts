@@ -25,6 +25,15 @@ export interface TimedEvent {
   endTime: number | null;
 }
 
+// The one test for a span, shared so every caller reads endTime the same
+// way: with == null, as the API saves it, so an event that omits endTime is
+// a point.
+export function isSpanEvent<T extends { endTime?: number | null }>(
+  event: T,
+): event is T & { endTime: number } {
+  return event.endTime != null;
+}
+
 // 'gpio' is an ESP GPIO or Maestro digital channel; 'servo' a Maestro servo.
 export type SpanKind = 'gpio' | 'servo';
 
