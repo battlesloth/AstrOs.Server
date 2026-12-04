@@ -155,7 +155,14 @@ describe('PixiSpanEvent', () => {
   describe('what fits', () => {
     it.each([
       // 5 s at 2.5 px/s, 12 px/s and 60 px/s.
-      ['12.5 px, drawn 40 px: icons only, past its end greyed out', 1500, 40, false, false, true],
+      [
+        '12.5 px, drawn 40 px: the icons (and a servo’s band), no divider or summary, past its end greyed out',
+        1500,
+        40,
+        false,
+        false,
+        true,
+      ],
       ['60 px: icons and the divider', 7200, 60, true, false, false],
       ['300 px: icons, the divider and the summary', 36000, 300, true, true, false],
     ])('%s', (_case, timelineWidth, width, divider, text, extension) => {
@@ -301,7 +308,7 @@ describe('PixiSpanEvent', () => {
       });
       expect(parts.divider.visible).toBe(false);
       expect(parts.text.visible).toBe(false);
-      expect(parts.band!.context.instructions).toHaveLength(0);
+      expect(parts.band!.bounds.maxX).toBeCloseTo(39.5);
     });
 
     it('zoomed in past the minimum: drops the greyed-out part and the true-end line', () => {
@@ -315,7 +322,7 @@ describe('PixiSpanEvent', () => {
       expect(backgroundDrawing(bar)).toEqual({ fillRight: [300], lines: [[0, 300]] });
       expect(parts.divider.visible).toBe(true);
       expect(parts.text.visible).toBe(true);
-      expect(parts.band!.bounds.minX).toBeCloseTo(39.5);
+      expect(parts.band!.bounds.maxX).toBeCloseTo(40.5);
     });
 
     it('ends, border included, inside the room the timeline scrolls past its end', () => {
@@ -367,21 +374,53 @@ describe('PixiSpanEvent', () => {
   });
 
   describe('the band', () => {
-    it('shades a servo span’s position range after the icon zone', () => {
-      const { band } = partsOf(makeBar());
+    it('shades a servo span’s position range in the icon zone, behind the icons, clear of the text', () => {
+      const parts = partsOf(makeBar());
+      const band = parts.band!;
 
       // Inside the 4 px inset of the 86 px bar: 100 % at y 4, 20 % at
-      // 4 + 0.8 × 78 = 66.4. From the icon zone (40) to the right edge
-      // (299), widened by half the 1 px line.
-      expect(band!.bounds.minX).toBeCloseTo(39.5);
-      expect(band!.bounds.maxX).toBeCloseTo(299.5);
-      expect(band!.bounds.minY).toBeCloseTo(3.5);
-      expect(band!.bounds.maxY).toBeCloseTo(66.9);
+      // 4 + 0.8 × 78 = 66.4. From inside the left border (1) to the icon
+      // zone's edge (40), widened by half the 1 px line.
+      expect(band.bounds.minX).toBeCloseTo(0.5);
+      expect(band.bounds.maxX).toBeCloseTo(40.5);
+      expect(band.bounds.minY).toBeCloseTo(3.5);
+      expect(band.bounds.maxY).toBeCloseTo(66.9);
+      expect(band.bounds.maxX).toBeLessThan(parts.text.x);
     });
 
-    it('draws nothing on a bar at its minimum width, which is all icon zone', () => {
+    // What the band drew: each fill's x range and alpha, and how many strokes\n    // (its top and bottom lines are one).
+    function bandDrawing(bar: PixiSpanEvent) {
+      const instructions = partsOf(bar).band!.context.instructions;
+      return {
+        fills: instructions.flatMap((i) =>
+          i.action === 'fill'
+            ? [{ x: [i.data.path.bounds.minX, i.data.path.bounds.maxX], alpha: i.data.style.alpha }]
+            : [],
+        ),
+        strokes: instructions.filter((i) => i.action === 'stroke').length,
+      };
+    }
+
+    it.each([
+      ['a wide bar, to the icon zone’s edge', 36000, [1, 40]],
+      ['a bar at its minimum width, inside the right border', 1500, [1, 39]],
+    ])('fills %s, see-through, under its two lines', (_case, timelineWidth, x) => {
+      const { fills, strokes } = bandDrawing(makeBar({ timelineWidth }));
+
+      expect(fills).toHaveLength(1);
+      expect(fills[0]!.x[0]).toBeCloseTo(x[0]!);
+      expect(fills[0]!.x[1]).toBeCloseTo(x[1]!);
+      expect(fills[0]!.alpha).toBeGreaterThan(0);
+      expect(fills[0]!.alpha).toBeLessThan(1);
+      expect(strokes).toBe(1);
+    });
+
+    it('on a bar at its minimum width, all icon zone, stops inside the right border', () => {
       const { band } = partsOf(makeBar({ timelineWidth: 1500 }));
-      expect(band!.context.instructions).toHaveLength(0);
+
+      // The 40 px bar's right border is centred on 40, so its inside is 39.
+      expect(band!.bounds.minX).toBeCloseTo(0.5);
+      expect(band!.bounds.maxX).toBeCloseTo(39.5);
     });
 
     it('draws nothing for a range with no width', () => {

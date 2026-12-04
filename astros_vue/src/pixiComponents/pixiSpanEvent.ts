@@ -22,8 +22,9 @@ import { wrapText } from './helpers';
 // spec .docs/specs/20261022-0748-random-span-events-design.md § The bar,
 // mockup option A). The icon zone holds the random glyph and the
 // channel-type icon, the summary is written out beside it, and a bar on a
-// servo lane shades its min–max position range. A bar is at least as wide
-// as its icon zone; past a shorter span's true end it is greyed out.
+// servo lane shades its min–max position range in the zone, behind the
+// icons. A bar is at least as wide as its icon zone; past a shorter span's
+// true end it is greyed out.
 
 export interface PixiSpanEventOptions {
   // Only a span gets a bar (isSpanEvent).
@@ -276,9 +277,10 @@ export class PixiSpanEvent extends Container {
     }
   }
 
-  // The servo's min–max position range, 100 % at the top, across the bar
-  // after the icon zone. A bar at its minimum width is all icon zone, so it
-  // has none.
+  // The servo's min–max position range, 100 % at the top, in the icon zone
+  // behind the icons, so the summary stays clear of it (Jeff, 2026-12-04):
+  // from inside the left border to the zone's edge, where the divider is,
+  // or inside the right border on a bar at its minimum width.
   private drawBand() {
     if (!this.band) return;
     this.band.clear();
@@ -290,9 +292,9 @@ export class PixiSpanEvent extends Container {
       INSET,
       this.boxHeight - 2 * INSET,
     );
-    const start = SPAN_ICON_ZONE_WIDTH;
-    const end = this.boxWidth - 1;
-    if (!y || end <= start) return;
+    const start = 1;
+    const end = Math.min(SPAN_ICON_ZONE_WIDTH, this.boxWidth - 1);
+    if (!y) return;
 
     this.band
       .rect(start, y.top, end - start, y.bottom - y.top)

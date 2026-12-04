@@ -6,9 +6,10 @@
 export const SPAN_ICON_ZONE_WIDTH = 40;
 // A bar is never drawn narrower than its icon zone, so a short span can be
 // seen, clicked and told apart from a point (Jeff, 2026-12-04). It must not
-// exceed the icon zone: PixiSpanEvent lays the band, divider and summary out
+// exceed the icon zone: PixiSpanEvent lays the divider and summary out
 // against the drawn width, so on a wider minimum they would run past the
-// greyed-out true end.
+// greyed-out true end. (The icons and a servo's band stay in the zone,
+// whatever the minimum.)
 export const SPAN_MIN_WIDTH = SPAN_ICON_ZONE_WIDTH;
 // Space between the summary and the icon zone, and the bar's right edge.
 const SPAN_TEXT_PADDING_X = 8;

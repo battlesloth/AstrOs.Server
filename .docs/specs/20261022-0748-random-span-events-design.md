@@ -138,7 +138,7 @@ These rules keep the random behavior well defined. They are enforced in the dial
 - **Contents:**
   - A left icon zone with a "random" glyph and the channel-type icon (servo, or up/down arrows for GPIO).
   - Summary text. Servo example: "Random · every 0.4–2.0 s / pos 20–100% · move 15–60%". GPIO example: "Random · toggle every 0.05–0.40 s". The text truncates when the bar is narrow.
-  - **For servos, a shaded horizontal band** inside the bar, showing the min–max position range.
+  - **For servos, a shaded horizontal band** in the icon zone, behind the icons, showing the min–max position range, so the summary stays clear of it **(Jeff, 2026-12-04, from the T-023 QA walk; it first ran under the summary)**.
 - A new icon asset is needed for the random glyph.
 - Pixi object refs follow the existing `shallowRef` rule, and the class follows the idempotent `destroy()` / `isDestroyed` pattern used by `PixiChannelEvent`.
 
