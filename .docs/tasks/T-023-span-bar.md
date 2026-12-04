@@ -15,7 +15,7 @@
   - It is held in a `shallowRef` (memory: Pixi refs need `shallowRef`).
 - **Size and position:**
   - the left edge is the span's start, with no centring;
-  - the width is `(end − start) / 600 × TIMELINE_WIDTH`, recomputed on every zoom in the existing `updateEventBoxPositions` pass;
+  - the width is `(end − start) / 600 × TIMELINE_WIDTH`, recomputed on every zoom in the existing `updateEventBoxPositions` pass, but never less than 40 px, the icon zone's width. A bar drawn wider than its span is greyed out past the span's true end, with a dark line at the true end. (Amended 2026-12-04, Jeff, before the QA walk: a 0.4 s span was 1 px wide at the farthest zoom and couldn't be seen or clicked. The 40 px minimum means every bar shows its icons; the mark keeps the drawn width from misstating the timing.)
   - it has the same light box and dark border as other events.
 - **Contents:**
   - a left icon zone with a new "random" glyph (an asset in `pixiComponents/assets/`) and the channel-type icon (servo, or the up/down arrows for GPIO);
@@ -75,6 +75,7 @@
   - spec with stand-in boxes (`composables/__tests__/useEventBoxes.spec.ts`), each branch mutation-checked
 - [x] `AstrosPixiView.vue`: pass `spanSummary` with `t` and `isDraggingTimeline`
 - [x] QA cases in `.docs/qa/random-span-events.md` (22–27, and cases 16, 17 and 20 updated for the bar)
+- [ ] Minimum width (amended 2026-12-04): `spanBarGeometry` returns the drawn width (at least 40 px) and the span's true width; the bar greys out the part past the true end, with a line there, and lays out again when either width changes; the icons always show, and the divider only when there's room past the icon zone
 - [ ] Verification: vitest, format + lint, build; by hand in the scripter
   - Before the walk, a headless Chromium run against a stubbed API stepped through every zoom level, from the closest (index 0 of `ZOOM_LEVELS`) to the farthest (index 11), with screenshots checked at 0, 3 and 11. It also covered a tap on each kind of bar, a point on a span's end, middle and right clicks, point → span → point, removing a span and a channel, and leaving and returning. No console errors.
 

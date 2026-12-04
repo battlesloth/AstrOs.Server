@@ -132,6 +132,7 @@ These rules keep the random behavior well defined. They are enforced in the dial
 - **Size and position:**
   - The bar's left edge is the span start (no centering).
   - Width is `(end − start) / 600 × TIMELINE_WIDTH`. It is recomputed on every zoom, alongside the existing `updateEventBoxPositions` pass.
+  - A bar is never drawn narrower than 40 px, the icon zone's width, so its icons always show. Past the span's true end, a wider bar is greyed out, with a dark line at the true end **(Jeff, 2026-12-04, T-023)**.
   - The bar uses the same light box and dark border as other events.
 - **Contents:**
   - A left icon zone with a "random" glyph and the channel-type icon (servo, or up/down arrows for GPIO).
