@@ -13,6 +13,8 @@ import { ModuleSubType, ModuleType, ScriptChannelType } from '@/enums';
 import type { ScriptEvent } from '@/models';
 import { wrapText } from '@/pixiComponents/helpers';
 import { PixiSpanEvent, type PixiSpanEventOptions } from '@/pixiComponents/pixiSpanEvent';
+import { VERTICAL_SCROLL_BAR_WIDTH } from '@/composables/timelineConstants';
+import { TIMELINE_END_OVERSCROLL } from '@/utils/timelineScroll';
 
 // The real class under jsdom. Two things need a browser: measuring text,
 // which wrapText does on a canvas, and loading the SVG icons. wrapText
@@ -314,6 +316,24 @@ describe('PixiSpanEvent', () => {
       expect(parts.divider.visible).toBe(true);
       expect(parts.text.visible).toBe(true);
       expect(parts.band!.bounds.minX).toBeCloseTo(39.5);
+    });
+
+    it('ends, border included, inside the room the timeline scrolls past its end', () => {
+      // The latest span on the 0.1 s grid at the farthest zoom: drawn 40 px
+      // from 1499.75 px, its 2 px border reaching 1 px further.
+      const bar = makeBar({
+        scriptEvent: {
+          ...servoSpan(),
+          time: 599.9,
+          endTime: 600,
+        } as PixiSpanEventOptions['scriptEvent'],
+        timelineWidth: 1500,
+      });
+      const visibleRight = 1500 + TIMELINE_END_OVERSCROLL - VERTICAL_SCROLL_BAR_WIDTH;
+      const right = bar.x + partsOf(bar).background.bounds.maxX;
+
+      expect(right).toBeCloseTo(1540.75);
+      expect(right).toBeLessThanOrEqual(visibleRight);
     });
 
     it('rebuilt after a zoom, keeps the zoom’s scale', () => {

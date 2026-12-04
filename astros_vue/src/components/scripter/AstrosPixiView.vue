@@ -807,10 +807,10 @@ function zoom(direction: 'in' | 'out') {
     let focusPointX: number;
 
     if (oldMaxScroll === 0) {
-      // Timeline fits entirely in viewport, use center
+      // The timeline and its overscroll (timelineScrollWidth) fit in the viewport: use the center
       focusPointX = scrollbarWidth / 2;
     } else {
-      // Calculate how far through the timeline we are (0 = start, 1 = end)
+      // How far through the scroll range we are (0 = start, 1 = end, past 600 s by the overscroll)
       const scrollProgress = currentWorldX.value / oldMaxScroll;
 
       // If at the end (>95%), keep the end visible
@@ -936,7 +936,7 @@ function handleResize() {
     scrollbarWidth,
   );
 
-  // If the viewport is now larger than or equal to the timeline, reset to start
+  // If the viewport now holds the timeline and its overscroll, reset to start
   if (newMaxScroll <= 0) {
     horizontalScrollOffset.value = 0;
     currentWorldX.value = 0;
