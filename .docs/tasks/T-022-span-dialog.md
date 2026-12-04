@@ -64,12 +64,12 @@
 
 ## Acceptance criteria
 
-- [ ] A span is created and edited through the dialogs (GPIO, Maestro digital, servo), and it saves and reloads with the same values. The API accepts it, with no 400.
-- [ ] The specs cover the cases above. Mutation: emit gaps in seconds rather than ms, and the payload test fails.
-- [ ] The stories render, and every string is from `enUS.json`.
-- [ ] Single mode refuses a time on or inside a span with the inline error, and behaves as before on a channel without spans (amended 2026-12-03).
-- [ ] Random's default max gap fits a default span shorter than 1.0 s, so the dialog opens without an error (amended 2026-12-03).
-- [ ] The QA cases are added.
+- [x] A span is created and edited through the dialogs (GPIO, Maestro digital, servo), and it saves and reloads with the same values. The API accepts it, with no 400.
+- [x] The specs cover the cases above. Mutation: emit gaps in seconds rather than ms, and the payload test fails.
+- [x] The stories render, and every string is from `enUS.json`.
+- [x] Single mode refuses a time on or inside a span with the inline error, and behaves as before on a channel without spans (amended 2026-12-03).
+- [x] Random's default max gap fits a default span shorter than 1.0 s, so the dialog opens without an error (amended 2026-12-03).
+- [x] The QA cases are added.
 
 ## Out of scope
 
@@ -235,4 +235,14 @@ Builder's choices (2026-12-03):
   - **Pre-commit review:** no Critical. Fixed:
     - Important: two stale claims (that PLAN.md item, and the Task line).
     - Minor: the test gap (two of the mutants above survived the first version), the two notes, QA step 4, and `gap-1`.
+- [x] QA walk with Jeff (2026-12-03 to 04), cases 16–21 in `random-span-events.md`: all pass, run on a copy of the dev database with the bench attached.
+  - **Case 16:** the three spans saved, reloaded and uploaded with no skip, and body and core both acked.
+  - **Fixes from the walk**, each with its own review:
+    - switching back to Random restores it when the time is unchanged (case 17);
+    - no message under the switch when there's no room (case 20).
+  - **Spun off:** a min move up to the full position range, with the farther limit in the middle band. That's T-027 here and AstrOs.ESP T-013, both before the v1.3.0 release regression (Jeff).
+  - **The final DB check** found the walk's two points missing:
+    - My mid-walk `enUS.json` edit forced a Vite full reload, which dropped the 15 s point added since the last save. This is the "unsaved changes" Backlog item.
+    - Jeff removed the 27 s point himself ("walk is clean").
+  - **Stories re-rendered** after the last fix (switch NoRoom and Random, servo SingleInsideSpan, GPIO Random): only the overlap error shows, nothing under the switch, and no Vue or i18n warnings.
 - [ ] PLAN.md close-out at merge
