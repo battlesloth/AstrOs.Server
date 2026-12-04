@@ -1,5 +1,5 @@
 import { ModuleSubType } from '@/enums';
-import type { RandomMaestroEvent, ScriptEvent } from '@/models';
+import type { RandomGpioEvent, RandomMaestroEvent, ScriptEvent } from '@/models';
 
 // The text on a random span's bar (T-023; spec
 // .docs/specs/20261022-0748-random-span-events-design.md § The bar).
@@ -10,13 +10,14 @@ export type Translate = (key: string, named: Record<string, unknown>) => string;
 const KEYS = 'scripter_view.span_summary';
 const UNKNOWN = '?';
 
-type SpanPayload = Partial<Record<keyof RandomMaestroEvent, unknown>>;
+// Either payload, its fields unchecked: a hand edit can store anything.
+type SpanPayload = Partial<Record<keyof RandomMaestroEvent | keyof RandomGpioEvent, unknown>>;
 
 // The kind comes from the event: an ESP GPIO span toggles, and a Maestro
-// span is a servo span only when its payload's isServo is set; a digital
-// one toggles like a GPIO span. isServo is a copy, which the API rewrites
-// from the channel's current setting on every save; the upload converts by
-// that setting itself (script_converter).
+// span is a servo span only when its payload's isServo is true; a digital
+// one, or one with no isServo, toggles like a GPIO span. isServo is a copy,
+// which the API rewrites from the channel's current setting on every save;
+// the upload converts by that setting itself (script_converter).
 export function spanSummary(event: ScriptEvent, t: Translate): string {
   const payload = (event.event ?? {}) as SpanPayload;
   switch (event.moduleSubType) {

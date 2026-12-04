@@ -424,10 +424,11 @@ onUnmounted(() => {
     pixiContainer.value.removeEventListener('wheel', handleWheel);
   }
 
-  // Explicitly destroy any tracked PixiChannelData / PixiChannelEvent /
-  // PixiSpanEvent containers before the Pixi app tears down. This ensures our custom
-  // destroy methods run (clearing listeners) even if Pixi's cascading
-  // destroy path changes in a future release.
+  // Destroy each channel row (PixiChannelEventRow) before the Pixi app tears
+  // down. Its children cascade runs the custom destroy() of every
+  // PixiChannelEvent box and PixiSpanEvent bar on it, which removes listeners
+  // and turns pending icon loads into no-ops. The channel list's PixiChannelData rows go
+  // with app.destroy below.
   for (const rowContainer of channelRowContainers.value.values()) {
     rowContainer.destroy({ children: true });
   }

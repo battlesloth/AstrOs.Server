@@ -21,11 +21,12 @@ import { wrapText } from './helpers';
 // A random span on the timeline: a bar from its start to its end (T-023;
 // spec .docs/specs/20261022-0748-random-span-events-design.md § The bar,
 // mockup option A). The icon zone holds the random glyph and the
-// channel-type icon, the summary is written out beside it, and a servo span
-// shades its min–max position range.
+// channel-type icon, the summary is written out beside it, and a bar on a
+// servo lane shades its min–max position range.
 
 export interface PixiSpanEventOptions {
-  scriptEvent: ScriptEvent;
+  // Only a span gets a bar (isSpanEvent).
+  scriptEvent: ScriptEvent & { endTime: number };
   scriptChannelType: ScriptChannelType;
   rowHeight: number;
   timelineWidth: number;
@@ -46,7 +47,7 @@ const MAX_TEXT_LINES = 3;
 const BAND_COLOR = 0x3b82f6;
 const BAND_FILL_ALPHA = 0.18;
 const BAND_LINE_ALPHA = 0.7;
-// The band and divider keep clear of the 2 px border.
+// Vertical inset of the band and divider, clear of the 2 px border.
 const INSET = 4;
 // Icons: a white tint leaves an SVG's own white fill and black outline.
 const NO_TINT = 0xffffff;
@@ -58,13 +59,20 @@ const SERVO_ICON_SIZE = 26;
 // (10 px at its 115 px icon).
 const SERVO_ARM_OFFSET = (SERVO_ICON_SIZE * 10) / 115;
 const ARROW_SIZE = 16;
+// Children are destroyed with their GraphicsContext: a Graphics destroyed
+// with options keeps it otherwise, and the renderer holds its GPU data until
+// the app goes. Textures are left alone, since the icons share them with
+// every other bar and box through the Assets cache.
+const DESTROY_CHILDREN = { children: true, context: true } as const;
 
 export class PixiSpanEvent extends Container {
-  scriptEvent: ScriptEvent;
-  scriptChannelType: ScriptChannelType;
-  options: PixiSpanEventOptions;
-  boxWidth = 0;
-  boxHeight: number;
+  // Wider than the option: a dialog edits the event in place, so it can
+  // briefly be a point until useEventBoxes swaps this bar for a box.
+  readonly scriptEvent: ScriptEvent;
+  readonly scriptChannelType: ScriptChannelType;
+  readonly boxHeight: number;
+  private readonly options: PixiSpanEventOptions;
+  private laidOutWidth = 0;
   private timelineWidth: number;
   private isDestroyed = false;
   // Bumped by rebuild(), so an icon load still in flight from the old
@@ -88,8 +96,8 @@ export class PixiSpanEvent extends Container {
     this.boxHeight = options.rowHeight - 10;
     this.y = 5;
 
-    // A tap opens the span's dialog. No drag until T-024, so the cursor
-    // doesn't offer one.
+    // A left tap opens the span's dialog (onPointerTap filters the buttons).
+    // No drag until T-024, so the cursor doesn't offer one.
     this.eventMode = 'static';
     this.cursor = 'pointer';
 
@@ -98,6 +106,11 @@ export class PixiSpanEvent extends Container {
     this.on('pointertap', (event: FederatedPointerEvent) => {
       options.onPointerTap(event, this.scriptEvent);
     });
+  }
+
+  // The width last laid out.
+  get boxWidth(): number {
+    return this.laidOutWidth;
   }
 
   /**
@@ -110,8 +123,8 @@ export class PixiSpanEvent extends Container {
     this.timelineWidth = timelineWidth;
     const { x, width } = this.geometry();
     this.x = x;
-    if (width !== this.boxWidth) {
-      this.boxWidth = width;
+    if (width !== this.laidOutWidth) {
+      this.laidOutWidth = width;
       this.layout();
     }
   }
@@ -126,7 +139,7 @@ export class PixiSpanEvent extends Container {
     // Destroy and remove all existing children to avoid leaking Pixi objects
     while (this.children.length > 0) {
       const child = this.removeChildAt(0);
-      child.destroy({ children: true });
+      child.destroy(DESTROY_CHILDREN);
     }
 
     this.setContainerContent();
@@ -137,16 +150,28 @@ export class PixiSpanEvent extends Container {
    * destroyed (which short-circuits any in-flight Assets.load callbacks) and
    * explicitly detach pointer listeners before the normal teardown runs.
    *
+   * The children's GraphicsContexts are always freed (DESTROY_CHILDREN).
+   * No options, or true, mean DESTROY_CHILDREN, so even destroy(true) spares
+   * the shared icon textures; false keeps the children, as in Pixi; options
+   * given are kept, apart from context.
+   *
    * Idempotent — safe to call more than once.
    */
   override destroy(options?: Parameters<Container['destroy']>[0]): void {
     if (this.isDestroyed) return;
     this.isDestroyed = true;
     this.removeAllListeners();
-    super.destroy(options ?? { children: true });
+    if (options === false) {
+      super.destroy(false);
+      return;
+    }
+    const given = typeof options === 'object' ? options : {};
+    super.destroy({ ...DESTROY_CHILDREN, ...given, context: true });
   }
 
   private geometry() {
+    // endTime is null only while an edit turns the span into a point, before
+    // the bar is swapped; it has no width then.
     const { time, endTime } = this.scriptEvent;
     return spanBarGeometry(
       time,
@@ -156,7 +181,8 @@ export class PixiSpanEvent extends Container {
     );
   }
 
-  private isServo(): boolean {
+  // The lane's type, not the payload's isServo (see the PLAN.md Backlog).
+  private isServoLane(): boolean {
     return this.scriptChannelType === ScriptChannelType.SERVO;
   }
 
@@ -164,7 +190,7 @@ export class PixiSpanEvent extends Container {
     this.summary = this.options.summarize(this.scriptEvent);
 
     this.background = new Graphics();
-    this.band = this.isServo() ? new Graphics() : null;
+    this.band = this.isServoLane() ? new Graphics() : null;
 
     this.divider = new Graphics();
     this.divider
@@ -187,7 +213,7 @@ export class PixiSpanEvent extends Container {
 
     const { x, width } = this.geometry();
     this.x = x;
-    this.boxWidth = width;
+    this.laidOutWidth = width;
     this.layout();
   }
 
@@ -219,7 +245,7 @@ export class PixiSpanEvent extends Container {
   }
 
   // The servo's min–max position range, 100 % at the top, across the bar
-  // after the icon zone.
+  // after the icon zone, or across the whole bar once the icons hide.
   private drawBand(left: number) {
     if (!this.band) return;
     this.band.clear();
@@ -291,12 +317,18 @@ export class PixiSpanEvent extends Container {
     // The rejection handler sees load failures only; an error thrown by apply
     // stays an unhandled rejection rather than being reported as a load.
     Assets.load(asset).then(
-      (texture: Texture) => {
+      (texture: Texture | null) => {
         if (this.isDestroyed || generation !== this.contentGeneration) return;
+        // Pixi resolves an alias it has no asset for (a typo, an unregistered
+        // icon) with null, after only its own warning.
+        if (!texture) {
+          console.error(`PixiSpanEvent: icon '${asset}' loaded as nothing`, this.scriptEvent.id);
+          return;
+        }
         apply(texture);
       },
       (err: unknown) => {
-        console.error(`PixiSpanEvent: failed to load icon '${asset}'`, err);
+        console.error(`PixiSpanEvent: failed to load icon '${asset}'`, this.scriptEvent.id, err);
       },
     );
   }

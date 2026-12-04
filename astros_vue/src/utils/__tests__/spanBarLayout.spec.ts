@@ -73,7 +73,7 @@ describe('spanBandY', () => {
     ['a min above the max', 80, 20],
     ['an empty range, which validation refuses (a digital payload has 0–0)', 0, 0],
     ['a min that is not a number', NaN, 100],
-    ['a max that is not a number', 0, Infinity],
+    ['a max that is not finite', 0, Infinity],
   ])('draws no band for %s', (_case, minPos, maxPos) => {
     expect(spanBandY(minPos, maxPos, 4, 78)).toBeNull();
   });

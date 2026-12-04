@@ -887,11 +887,11 @@ describe('spanHintRange', () => {
 
 describe('isSpanEvent', () => {
   it.each([
-    ['an end time', { endTime: 15 }, true],
-    ['an end time of 0', { endTime: 0 }, true],
-    ['a null end time', { endTime: null }, false],
-    ['no end time, as an old client saves a point', {}, false],
-  ])('an event with %s (%o) is a span: %s', (_case, event, expected) => {
+    ['an end time', true, { endTime: 15 }],
+    ['an end time of 0', true, { endTime: 0 }],
+    ['a null end time', false, { endTime: null }],
+    ['no endTime field (an event object built without one)', false, {}],
+  ])('an event with %s is a span: %s', (_case, expected, event) => {
     expect(isSpanEvent(event)).toBe(expected);
   });
 });

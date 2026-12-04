@@ -3,8 +3,8 @@ import { assertNever } from '@/utils/assertNever';
 
 // The scripter's rules for random spans (T-021; spec
 // .docs/specs/20261022-0748-random-span-events-design.md § Behavior,
-// § Validation and § Scripter). Pure: the event dialogs (T-022) and the
-// drags (T-024) ask these.
+// § Validation and § Scripter). Pure: the event dialogs (T-022), the
+// timeline (T-023) and the drags (T-024) ask these.
 //
 // Times are seconds, like ScriptEvent.time, on a 0.1 s grid. Every time
 // comparison runs on whole deciseconds, so 0.1 + 0.2 never moves an event
@@ -25,9 +25,8 @@ export interface TimedEvent {
   endTime: number | null;
 }
 
-// The one test for a span, shared so every caller reads endTime the same
-// way: with == null, as the API saves it, so an event that omits endTime is
-// a point.
+// A span has an endTime; null or missing is a point, as the API saves it
+// (script_repository). Prefer this to testing endTime inline.
 export function isSpanEvent<T extends { endTime?: number | null }>(
   event: T,
 ): event is T & { endTime: number } {

@@ -19,18 +19,19 @@ export function useEventBoxes(
   rowHeight: number,
   onEditEvent: (event: ScriptEvent) => void,
   // A point box's pointerdown doesn't start a drag while the timeline pans.
-  isDraggingTimeline: Ref<boolean>,
+  isDraggingTimeline: Readonly<Ref<boolean>>,
   // A bar's text: spanSummary with the app's t.
   summarizeSpan: (event: ScriptEvent) => string,
 ) {
-  // shallowRef (not ref): these hold PixiChannelEvent and PixiSpanEvent instances. A deep
-  // reactive proxy from ref() wraps every property access, so a box read back
-  // out of the map (e.g. in rebuildEventBox) is a Vue Proxy, not the raw
-  // object in the Pixi scene graph. rebuild() then mutates the proxy's
-  // children, and PixiJS's render-group dirty-tracking — which keys on the raw
-  // object's identity — never picks up the change, so an edited event vanishes
-  // until an unrelated transform (zoom) forces a full re-render. Keeping these
-  // shallow stores the raw instances. See AstrosPixiView.vue's shallowRef note.
+  // shallowRef (not ref): these hold Pixi instances (point boxes and span
+  // bars; a dragged box is always a point box). A deep reactive proxy from
+  // ref() wraps every property access, so a box read back out of the map
+  // (e.g. in rebuildEventBox) is a Vue Proxy, not the raw object in the Pixi
+  // scene graph. rebuild() then mutates the proxy's children, and PixiJS's
+  // render-group dirty-tracking — which keys on the raw object's identity —
+  // never picks up the change, so an edited event vanishes until an
+  // unrelated transform (zoom) forces a full re-render. Keeping these shallow
+  // stores the raw instances. See AstrosPixiView.vue's shallowRef note.
   const channelEventBoxes = shallowRef<Map<string, EventBox[]>>(new Map());
   const isDraggingEventBox = ref(false);
   const draggedEventBox = shallowRef<PixiChannelEvent | null>(null);
@@ -49,16 +50,21 @@ export function useEventBoxes(
 
   // A bar consumes every tap, so a click inside a span never adds an event,
   // but only a left tap edits. Pixi sends a tap of any button to the
-  // object that got both the press and the release, so a right click, or a
-  // middle-button pan that starts and ends on the same bar, lands here and
-  // must not open it. (One that ends elsewhere goes to the row, which takes
-  // left taps only.)
+  // deepest object that got both the press and the release, so a right
+  // click, or a middle-button pan that starts and ends on the same bar,
+  // lands here and must not open it. (One that ends elsewhere goes to the
+  // nearest container holding both ends: the row, which takes left taps
+  // only, or one with no tap handler.)
+  //
+  // A bar can't be dragged until T-024, so hasEventBoxDragged set here is
+  // left over from a point box drag released off its box and row; it stays
+  // set until the next point box press or left tap on a row. The tap clears
+  // it rather than being swallowed by it.
   const onSpanPointerTap = (event: FederatedPointerEvent, scriptEvent: ScriptEvent) => {
-    if (event.button !== 0) {
-      event.stopPropagation();
-      return;
-    }
-    onEventPointerTap(event, scriptEvent);
+    event.stopPropagation();
+    if (event.button !== 0) return;
+    hasEventBoxDragged.value = false;
+    onEditEvent(scriptEvent);
   };
 
   const onEventPointerDown = (event: FederatedPointerEvent, eventBox: PixiChannelEvent) => {
@@ -134,7 +140,8 @@ export function useEventBoxes(
   }
 
   /**
-   * Creates a new event box at the specified time
+   * Creates a span's bar or a point's box for scriptEvent, adds it to the
+   * row and tracks it.
    */
   function addEventBox(
     rowContainer: Container,

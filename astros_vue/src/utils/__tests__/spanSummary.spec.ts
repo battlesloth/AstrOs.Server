@@ -75,6 +75,12 @@ describe('spanSummary', () => {
     expect(spanSummary(event, t)).toBe('Random · toggle every 0.05–0.40 s');
   });
 
+  it('writes out a Maestro span with no isServo (an old or hand-edited payload) as toggles', () => {
+    const event = servoSpan({ minGapMs: 50, maxGapMs: 400 });
+    delete (event.event as unknown as Record<string, unknown>).isServo;
+    expect(spanSummary(event, t)).toBe('Random · toggle every 0.05–0.40 s');
+  });
+
   describe('gap decimals: both ends share the fewest decimals (1 to 3) that show each exactly', () => {
     it.each([
       [100, 1000, '0.1–1.0'],
@@ -82,6 +88,7 @@ describe('spanSummary', () => {
       [20, 20, '0.02–0.02'],
       [125, 500, '0.125–0.500'],
       [1000, 60000, '1.0–60.0'],
+      [400, 2050, '0.40–2.05'],
     ])('%i–%i ms reads %s s', (minGapMs, maxGapMs, expected) => {
       expect(spanSummary(gpioSpan(minGapMs, maxGapMs), t)).toBe(
         `Random · toggle every ${expected} s`,

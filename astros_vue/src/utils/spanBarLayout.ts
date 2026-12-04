@@ -54,9 +54,9 @@ export function spanBarParts(width: number): SpanBarParts {
 
 // The servo band's top and bottom for a position range, in an area
 // `height` px tall from `top`, with 100 % at the top. Positions outside
-// 0–100 % are clamped to the area. A range the dialog refuses (not two
-// numbers with the min below the max) draws no band: a hand edit makes one,
-// and so does a digital payload's 0–0 on a lane still typed servo.
+// 0–100 % are clamped to the area. No band is drawn unless both positions
+// are finite numbers with the min below the max; on a servo lane only a hand
+// edit stores anything else.
 export function spanBandY(
   minPos: number,
   maxPos: number,
@@ -74,7 +74,7 @@ export function spanBandY(
 // the last line kept, which truncate cuts to fit, ending in "...". A space
 // left before the "..." is dropped.
 export function limitLines(
-  lines: string[],
+  lines: readonly string[],
   maxLines: number,
   truncate: (text: string) => string,
 ): string {

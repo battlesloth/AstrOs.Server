@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
-import { ref } from 'vue';
+import { ref, type Ref } from 'vue';
 import { Container, type FederatedPointerEvent } from 'pixi.js';
 import { ModuleSubType, ModuleType, ScriptChannelType } from '@/enums';
 import type { ScriptEvent } from '@/models';
@@ -59,7 +59,12 @@ vi.mock('@/pixiComponents/pixiSpanEvent', async () => {
 });
 
 type Fake = Container & {
-  options: { onPointerTap: (event: FederatedPointerEvent, scriptEvent: ScriptEvent) => void };
+  options: {
+    onPointerTap: (event: FederatedPointerEvent, scriptEvent: ScriptEvent) => void;
+    onPointerDown?: (event: FederatedPointerEvent, box: unknown) => void;
+    summarize?: (event: ScriptEvent) => string;
+    scriptChannelType: ScriptChannelType;
+  };
   scriptEvent: ScriptEvent;
   rebuild: ReturnType<typeof vi.fn>;
   updatePosition?: ReturnType<typeof vi.fn>;
@@ -91,20 +96,31 @@ function tapEvent(button: number) {
 }
 
 let onEditEvent: Mock<(event: ScriptEvent) => void>;
+let width: Ref<number>;
+let isDraggingTimeline: Ref<boolean>;
 let row: Container;
 let background: Container;
 let boxes: ReturnType<typeof useEventBoxes>;
 
 beforeEach(() => {
   onEditEvent = vi.fn<(event: ScriptEvent) => void>();
-  boxes = useEventBoxes(ref(36000), 600, 96, onEditEvent, ref(false), () => 'summary');
+  width = ref(36000);
+  isDraggingTimeline = ref(false);
+  boxes = useEventBoxes(
+    width,
+    600,
+    96,
+    onEditEvent,
+    isDraggingTimeline,
+    (event) => `summary of ${event.id}`,
+  );
   row = new Container();
   background = new Container();
   row.addChild(background);
 });
 
-function add(event: ScriptEvent) {
-  boxes.addEventBox(row, CHANNEL, event, ScriptChannelType.GPIO);
+function add(event: ScriptEvent, channelType = ScriptChannelType.GPIO) {
+  boxes.addEventBox(row, CHANNEL, event, channelType);
 }
 
 function tracked(): Fake[] {
@@ -146,6 +162,19 @@ describe('useEventBoxes', () => {
       expect(rowOrder()).toEqual(['background', 's1', 's2', 'p1', 'p2']);
     });
 
+    it('builds a bar for the current width, the lane type and the summary', () => {
+      width.value = 1500;
+      add(span('s', 10, 15), ScriptChannelType.SERVO);
+
+      expect(boxFor('s').options).toMatchObject({
+        rowHeight: 96,
+        timelineWidth: 1500,
+        timelineDurationSeconds: 600,
+        scriptChannelType: ScriptChannelType.SERVO,
+      });
+      expect(boxFor('s').options.summarize!(span('x', 1, 2))).toBe('summary of x');
+    });
+
     it('puts a bar on top of a row with no point boxes', () => {
       add(span('s', 10, 15));
       expect(rowOrder()).toEqual(['background', 's']);
@@ -181,6 +210,15 @@ describe('useEventBoxes', () => {
       expect(old.rebuild).not.toHaveBeenCalled();
     });
 
+    it('builds the replacement for the lane the old box was on', () => {
+      add(point('a', 10), ScriptChannelType.SERVO);
+
+      boxFor('a').scriptEvent.endTime = 15;
+      boxes.rebuildEventBox(CHANNEL, 'a');
+
+      expect(boxFor('a').options.scriptChannelType).toBe(ScriptChannelType.SERVO);
+    });
+
     it('replaces a span that became a point with a box, on top, in the same slot', () => {
       add(span('s', 10, 15));
       add(point('p', 20));
@@ -198,8 +236,31 @@ describe('useEventBoxes', () => {
     });
   });
 
+  describe('dragging a point box', () => {
+    it('starts no drag while the timeline pans, also for a box a span became', () => {
+      add(span('s', 10, 15));
+      boxFor('s').scriptEvent.endTime = null;
+      boxes.rebuildEventBox(CHANNEL, 's');
+      const box = boxFor('s');
+      const press = () =>
+        box.options.onPointerDown!(
+          { global: { x: 100 }, stopPropagation: vi.fn() } as unknown as FederatedPointerEvent,
+          box,
+        );
+
+      isDraggingTimeline.value = true;
+      press();
+      expect(boxes.isDraggingEventBox.value).toBe(false);
+
+      isDraggingTimeline.value = false;
+      press();
+      expect(boxes.isDraggingEventBox.value).toBe(true);
+      expect(boxes.draggedEventBox.value).toBe(box);
+    });
+  });
+
   describe('positions', () => {
-    it('sizes a bar for the timeline width and centres a point box on its time', () => {
+    it('sizes a bar for the timeline width and places a point box at its time', () => {
       add(span('s', 10, 15));
       add(point('p', 20));
 
@@ -207,6 +268,18 @@ describe('useEventBoxes', () => {
 
       expect(boxFor('s').updatePosition).toHaveBeenCalledWith(36000);
       expect(boxFor('p').x).toBe(1200);
+    });
+
+    it('follows a zoom: every channel’s bars take the new width, and point boxes their new place', () => {
+      add(span('s', 10, 15));
+      add(point('p', 20));
+      width.value = 1500;
+      boxFor('p').scriptEvent.time = 30;
+
+      boxes.updateAllEventBoxPositions();
+
+      expect(boxFor('s').updatePosition).toHaveBeenCalledWith(1500);
+      expect(boxFor('p').x).toBe(75);
     });
   });
 
@@ -220,6 +293,19 @@ describe('useEventBoxes', () => {
       expect(tracked()).toEqual([]);
       expect(bar.parent).toBeNull();
       expect(bar.wasDestroyed).toBe(true);
+    });
+
+    it('removes only the box asked for', () => {
+      add(span('s1', 10, 15));
+      add(point('p', 20));
+      add(span('s2', 30, 35));
+      const [s1, p] = [boxFor('s1'), boxFor('p')];
+
+      boxes.removeEventBox(CHANNEL, 's2');
+
+      expect(tracked().map((b) => b.scriptEvent.id)).toEqual(['s1', 'p']);
+      expect(rowOrder()).toEqual(['background', 's1', 'p']);
+      expect(s1.wasDestroyed || p.wasDestroyed).toBe(false);
     });
 
     it('detaches and destroys bars and boxes when their channel goes', () => {
@@ -261,17 +347,33 @@ describe('useEventBoxes', () => {
       expect(tap.stopPropagation).toHaveBeenCalled();
     });
 
-    it('swallows the first left tap after a box drag, as a point box does', () => {
+    // A bar can't be dragged (T-024), so a set flag is left over from a
+    // point box drag released off its box and row, which stays set until the
+    // next point box press or left tap on a row.
+    it('opens on a left tap even with a point box’s drag flag left set, and clears it', () => {
+      add(span('s', 10, 15));
+      const bar = boxFor('s');
+      boxes.hasEventBoxDragged.value = true;
+      const tap = tapEvent(0);
+
+      bar.options.onPointerTap(tap, bar.scriptEvent);
+
+      expect(onEditEvent).toHaveBeenCalledOnce();
+      expect(boxes.hasEventBoxDragged.value).toBe(false);
+      expect(tap.stopPropagation).toHaveBeenCalled();
+    });
+
+    it.each([
+      ['middle', 1],
+      ['right', 2],
+    ])('leaves a point box’s drag flag alone on a %s tap', (_name, button) => {
       add(span('s', 10, 15));
       const bar = boxFor('s');
       boxes.hasEventBoxDragged.value = true;
 
-      bar.options.onPointerTap(tapEvent(0), bar.scriptEvent);
-      expect(onEditEvent).not.toHaveBeenCalled();
-      expect(boxes.hasEventBoxDragged.value).toBe(false);
+      bar.options.onPointerTap(tapEvent(button), bar.scriptEvent);
 
-      bar.options.onPointerTap(tapEvent(0), bar.scriptEvent);
-      expect(onEditEvent).toHaveBeenCalledOnce();
+      expect(boxes.hasEventBoxDragged.value).toBe(true);
     });
   });
 });
