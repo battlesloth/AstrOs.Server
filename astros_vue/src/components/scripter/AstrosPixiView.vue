@@ -41,6 +41,7 @@ import {
   calculateViewportRatio,
   calculateThumbSize,
 } from '@/utils/scrollCalculations';
+import { timelineScrollWidth } from '@/utils/timelineScroll';
 import { PixiScrollBar } from '@/pixiComponents/pixiScrollBar';
 import { ScrollBarDirection } from '@/pixiComponents/pixiScrollBarOptions';
 import { PixiChannelData } from '@/pixiComponents/pixiChannelData';
@@ -266,7 +267,7 @@ watch(horizontalScrollOffset, (newOffset) => {
   if (scrollableContentContainer.value && timeline.value && app.value) {
     const canvasWidth = app.value.screen.width;
     const scrollbarWidth = canvasWidth - CHANNEL_LIST_WIDTH;
-    const maxScroll = calculateMaxScroll(TIMELINE_WIDTH.value, scrollbarWidth);
+    const maxScroll = calculateMaxScroll(timelineScrollWidth(TIMELINE_WIDTH.value), scrollbarWidth);
     const worldX = calculateWorldPosition(newOffset, maxScroll);
     currentWorldX.value = worldX; // Store current world position
 
@@ -495,7 +496,7 @@ function createHorizontalScrollbar() {
   if (!app.value || !uiLayer.value) return;
 
   const barWidth = app.value.screen.width - CHANNEL_LIST_WIDTH;
-  const viewportRatio = calculateViewportRatio(barWidth, TIMELINE_WIDTH.value);
+  const viewportRatio = calculateViewportRatio(barWidth, timelineScrollWidth(TIMELINE_WIDTH.value));
   const thumbSize = calculateThumbSize(barWidth, viewportRatio, MIN_SCROLL_THUMB_WIDTH);
 
   const options = {
@@ -800,7 +801,7 @@ function zoom(direction: 'in' | 'out') {
     const scrollbarWidth = canvasWidth - CHANNEL_LIST_WIDTH;
 
     // Calculate the old max scroll to determine position in timeline
-    const oldMaxScroll = calculateMaxScroll(oldTimelineWidth, scrollbarWidth);
+    const oldMaxScroll = calculateMaxScroll(timelineScrollWidth(oldTimelineWidth), scrollbarWidth);
 
     // Determine the focus point based on current scroll position
     let focusPointX: number;
@@ -849,7 +850,10 @@ function zoom(direction: 'in' | 'out') {
 
     // Calculate new scroll position to keep the focus time at the focus point
     const newWorldX = newFocusPositionX - focusPointX;
-    const newMaxScroll = calculateMaxScroll(TIMELINE_WIDTH.value, scrollbarWidth);
+    const newMaxScroll = calculateMaxScroll(
+      timelineScrollWidth(TIMELINE_WIDTH.value),
+      scrollbarWidth,
+    );
 
     if (newMaxScroll > 0) {
       // If we were at the beginning before (<5%), snap to the beginning after zoom
@@ -900,7 +904,7 @@ function zoom(direction: 'in' | 'out') {
   if (app.value) {
     const canvasWidth = app.value.screen.width;
     const scrollbarWidth = canvasWidth - CHANNEL_LIST_WIDTH;
-    const maxScroll = calculateMaxScroll(TIMELINE_WIDTH.value, scrollbarWidth);
+    const maxScroll = calculateMaxScroll(timelineScrollWidth(TIMELINE_WIDTH.value), scrollbarWidth);
     const worldX = calculateWorldPosition(horizontalScrollOffset.value, maxScroll);
     currentWorldX.value = worldX;
     updateContainerPositions(worldX, currentWorldY.value);
@@ -927,7 +931,10 @@ function handleResize() {
   const scrollbarWidth = newCanvasWidth - CHANNEL_LIST_WIDTH;
 
   // Calculate new scroll offset based on the stored world position
-  const newMaxScroll = calculateMaxScroll(TIMELINE_WIDTH.value, scrollbarWidth);
+  const newMaxScroll = calculateMaxScroll(
+    timelineScrollWidth(TIMELINE_WIDTH.value),
+    scrollbarWidth,
+  );
 
   // If the viewport is now larger than or equal to the timeline, reset to start
   if (newMaxScroll <= 0) {
@@ -936,7 +943,7 @@ function handleResize() {
   } else {
     // Clamp the world position to not exceed the new maximum scroll
     const clampedWorldX = clampHorizontalScroll({
-      contentSize: TIMELINE_WIDTH.value,
+      contentSize: timelineScrollWidth(TIMELINE_WIDTH.value),
       viewportSize: scrollbarWidth,
     });
     // Manually update the container position since watch might not trigger if scrollOffset doesn't change
@@ -975,7 +982,10 @@ function updateHorizontalScrollbar() {
   const canvasWidth = app.value.screen.width;
   const scrollbarWidth = canvasWidth - CHANNEL_LIST_WIDTH;
 
-  const viewportRatio = calculateViewportRatio(scrollbarWidth, TIMELINE_WIDTH.value);
+  const viewportRatio = calculateViewportRatio(
+    scrollbarWidth,
+    timelineScrollWidth(TIMELINE_WIDTH.value),
+  );
   const newThumbWidth = calculateThumbSize(scrollbarWidth, viewportRatio, MIN_SCROLL_THUMB_WIDTH);
 
   horizontalScrollBar.value.resize(scrollbarWidth, newThumbWidth, 0, horizontalScrollOffset.value);
@@ -1067,7 +1077,7 @@ function handleGlobalMouseMove(event: MouseEvent) {
     updateHorizontalScrollByDelta(
       deltaX,
       {
-        contentSize: TIMELINE_WIDTH.value,
+        contentSize: timelineScrollWidth(TIMELINE_WIDTH.value),
         viewportSize: scrollbarWidth,
       },
       dragStartWorldX.value,

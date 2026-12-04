@@ -9,7 +9,7 @@ export const SPAN_ICON_ZONE_WIDTH = 40;
 // exceed the icon zone: PixiSpanEvent lays the band, divider and summary out
 // against the drawn width, so on a wider minimum they would run past the
 // greyed-out true end.
-const SPAN_MIN_WIDTH = SPAN_ICON_ZONE_WIDTH;
+export const SPAN_MIN_WIDTH = SPAN_ICON_ZONE_WIDTH;
 // Space between the summary and the icon zone, and the bar's right edge.
 const SPAN_TEXT_PADDING_X = 8;
 // Narrower than this, the summary is hidden rather than cut to "...".

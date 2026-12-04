@@ -40,6 +40,7 @@
 - [ ] **Teardown:** deleting the span or its channel, or reloading the script, removes the bar with no Pixi errors in the console (destroy is idempotent).
 - [ ] The `spanSummary` spec passes.
 - [ ] The QA cases are added.
+- [ ] **Scroll range** (amended 2026-12-04): with the horizontal scrollbar at its end, at every zoom, a short span ending at 600 s and a point at 600 s show whole, left of the vertical scrollbar.
 
 ## Out of scope
 
@@ -54,7 +55,8 @@
   - click each bar;
   - delete a span;
   - delete a channel that has spans;
-  - switch scripts.
+  - switch scripts;
+  - with a short span ending at 600 s and a point at 600 s, drag the horizontal scrollbar to its end at each zoom, and again on a narrow window.
 
 ## Implementation checklist
 
@@ -77,8 +79,9 @@
 - [x] `AstrosPixiView.vue`: pass `spanSummary` with `t` and `isDraggingTimeline`
 - [x] QA cases in `.docs/qa/random-span-events.md` (22–27, and cases 16, 17 and 20 updated for the bar)
 - [x] Minimum width (amended 2026-12-04): `spanBarGeometry` returns the drawn width (at least 40 px) and the span's true width; the bar greys out the part past the true end, with a line there, and lays out again when either width changes; the icons always show, and the divider only when there's room past the icon zone
-- [ ] Overscroll (added 2026-12-04): `TIMELINE_END_OVERSCROLL` and `timelineScrollWidth` (TDD, `utils/__tests__/scrollCalculations.spec.ts`: at full scroll, every zoom level and canvas width shows a span ending at 600 s and a point box at 600 s whole, left of the vertical scrollbar); every horizontal scroll range in `AstrosPixiView.vue` (the scroll watcher, both thumb sizings, zoom, resize and drag) uses it, while time ↔ pixel mapping stays on the timeline's own width
+- [x] Overscroll (added 2026-12-04): `TIMELINE_END_OVERSCROLL` and `timelineScrollWidth` in `utils/timelineScroll.ts` (TDD, `utils/__tests__/timelineScroll.spec.ts`: at full scroll, every zoom level and canvas width shows a span ending at 600 s and a point box at 600 s whole, left of the vertical scrollbar); every horizontal scroll range in `AstrosPixiView.vue` (the scroll watcher, both thumb sizings, zoom, resize and drag) uses it, while time ↔ pixel mapping stays on the timeline's own width
 - [ ] Verification: vitest, format + lint, build; by hand in the scripter
+  - After the overscroll, a headless run on a 1366 px canvas with a 0.4 s servo span ending at 600 s and a GPIO point at 600 s: with the horizontal scrollbar at its end, both show whole left of the vertical scrollbar at the closest and farthest zooms (the bar's border meets the scrollbar exactly at the farthest), and the rows end at 600 s. No console errors.
   - After the minimum width, the same run again at every zoom (no console errors), with a 4× screenshot of a widened bar at the farthest zoom: the light true part, the line at the true end, the greyed-out part to 40 px.
   - Before the walk, a headless Chromium run against a stubbed API stepped through every zoom level, from the closest (index 0 of `ZOOM_LEVELS`) to the farthest (index 11), with screenshots checked at 0, 3 and 11. It also covered a tap on each kind of bar, a point on a span's end, middle and right clicks, point → span → point, removing a span and a channel, and leaving and returning. No console errors.
 
