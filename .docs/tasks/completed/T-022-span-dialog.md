@@ -1,6 +1,6 @@
 # T-022: Random mode in the servo and GPIO event dialogs
 
-<!-- File: .docs/tasks/T-022-span-dialog.md. Branch: feature/T-022-span-dialog. PR title: "T-022: Random mode in the servo and GPIO event dialogs". -->
+<!-- File: .docs/tasks/completed/T-022-span-dialog.md. Branch: feature/T-022-span-dialog. PR title: "T-022: Random mode in the servo and GPIO event dialogs". -->
 
 ## Context
 
@@ -245,4 +245,5 @@ Builder's choices (2026-12-03):
     - My mid-walk `enUS.json` edit forced a Vite full reload, which dropped the 15 s point added since the last save. This is the "unsaved changes" Backlog item.
     - Jeff removed the 27 s point himself ("walk is clean").
   - **Stories re-rendered** after the last fix (switch NoRoom and Random, servo SingleInsideSpan, GPIO Random): only the overlap error shows, nothing under the switch, and no Vue or i18n warnings.
-- [ ] PLAN.md close-out at merge
+- [x] PR #148 review (Copilot, 2026-12-04): no issues; CI green (API, Vue, Playwright, smoke)
+- [x] PLAN.md close-out at merge (PR #148, merged 2026-12-04)
