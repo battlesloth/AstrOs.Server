@@ -2,7 +2,7 @@
 
 Tests for random span events: a script event with an end time, inside which the ESP improvises GPIO toggles or servo moves. Spec: `.docs/specs/20261022-0748-random-span-events-design.md`.
 
-The plan grows with the project. T-007 added the data model, so this file starts with the upgrade path. The scripter can't create a span yet (Phase B), so the span cases plant rows by hand SQL. T-008 converts a span to command 6 (Maestro) or 7 (GPIO). Without T-008, the converter has no span case. A Maestro span uploads as a point command with `position` `undefined`, which reboots the controller. A script with any GPIO event (span or point) built in the Vue scripter fails to convert at all, so every controller is sent an empty script. Do not upload a script with a hand-coded span on a build without T-008. T-009 refuses a bad span on save with a 400 and the reason (Save validation). T-010 reports the spans an upload skipped, and Vue warns (Upload report). T-026 refuses an upload whose point events can't all be converted, where a throw used to send every controller an empty script (`scripts-page.md` cases 16–20); spans are still skipped and reported. The bench cases from the spec (GPIO flicker, servo twitch, panel flap, panic mid-span, padawan span, idle playlist loop, old firmware) arrive with those tasks.
+The plan grows with the project. T-007 added the data model, so this file starts with the upgrade path. Until T-022 the scripter couldn't create a span, so the earlier span cases plant rows by hand SQL. T-008 converts a span to command 6 (Maestro) or 7 (GPIO). Without T-008, the converter has no span case. A Maestro span uploads as a point command with `position` `undefined`, which reboots the controller. A script with any GPIO event (span or point) built in the Vue scripter fails to convert at all, so every controller is sent an empty script. Do not upload a script with a hand-coded span on a build without T-008. T-009 refuses a bad span on save with a 400 and the reason (Save validation). T-010 reports the spans an upload skipped, and Vue warns (Upload report). T-026 refuses an upload whose point events can't all be converted, where a throw used to send every controller an empty script (`scripts-page.md` cases 16–20); spans are still skipped and reported. T-022 makes spans in the scripter's servo and GPIO dialogs (Scripter dialog). The bench cases from the spec (GPIO flicker, servo twitch, panel flap, panic mid-span, padawan span, idle playlist loop, old firmware) arrive with those tasks.
 
 ## Preconditions
 
@@ -49,7 +49,7 @@ The plan grows with the project. T-007 added the data model, so this file starts
 3. Add a new event to a GPIO or servo channel, save, and reload the page.
 4. **Pass:** the new event reads back at its time, and its row has `end_time` NULL: `sqlite3 $DB "SELECT time, end_time FROM script_events WHERE script_id = '<script id>' AND time = <new time × 10>"` (a save rewrites every row of the script, so the last rowid is not necessarily the new event).
 5. Swap between a generic GPIO channel and a Maestro channel set to digital. A swap stays within a channel type: a Maestro digital channel is a GPIO channel, and a servo channel only swaps with servo channels, so this is the only swap that converts events. The copy needs one of each enabled; if no generic GPIO channel is enabled, enable one with `sqlite3 $DB "UPDATE gpio_channels SET enabled = 1, name = 'QA gpio' WHERE rowid = (SELECT min(rowid) FROM gpio_channels)"` and reload; the controller page also works, but its controller sync fails under `start:tsx`. Add the Maestro digital channel to a script, give it events, use its swap action, pick the GPIO channel, and save.
-6. **Pass:** the events convert to GPIO events at the same times, and their rows have `end_time` NULL (point events only; converting a span is refused, but none can be created through the UI yet).
+6. **Pass:** the events convert to GPIO events at the same times, and their rows have `end_time` NULL (point events only: until T-025 a swap can't convert a span, so don't swap a lane that holds one; see Scripter dialog).
 7. **Fail:** a save error, a non-NULL `end_time`, or a changed duration.
 
 ### 4. Existing scripts and playlists play the same
@@ -182,7 +182,7 @@ Run it as `cd astros_api && npx tsx /tmp/astros-print-conversion.mts $DB <script
 
 ## Save validation
 
-T-009: `PUT /api/scripts/` refuses a bad span with `400 {"message": <reason>}` and writes nothing. The scripter can't create a span until Phase B, so these cases send the request with `curl`. They continue on case 8's `T-008 QA` script, with this build's API running, and need `jq`. Run them in one shell, set up with:
+T-009: `PUT /api/scripts/` refuses a bad span with `400 {"message": <reason>}` and writes nothing. These cases send spans the scripter's dialog would refuse before Save (T-022), so they use `curl`. They continue on case 8's `T-008 QA` script, with this build's API running, and need `jq`. Run them in one shell, set up with:
 
 ```bash
 TOKEN=$(curl -s -X POST http://localhost:3000/api/login \
@@ -269,8 +269,139 @@ Continues on case 9's script. Cases 10–14 leave it as case 9 did: `qa-t008-bad
 12. **Pass:** only "Script upload started!", and the reply's `skipped` is `[]`.
 13. **Fail:** no warning while a span is skipped, a warning when none is, a count that differs from the reply's list, a channel problem counted under the script text (or the reverse), an upload reported as failed, a warning hidden behind the Test modal or that can't be closed, or a span row lost by a scripter save.
 
+## Scripter dialog
+
+T-022: the servo and GPIO event dialogs gain a Single / Random switch, so a span is made in the scripter instead of by SQL.
+
+- **Database.** Use the Preconditions copy (`$DB`, migrated by case 1), with the API started against it as there. It may still hold the T-008 spans from cases 8–15, so the queries below filter by script.
+- **API.** `start:tsx` is enough until the upload in case 16, which needs the built API (see Upload report).
+- **Channels.** Have an ESP GPIO channel, a Maestro servo channel, and a Maestro channel set to digital on the Modules page.
+- **Drawing.** Until T-023, a span draws as a point box at its start.
+- **Don't drag a span's box.** Until T-024, the box drag moves only the start, so it can pass the end, and the next save answers 400.
+- **Don't swap a lane that holds a span.** Until T-025 the swap can't convert a span: it throws, leaves the lane half-swapped, and the page stays on "Swapping Channels…" until a reload.
+- **Save button.** A disabled Save looks the same as an enabled one, because the app's `.btn-primary` style overrides DaisyUI's disabled look. "Save does nothing" below means a click doesn't close the dialog.
+
+### 16. Create a span of each kind, save, reload and upload
+
+A lane click lands on the nearest 0.1 s, so each step types the time before choosing Random.
+
+1. Create a script and add the three channels. Its id, used in the queries below as `<script id>`, is the last part of the scripter's URL.
+2. Click the GPIO lane in empty space.
+3. **Pass:** the dialog opens in Single, as before, with Single and Random at the top.
+4. Set Event Time to 10 and choose Random.
+5. **Pass:**
+   - The fields are Start 10, End 15, Min 0.02 and Max 1.
+   - The hint reads "About 5–250 changes over 5 s."
+   - Focus is in Start. There are no errors.
+6. Save.
+7. **Pass:** a box at 10 s.
+8. Click the servo lane, set Event Time to 20, and choose Random.
+9. **Pass:**
+   - Start 20 and End 25. Min 0.1 and Max 1. Position 0 to 100. Min move 10, Max move blank. Speed 0 and Acceleration 0.
+   - The hint reads "About 5–50 moves over 5 s."
+10. Save. Then click the digital lane, set Event Time to 30, choose Random (the GPIO fields, with Min 0.02), and save.
+11. Save the script.
+12. **Pass:** the save toast shows. `sqlite3 $DB "SELECT time, end_time, data FROM script_events WHERE script_id = '<script id>' AND end_time IS NOT NULL ORDER BY time"` prints three rows (times in deciseconds):
+    - `100|150|{"minGapMs":20,"maxGapMs":1000}`
+    - `200|250|` with `"isServo":true,"minGapMs":100,"maxGapMs":1000,"minPos":0,"maxPos":100,"minMove":10,"maxMove":null,"speed":0,"acceleration":0`, and `channel` set to the channel's number, not `-1`
+    - `300|350|` with `"isServo":false,"minGapMs":20,"maxGapMs":1000`
+13. Reload the page and click each box.
+14. **Pass:** each dialog opens in Random, showing what was saved.
+15. With the built API and the bench, upload the script from the Scripts page.
+16. **Pass:** only "Script upload started!": the reply's `skipped` is `[]`, and the API log has no `skipping random span` line. `GET /api/scripts?id=<script id>` (DevTools → Network on the scripter's load) shows each span's `endTime` and payload.
+
+### 17. Edit a span, Close, and switch modes
+
+1. Open the servo span. Set Start 21, Max move 40 and Speed 30.
+2. **Pass:** the hint adds "Fewer if the servo is slow."
+3. Save, then reopen the span.
+4. **Pass:** the values are kept, and the box sits at 21 s.
+5. Open the GPIO span, change End to 14, and Close. Reopen it.
+6. **Pass:** End is 15 again.
+7. Open the digital span and choose Single.
+8. **Pass:** Event Time shows 30 and has focus, and the Random fields are gone.
+9. Save, then save the script.
+10. **Pass:** `sqlite3 $DB "SELECT end_time, data FROM script_events WHERE script_id = '<script id>' AND time = 300"` prints an empty `end_time` (NULL) and `"position":500` (Low).
+11. Open the servo span (edited in step 1), set Min move 7, choose Single, then Random again.
+12. **Pass:** Random comes back as it was: 21 to 25 s, Min move 7, Max move 40 and Speed 30. (The first build gave the defaults here, End 26 among them, and typing End 25 back and saving quietly dropped the 40 and 30.)
+13. Choose Single, change Event Time to 22, and choose Random.
+14. **Pass:** the defaults from 22 s: End 27, Max move blank and Speed 0, since the old end and gaps were sized for the old start. Close.
+15. Reopen the span.
+16. **Pass:** 21 to 25 s with Min move 10, Max move 40 and Speed 30: Close threw away the switches and the edit.
+
+### 18. Each inline error blocks Save
+
+1. Open the servo span (21 to 25 s after case 17) and empty Max move.
+2. **Pass:** no error: a blank Max move means no maximum.
+3. Make each change below, one at a time, and undo it before the next. Each error shows in red under the named field, and Save does nothing while it stands. The hint disappears while a time or gap error stands.
+
+| Change | Under | Message |
+|---|---|---|
+| Start −1 | Start | Start must be from 0 to 600 seconds. |
+| End 21 | End | End must be after start. |
+| End 601 | End | End must be from 0 to 600 seconds. |
+| Min 0.05 | Min | Min time must be at least 0.1 seconds. |
+| Max 0.05 | Max | Max time must be at least the min time. |
+| Max 6 | Max | Max time can't be longer than the span. |
+| Min 0.5, Max 0.5, End 21.3 | Min, and Max | Min time can't be longer than the span. / Max time can't be longer than the span. |
+| Position Min 80, Max 20 | the position row | Positions must be whole numbers from 0 to 100, with min below max. |
+| Min move 51 | Min move | Min move must be a whole number from 1 to half the position range. |
+| Max move 5 | Max move | Max move must be a whole number from the min move to the position range, or blank. |
+| Speed 256 | the speed row | Speed and acceleration must be whole numbers from 0 to 255. |
+
+4. Close. Add a point on the servo lane at 27 s, reopen the span, and set End 28.
+5. **Pass:** "This overlaps another event on this channel." under the Start / End row, and on neither field alone. Close.
+6. In the GPIO span's dialog, set Min 0.01.
+7. **Pass:** "Min time must be at least 0.02 seconds."
+8. **Fail:** an error under the wrong field, a raw key such as `modals.servo_event.span_errors…`, or a Save that closes the dialog while an error shows.
+
+### 19. A default span shorter than 1 s opens without an error
+
+1. Add a point at 40.3 s on the GPIO lane.
+2. Click the lane in empty space, set Event Time to 40, and choose Random.
+3. **Pass:**
+   - End is 40.3 and Max is 0.3.
+   - There are no errors, and Save works.
+   - The hint reads "About 1–15 changes over 0.3 s."
+
+### 20. Single mode refuses a time on or inside a span
+
+This is the "click just left of a bar" case: lane clicks round to 0.1 s, so a click just left of a span opens the dialog on the span's start. Until T-023 the span is a box centred on its start, and a click on the box opens its edit dialog, so type the times instead.
+
+1. Click the GPIO lane in empty space and type Event Time 12, inside the 10–15 s span.
+2. **Pass:**
+   - "This overlaps another event on this channel." shows under Event Time, and Save does nothing.
+   - Random is greyed out, and there's no message under the switch: the overlap error is the one explanation. (The first build also showed "There's no room for a random span at this time." under the switch, which read as if you were making a span.)
+3. Type 10, the span's start.
+4. **Pass:** the same: the overlap error, and Random greyed out with no message under the switch.
+5. Type 15, the span's end.
+6. **Pass:** no errors, and Save adds the point.
+7. On the servo lane, which has no span over 10 s, type 10.
+8. **Pass:** no error, as before T-022.
+
+### 21. The channel Test button is unchanged
+
+1. Press Test on each of the three channels.
+2. **Pass:** the dialog has no Single / Random switch, and Test sends the command as before.
+
 ## Edge cases covered by tests
 
+- The dialogs (T-022; `AstrosServoEventModal.spec.ts`, `AstrosGpioEventModal.spec.ts`, `ScripterView.spans.spec.ts`):
+  - An existing point switched to Random isn't blocked by itself, and an existing span opened with itself on the channel shows no overlap. The edited event's id is skipped by every check.
+  - An off-grid start (12.06 s) is stored as 12.1 s, and the default max gap is cut to the length as stored (0.1 s, not 0.14 s).
+  - Typed start and end are snapped to the 0.1 s grid on Save (12.04 → 12, 17.06 → 17.1). Gaps are rounded to whole ms (a 2.01 s gap saves as `2010`, not `2009.9999999999998`).
+  - Single mode's overlap check judges the time Save writes: on the 0.1 s grid (9.96 next to a span ending at 10 s is allowed and saves as 10), and an emptied Event Time as 0 s (refused on a span at 0 s, saved as 0 s elsewhere, which is what the API stored before). A start emptied in Random comes back to Single the same way. Random counts an emptied time as no room.
+  - An emptied Max move is blank (`null`), and any other emptied field is an error.
+  - A Maestro digital span saves `isServo: false` with its other fields at 0 / `null`; an ESP GPIO span saves only the two gaps.
+  - TEST mode has no switch and no overlap check.
+  - Switching modes clears the "Event time cannot be larger…" error, and Random → Single brings an edited start back to Event Time.
+  - Switching back to Random while Event Time still holds the start it was given (typed away and back counts) restores Random as it was left, edits included. A changed time gets the defaults from the new time. With no room at the time, Random stays unavailable even when the time is unchanged (`useRandomSpanForm.spec.ts`), so it can be chosen exactly when its radio is enabled.
+  - A span saved with no payload (a hand edit) opens in Random with errors to fix, rather than failing to open. A stored servo value that is missing or not a number opens blank with its error, not as a 0 that Save would write. A missing max move is no maximum. One that isn't a number is an error, though its field shows blank next to a message that says blank is fine: type a number, or type one and delete it, to clear it.
+  - Close in edit mode leaves the span as it was, in the dialog and through the scripter's store. An unchanged servo or ESP GPIO span saves with the payload it was loaded with, max move included, and Save is disabled exactly when it would write nothing.
+  - A typed Event Time past 600 s is refused as before, judged before it is snapped: 600.04 gets "Event time cannot be larger…", not a save at 600.
+  - The hint hides for an emptied start, end or max gap, a max gap of 0, an end past 600 s and a max gap longer than the span. It stays for a position, max move, speed or overlap error, which the count doesn't use, and reads in the singular for one move.
+  - The GPIO dialog writes nothing, and logs, for a sub-type with no span payload.
+  - Every code a kind can report has a message in its dialog's group (`spanMessages.spec.ts`).
 - Every validation range in `.docs/protocol.md` § C has a boundary pair (`random_span_validation.test.ts`).
 - Gaps and span lengths are rounded to whole ms before validation and sending: a 2.01 s gap is sent as `2010`, and a 16.1 → 16.2 s span with a 100 ms min gap is valid (`script_converter.test.ts`).
 - A span is skipped with a warning, and other locations still convert, when (`script_converter.test.ts`; the code each case maps to follows it, and the `skippedSpans` tests pin at least one case per code):

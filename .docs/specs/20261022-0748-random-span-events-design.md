@@ -173,8 +173,8 @@ These rules keep the random behavior well defined. They are enforced in the dial
   - start = the clicked time
   - end = start + 5 s, cut short to stop at the next event on the channel and at 600 s
   - gaps = the floor to 1.0 s, with the max cut to the span's length as stored (on the 0.1 s grid) when that is shorter (amended 2026-12-03, Jeff)
-  - If there's no room for even the shortest span (the kind's floor, rounded up to 0.1 s), the switch shows an inline error. (Amended 2026-12-03: the minimum span length in § Behavior is the max gap, which the default cuts to fit.)
-- **Switching an existing event's mode** keeps the start time. Random → Single drops the end time and the random parameters (my call).
+  - If there's no room for even the shortest span (the kind's floor, rounded up to 0.1 s), the switch shows an inline error. (Amended 2026-12-03: the minimum span length in § Behavior is the max gap, which the default cuts to fit.) (Amended 2026-12-03, Jeff, from the QA walk: no message under the switch; Random is only disabled. Single mode's own overlap error explains the usual case, and a second message read as if the user were making a span.)
+- **Switching an existing event's mode** keeps the start time. Random → Single drops the end time and the random parameters (my call). (Clarified 2026-12-03, Jeff, from the QA walk: "drops" is what a Save in Single writes; the open dialog keeps the Random form, and a switch back with the time unchanged restores it.)
 - **Fields:**
   - Start, End
   - Min/Max time between changes
