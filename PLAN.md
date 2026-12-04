@@ -29,6 +29,7 @@ Phase B — scripter (decomposed 2026-11-27; contracts pinned by T-007 and each 
 - [ ] T-023 — Draw a random span as a bar on the timeline (`.docs/tasks/T-023-span-bar.md`, branch `feature/T-023-span-bar`) — needs T-022; Pixi, verified by hand
 - [ ] T-024 — Drag and resize spans, stopping at the boundary (`.docs/tasks/T-024-span-drag-resize.md`, branch `feature/T-024-span-drag-resize`; amended 2026-12-03: an edge drag stops at the max gap) — needs T-021, T-023
 - [ ] T-025 — Convert random spans when swapping GPIO and Maestro digital channels (`.docs/tasks/T-025-span-channel-swap.md`, branch `feature/T-025-span-channel-swap`) — needs T-022
+- [ ] T-027 — Allow a min move up to the full position range (`.docs/tasks/T-027-min-move-full-range.md`, branch `feature/T-027-min-move-full-range`; Jeff, 2026-12-03, from the T-022 QA walk: in the middle band a servo goes to the farther limit) — with AstrOs.ESP T-013, which changes the move rule; both before the ESP v1.3.0 release regression, so no version gate
 
 Phase C — release:
 - ~~raise `MINIMUM_FIRMWARE_VERSION` to the AstrOs.ESP release carrying its T-009 (planned v1.3.0)~~ → T-014 (per-channel release time, 2026-11-22), together with its config-sync gate

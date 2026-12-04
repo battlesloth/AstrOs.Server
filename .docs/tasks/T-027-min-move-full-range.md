@@ -1,0 +1,101 @@
+# T-027: Allow a min move up to the full position range
+
+<!-- File: .docs/tasks/T-027-min-move-full-range.md. Branch: feature/T-027-min-move-full-range. PR title: "T-027: Allow a min move up to the full position range".
+     Everything above "Implementation checklist" is written and committed BEFORE implementation code.
+     Sizing rules and rationale: .docs/agentic-workflow.md §1. -->
+
+## Context
+
+- **Where it came from.** The T-022 QA walk (2026-12-03). Jeff asked why a random servo span's min move is capped at half the position range: on 0–100 with min move 70, the servo could swing between 70–100 and 0–30.
+- **Why the cap exists.** A servo in the middle band, where neither direction has room for the min move, has no legal move. With min move 70 on 0–100, that's anywhere strictly between 30 and 70.
+  - A span starts wherever the servo last was, which is its home after boot, so it can start in that band.
+  - Half the range is the largest min move that leaves no such band, because the room up plus the room down is the whole range.
+- **Jeff's calls (2026-12-03):**
+  - Allow a min move up to the full range.
+  - In the middle band, the servo goes to the **farther** limit, with a tie picked at random. Normal moves resume from there, where the whole range is room.
+  - Ship it **before AstrOs.ESP v1.3.0**, the first firmware release with random spans. That way no released firmware refuses a min move the server allows, and no firmware-version gate is needed.
+- **What the firmware does today.** It already lands on a limit in the middle band, but always the max one. "Move up" is checked first, the size draw has no room so it returns `minMove`, and the clamp stops the move at `maxPos`.
+  - Its admission check refuses `minMove > range / 2`.
+  - Its order also gets one boundary wrong once the min move is past half. At `current = minPos + minMove` it picks up, though only down has room.
+  - AstrOs.ESP **T-013** changes its move rule and bound. This task changes the server side.
+- **Where the bound lives on the server:**
+  - `astros_vue/src/utils/spanRules.ts`: `validateSpan`'s `MinMoveInvalid` check (around line 455), and the code list's comment (around line 62).
+  - `astros_api/src/scripting/random_span_validation.ts`: `randomSpanProblems` (around line 84). The converter calls it, and an upload with a span it refuses answers 422 (T-026).
+  - `astros_vue/src/locales/enUS.json`: the servo dialog's `span_errors.min_move_invalid`, "Min move must be a whole number from 1 to half the position range."
+  - Tests that pin it:
+    - `spanRules.spec.ts`, the half-range boundary pairs (around lines 625–640);
+    - `random_span_validation.test.ts` (around lines 41 and 76);
+    - `script_converter.test.ts`, the problem text (around line 481).
+  - QA rows: `.docs/qa/random-span-events.md`.
+    - Case 15 step 3 breaks a span with `minMove` 45 on a 20–100 range, which becomes valid.
+    - Case 18's error table has a "Min move 51" row.
+- **Docs.**
+  - Spec: `.docs/specs/20261022-0748-random-span-events-design.md`, § "Each move" and § Validation. In § "Each move", the two forced-direction bullets are marked "(Jeff)".
+  - Protocol: `.docs/protocol.md` § C, which is identical in both repos.
+
+## Contract (pinned — do not change)
+
+- **§ C validation**, the same text in both repos: `1 ≤ minMove ≤ maxPos − minPos` (was `≤ (maxPos − minPos) / 2`). `maxMove` is unchanged: `0` for none, or `minMove ≤ maxMove ≤ maxPos − minPos`.
+- **§ C servo move rule.** The Direction bullet is replaced by this text, the same in AstrOs.ESP T-013:
+
+  > **Direction:** room up is `maxPos − current` and room down is `current − minPos`. If neither has room for `minMove` (possible only when `minMove > (maxPos − minPos) / 2`), the move goes to the farther limit, `maxPos` or `minPos`, and a tie picks at random. That move is shorter than `minMove`, and the next one starts from the limit, where the whole range is room. Otherwise, if only one direction has room for `minMove`, the move takes it. Otherwise, if the current position ≤ `minPos + minMove`, move up; if it is ≥ `maxPos − minMove`, move down; otherwise pick a random direction.
+
+  - **Today's answer is kept up to half.** With `minMove ≤ (maxPos − minPos) / 2` this picks the same direction as today's rule at every position, Jeff's two forced-direction rules included. The only new cases are the middle band and, past half, the boundary today's order gets wrong.
+  - **The other bullets stay as they are:** Size, Clamp, Starting outside the range, and Gap after each move.
+- **What doesn't change:**
+  - the stored payload (`RandomMaestroEvent`);
+  - the wire format (type 6, 13 fields);
+  - the `SpanFieldError` codes;
+  - `validateSpan`'s and `randomSpanProblems`' signatures;
+  - the i18n key names.
+
+  Only the bound and the message texts change.
+- **No migration.** The bound only loosens, so every stored span stays valid.
+
+## Task
+
+- **Protocol.** In `.docs/protocol.md` § C, change the validation bound and the Direction bullet as pinned. AstrOs.ESP T-013 makes the same edit to its copy.
+- **Spec.** Amend § "Each move" and § Validation, with a date and Jeff's call:
+  - the Direction steps;
+  - the Clamp paragraph's "every move is at least `m`", which no longer holds for the move to a limit;
+  - the min move bound.
+- **`validateSpan`.** Report `MinMoveInvalid` when the min move isn't a whole number from 1 to the position range. Update the code's comment too.
+- **`randomSpanProblems`.** Apply the same bound. Its problem text becomes `minMove N is not between 1 and the range (R)`.
+- **`enUS.json`.** `min_move_invalid` becomes "Min move must be a whole number from 1 to the position range."
+- **Tests (TDD).**
+  - In `spanRules.spec.ts` and `random_span_validation.test.ts`, move the boundary pairs from half the range to the range: the range itself is valid and one more is refused. Cover an odd range, and keep the case where a range of 0 still refuses every min move.
+  - Update the converter test's problem text.
+  - Add a servo dialog spec where Min move 70 on 0–100 shows no error and saves.
+  - Sweep the other specs for half-range fixtures.
+- **QA plan (`random-span-events.md`).**
+  - Case 15 step 3 breaks the span with a min move past the range instead (`minMove` 81 on 20–100).
+  - Case 18's row becomes "Min move 101".
+  - Add a new dialog case: a span with Min move 70 on 0–100 saves, reloads and uploads with `skipped: []`.
+
+## Acceptance criteria
+
+- [ ] The dialog and the API accept a min move up to the position range, and refuse one past it with the new message. Boundary pairs pin both ends in both projects.
+- [ ] § C and the spec carry the new bound and the pinned Direction text, the same as AstrOs.ESP T-013's.
+- [ ] A span with Min move 70 on 0–100 saves, reloads and uploads with no skip.
+- [ ] QA cases 15 and 18 are updated, and the new case is added.
+
+## Out of scope
+
+- **The firmware.** AstrOs.ESP T-013 owns it: the move rule, its admission bound, its § C copy, and the bench of a min move above half.
+- **Every other span rule or field,** the hint, and the dialog's defaults (Min move 10).
+- **A firmware-version gate.** Not needed, because both tasks land before v1.3.0 (Jeff).
+
+## Verification
+
+- **Vue tests:** `cd astros_vue && npx vitest run src/utils/__tests__/spanRules.spec.ts src/components/modals/scripter` is green.
+- **API tests:** `cd astros_api && npx vitest run src/scripting` is green.
+- **Gates:** both projects' full gates (CLAUDE.md Pre-commit).
+- **§ C matches the firmware repo's copy.** Once AstrOs.ESP T-013 has landed, this prints nothing: `diff <(sed -n '/^## C\./,/^## D\./p' .docs/protocol.md) <(sed -n '/^## C\./,/^## D\./p' ../AstrOs.ESP/.docs/protocol.md)`.
+- **By hand, on a dev-DB copy:** the new QA case. A span with Min move 70 on 0–100 saves, reloads, and uploads with `skipped: []`.
+- **Joint:** the release regression's random-span bench runs a min move above half once T-013 is flashed. AstrOs.ESP T-013 adds that step.
+
+## Implementation checklist
+
+<!-- Added when work STARTS, not at authoring time. Check off + commit as work proceeds. -->
+
+- [ ]
