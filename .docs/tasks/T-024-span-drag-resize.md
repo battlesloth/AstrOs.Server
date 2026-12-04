@@ -23,8 +23,11 @@
 - **Timeline bounds:** every drag stops at 0 and 600 s.
 - **Edits reach the store** the way today's drag does: on every pointer move, and once on release.
 
+- **From the T-023 QA walk (Jeff, 2026-12-04, case 25): the drag flag outlives a drag released off its row.** `hasEventBoxDragged` is set by a point box drag and cleared by the next point box press, left tap on a row (all rows share it), or, since T-023, left tap on a bar. Pixi sends the release's tap to the nearest container holding both the press and the release, so a drag released over another lane, the channel list or outside the canvas reaches no handler that clears it, and the next "add event" click on empty lane is swallowed (reproduced headless: the first click does nothing, the second opens Add). Bars aren't affected. Older than T-023; Jeff chose to fix it here, since bar drags will share the flag.
+
 ## Task
 
+- **The drag flag:** clear `hasEventBoxDragged` when a drag ends, in `endEventBoxDrag`, a tick later (`setTimeout`), as `hasDragged` is, so a release on its own row still doesn't add an event while one released elsewhere leaves nothing behind. A test for both, mutation-checked, and a QA step: drag a point and release it over another lane, then click empty lane once; Add opens.
 - **The drag modes** in `useEventBoxes.ts`, `PixiSpanEvent` and the point box: body, start edge, end edge and point. Hit-testing for the edges, and the cursor changes.
 - **Pure logic stays in T-021's helpers.** A small `spanDragMode(localX: number, barWidthPx: number): 'body' | 'start' | 'end'` in `utils/spanRules.ts` gets a unit test for the 8 px zones and the 24 px threshold.
 - **QA:** `.docs/qa/random-span-events.md` gains the drag cases:

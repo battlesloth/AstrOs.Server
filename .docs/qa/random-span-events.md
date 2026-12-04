@@ -456,7 +456,7 @@ T-023: a span draws as a bar from its start to its end, with the random glyph, t
 6. Press the left button on a bar, drag a little sideways while staying on the bar, and release.
 7. **Pass:** the bar doesn't move (spans can't be dragged until T-024). Its dialog opens on release, as a click does. Close.
 8. Drag the servo point at 35 s (case 24) a few seconds to the right, and release it over a different lane, off its own row. It moves along its own lane. Then click a bar once.
-9. **Pass:** the bar's dialog opens on that first click. Close. (Before the fix, a drag released off its row left a flag set that swallowed the next click on a bar.)
+9. **Pass:** the bar's dialog opens on that first click. Close. (Before the fix, a drag released off its row left a flag set that swallowed the next click on a bar.) A first click on empty lane after such a drop still does nothing, and the second opens Add: the row clears the leftover flag instead of adding. That's older than T-023, and T-024 fixes it.
 10. Save the script.
 11. **Pass:** the count from step 1 is unchanged: no click on a bar added an event. (Step 8's drag only moved a point.)
 
