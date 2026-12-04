@@ -57,4 +57,20 @@
 
 ## Implementation checklist
 
-<!-- Added when work starts. -->
+- [ ] `utils/spanSummary.ts` + `utils/__tests__/spanSummary.spec.ts` (TDD), with the copy under `scripter_view.span_summary` in `enUS.json`
+  - Kind comes from the event: `GENERIC_GPIO` → GPIO; `MAESTRO` → servo when the payload's `isServo` is true, otherwise GPIO (digital Maestro); any other sub-type → plain "Random"
+  - Both gaps in a range share one decimal count, the fewest (1–3) that shows each exactly: "0.4–2.0", "0.05–0.40"
+  - A blank max move reads "move ≥15%"; a value that isn't a number reads "?"
+- [ ] `utils/spanBarLayout.ts` + spec (TDD): the bar's x and width, which parts fit at a width (icon zone, summary), and the servo band's top and bottom
+- [ ] `pixiComponents/assets/random.svg` (a die, in the house style: white fill, black 33.33 stroke, 256 viewBox), registered in `assetLoader.ts`
+- [ ] `pixiComponents/pixiSpanEvent.ts`: background, servo band, icon zone (die + servo, or up/down arrows), summary wrapped to at most 3 lines with `...`; idempotent `destroy()`; `rebuild()`; `updatePosition(timelineWidth)` relays the content out only when the width changes; a generation guard so an icon load that is still in flight during `rebuild()` can't add a stale icon
+- [ ] `useEventBoxes`: a box map of `PixiChannelEvent | PixiSpanEvent`
+  - add: spans go under the row's point boxes, so a point on a span's end stays on top
+  - remove and channel removal: both kinds
+  - rebuild: replaces the box when an edit turns a point into a span or back
+  - positions: a span's x and width on every zoom
+  - a bar's tap: consumed; left button only (a middle-button pan over a bar doesn't open it); no pointerdown, so no drag until T-024
+  - `isDraggingTimeline` moves to a composable parameter, since rebuild can now create a point box
+- [ ] `AstrosPixiView.vue`: pass `spanSummary` with `t` and `isDraggingTimeline`
+- [ ] QA cases in `.docs/qa/random-span-events.md`
+- [ ] Verification: vitest, format + lint, build; by hand in the scripter
