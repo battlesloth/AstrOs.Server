@@ -559,21 +559,22 @@ function createZoomButtons() {
   const canvasWidth = app.value.screen.width;
   const positions = getZoomButtonPositions(canvasWidth);
 
-  // Create buttons (minus on left, plus on right)
-  minusButton.value = createCircularButton(
+  // Each button at its own slot, as updateZoomButtonPositions places them
+  // after a resize (getZoomButtonPositions sets the order)
+  plusButton.value = createCircularButton(
     positions.plus.x,
     positions.plus.y,
     positions.radius,
-    drawMinusIcon,
-    () => zoom('out'),
+    drawPlusIcon,
+    () => zoom('in'),
   );
 
-  plusButton.value = createCircularButton(
+  minusButton.value = createCircularButton(
     positions.minus.x,
     positions.minus.y,
     positions.radius,
-    drawPlusIcon,
-    () => zoom('in'),
+    drawMinusIcon,
+    () => zoom('out'),
   );
 
   uiLayer.value.addChild(plusButton.value as unknown as Container);
@@ -1214,6 +1215,7 @@ function getZoomButtonPositions(canvasWidth: number) {
   const rightMargin = VERTICAL_SCROLL_BAR_WIDTH + 10;
   const topMargin = SCROLL_BAR_HEIGHT + 10;
 
+  // Plus on the left, minus on the right
   return {
     plus: {
       x: canvasWidth - rightMargin - buttonRadius * 4 - buttonSpacing,
