@@ -386,7 +386,7 @@ This is the "click just left of a bar" case: lane clicks round to 0.1 s, so a cl
 
 ## Timeline bar
 
-T-023: a span draws as a bar from its start to its end, with the random glyph, the channel-type icon, a written-out summary and, for a servo, a band showing its position range. Clicking a bar opens its dialog.
+T-023: a span draws as a bar from its start to its end, with the random glyph, the channel-type icon, a written-out summary and, for a servo, a band showing its position range. A bar is never drawn narrower than 40 px; past a shorter span's true end it is greyed out, with a dark line at the true end. Clicking a bar opens its dialog.
 
 - **Script.** Use the case 16 script. After case 17 its digital span is a point at 30 s, which case 26 uses, so case 22 adds a digital span at 40 s. Case 27 also needs a second script with spans.
 - **Console.** Open DevTools → Console with "Preserve log" on before case 22, and keep it open through case 27.
@@ -409,15 +409,23 @@ T-023: a span draws as a bar from its start to its end, with the random glyph, t
 9. **Pass:** the summary ends "· move ≥10%", and the band narrows to the middle fifth of the bar.
 10. **Fail:** a raw key such as `scripter_view.span_summary.servo`, a bar centred on its start, or a band on a GPIO bar.
 
-### 23. Bars follow every zoom level
+### 23. Bars follow every zoom level, and a short span is still drawn 40 px wide
 
-1. Zoom out one level at a time to the farthest (the − button, or Ctrl + wheel), then back in to the closest.
-2. **Pass:** at every level, each bar's left edge stays at its start time and its right edge at its end time. Where a time has no tick, it sits between the ticks in proportion. Point boxes keep their size and stay centred on their times.
-3. **Pass:** as a bar narrows:
+1. At the closest zoom, click the servo lane in empty space at about 45 s, choose Random, set Start 45, End 45.3 and Max 0.3, and save. (The default Max of 1 s was sized for the default 5 s span, and a max gap longer than the span is refused.)
+2. **Pass:** the 0.3 s span is only 18 px long, so its bar is drawn 40 px wide:
+   - the die and the servo icon, with no text, no band and no grey line beside the icons;
+   - the first 18 px are the usual light box. Past 45.3 s the bar is greyed out (see-through), with a dark line at 45.3 s;
+   - a click anywhere on it, the greyed-out part included, opens its dialog. Close.
+   - The greyed-out part takes the clicks that empty lane would: at this zoom you can't add a point there, on the span's end time included, by clicking. Zoom in, or click past the bar and type the time. (A trade-off of the minimum width; note it if it gets in the way.)
+3. Zoom out one level at a time to the farthest (the − button, or Ctrl + wheel), then back in to the closest.
+4. **Pass:** at every level, each bar's left edge stays at its start time and its right edge at its end time, unless the span is shorter than 40 px: then the bar stays 40 px wide and its dark line marks the end time. Where a time has no tick, it sits between the ticks in proportion. Point boxes keep their size and stay centred on their times.
+5. **Pass:** as a bar narrows:
    - the summary wraps onto up to three lines, and the last line ends in "..." when the text is cut;
-   - below about 80 px the text hides;
-   - below 40 px the icons and the grey line hide too, leaving the box (and, for a servo, its band).
-4. **Fail:** a bar left at an earlier level's width or place, text spilling past a bar's right edge, or an icon drawn outside a narrow bar.
+   - below about 80 px the text hides, and a servo bar's band narrows with the room past the icons;
+   - below about 48 px the grey line beside the icons hides;
+   - the icons always show. No bar gets narrower than 40 px: once its span is shorter than that, the greyed-out part and the dark line appear.
+6. **Pass:** where a short bar now reaches over a later event, a point box stays on top and opens its own dialog. Case 19's 0.3 s GPIO span at 40 s is hidden under its point at 40.3 s at the closest zoom. From the second level out, a few px of its greyed-out part (1 px at the second level, about 9 px at the farthest) show right of the point box, and a click there opens the span.
+7. **Fail:** a bar left at an earlier level's width or place, text spilling past a bar's right edge, an icon drawn outside a bar, a bar narrower than 40 px, or a greyed-out part on a bar at least as long as its span.
 
 ### 24. A point on a span's end stays on top
 
@@ -485,11 +493,11 @@ T-023: a span draws as a bar from its start to its end, with the random glyph, t
 - The bar (T-023; `spanSummary.spec.ts`, `spanBarLayout.spec.ts`):
   - The summary comes from the real `enUS` strings, so a missing key fails the spec. A Maestro span reads as a servo span only when its payload's `isServo` is true; a digital one reads like a GPIO span. A sub-type with no span payload reads "Random".
   - Both gaps in a range share the fewest decimals, from 1 to 3, that show each exactly: 0.1–1.0, 0.45–2.00, 0.125–0.500. A blank or missing max move reads "≥"; a value that isn't a number (a hand edit) reads "?", and so does every value of a span with no payload.
-  - A bar's left edge is its start, with no centring, and its width is (end − start) / 600 × the timeline's width at each zoom. A span ending at 600 s ends at the timeline's edge. An end before the start draws no width rather than a negative one.
-  - The icons need 40 px and the summary 80 px. The band runs from max position (top) to min position, and positions outside 0–100 % are clamped. A range that isn't two finite numbers with the min below the max draws no band: a min at or above the max (0–0 among them), or a position that isn't a number.
+  - A bar's left edge is its start, with no centring, and its span is (end − start) / 600 × the timeline's width long at each zoom. A span ending at 600 s has its true end at the timeline's edge; a short one is drawn past it, as a point box at 600 s is. A bar is drawn at least 40 px wide, keeping its span's own length for the true-end mark. An end before the start has no length, not a negative one, and draws at the minimum.
+  - The icons always fit. The grey line beside them needs 48 px, and the summary 80 px. The band runs from max position (top) to min position, and positions outside 0–100 % are clamped. A range that isn't two finite numbers with the min below the max draws no band: a min at or above the max (0–0 among them), or a position that isn't a number.
   - A summary wrapped past three lines keeps two and cuts the rest onto the third, ending in "..." with no space before it (`limitLines`). A gap that isn't whole ms (a hand edit) is read as the whole ms the API sends: 2009.9999999999998 ms reads 2.01 s.
   - The timeline (`useEventBoxes.spec.ts`, with stand-in boxes): a span gets a bar and a point a box, and an event with no `endTime` is a point. A bar is built for the current width and its lane's type, and goes under the row's point boxes. An edit that turns a point into a span, or back, swaps the box in the same slot, on the same lane type, and destroys the old one; a point box made that way still starts no drag while the timeline pans. A zoom resizes every channel's bars. Removing a span or its channel destroys only its bars and boxes. A middle or right tap on a bar opens nothing but still stops the row adding an event. A left tap opens it even with a point box's drag flag left set, and clears the flag.
-  - The bar itself (`pixiSpanEvent.spec.ts`, the real class with text measuring and icon loads stubbed): its place and width, what shows at 30, 60 and 300 px, the wrapped summary's room, the band's bounds (from the icon zone, or the left edge once the icons hide), the icons for each lane, and the tap. An icon load in flight during a rebuild or a destroy adds nothing; a failed load, or one Pixi resolves as nothing, is logged by name. A destroy, as `useEventBoxes` and a row's cascade do it (`{ children: true }`) or as `destroy(true)`, and a rebuild free the drawings' GPU data but not the icons' textures, which every bar and box shares through the Assets cache. A destroyed bar ignores a zoom, a rebuild and a second destroy.
+  - The bar itself (`pixiSpanEvent.spec.ts`, the real class with text measuring and icon loads stubbed): its place and width; what shows when a 5 s span is 12.5 px (drawn 40 px, greyed out past its true end, with only the true length filled, a line at the true end, and the greyed-out part under the border), 60 px and 300 px; a bar at the minimum width laid out again, without stacking old drawings, when only its span's length changes; the wrapped summary's room; the band's bounds (from the icon zone, and none at the minimum width); the icons for each lane; and the tap. An icon load in flight during a rebuild or a destroy adds nothing; a failed load, or one Pixi resolves as nothing, is logged by name. A destroy, as `useEventBoxes` and a row's cascade do it (`{ children: true }`) or as `destroy(true)`, and a rebuild free the drawings' GPU data but not the icons' textures, which every bar and box shares through the Assets cache. A destroyed bar ignores a zoom, a rebuild and a second destroy.
 - Every validation range in `.docs/protocol.md` § C has a boundary pair (`random_span_validation.test.ts`).
 - Gaps and span lengths are rounded to whole ms before validation and sending: a 2.01 s gap is sent as `2010`, and a 16.1 → 16.2 s span with a 100 ms min gap is valid (`script_converter.test.ts`).
 - A span is skipped with a warning, and other locations still convert, when (`script_converter.test.ts`; the code each case maps to follows it, and the `skippedSpans` tests pin at least one case per code):

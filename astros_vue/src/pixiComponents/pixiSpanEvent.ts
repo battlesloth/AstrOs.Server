@@ -22,7 +22,8 @@ import { wrapText } from './helpers';
 // spec .docs/specs/20261022-0748-random-span-events-design.md § The bar,
 // mockup option A). The icon zone holds the random glyph and the
 // channel-type icon, the summary is written out beside it, and a bar on a
-// servo lane shades its min–max position range.
+// servo lane shades its min–max position range. A bar is at least as wide
+// as its icon zone; past a shorter span's true end it is greyed out.
 
 export interface PixiSpanEventOptions {
   // Only a span gets a bar (isSpanEvent).
@@ -44,6 +45,10 @@ const TEXT_COLOR = 0x222222;
 const TEXT_SIZE = 12;
 const TEXT_TOP = 6;
 const MAX_TEXT_LINES = 3;
+// The part of a bar drawn past its span's true end (a span shorter than
+// the minimum width): the box colour, see-through, so it reads as greyed
+// out against the dark row.
+const EXTENSION_ALPHA = 0.45;
 const BAND_COLOR = 0x3b82f6;
 const BAND_FILL_ALPHA = 0.18;
 const BAND_LINE_ALPHA = 0.7;
@@ -72,7 +77,9 @@ export class PixiSpanEvent extends Container {
   readonly scriptChannelType: ScriptChannelType;
   readonly boxHeight: number;
   private readonly options: PixiSpanEventOptions;
+  // The widths last laid out: drawn, and the span's own (spanBarGeometry).
   private laidOutWidth = 0;
+  private laidOutSpanWidth = 0;
   private timelineWidth: number;
   private isDestroyed = false;
   // Bumped by rebuild(), so an icon load still in flight from the old
@@ -80,6 +87,7 @@ export class PixiSpanEvent extends Container {
   private contentGeneration = 0;
   private summary = '';
   // Set by setContainerContent(), which the constructor calls.
+  private extension!: Graphics;
   private background!: Graphics;
   private band: Graphics | null = null;
   private divider!: Graphics;
@@ -116,15 +124,17 @@ export class PixiSpanEvent extends Container {
   /**
    * Places and sizes the bar from the span's times for a timeline width.
    * Called on every zoom and after an edit. The content is laid out again
-   * only when the width changes.
+   * only when the drawn width or the span's own width changes: a bar at
+   * its minimum width keeps its width while its true end moves.
    */
   updatePosition(timelineWidth: number) {
     if (this.isDestroyed) return;
     this.timelineWidth = timelineWidth;
-    const { x, width } = this.geometry();
+    const { x, width, spanWidth } = this.geometry();
     this.x = x;
-    if (width !== this.laidOutWidth) {
+    if (width !== this.laidOutWidth || spanWidth !== this.laidOutSpanWidth) {
       this.laidOutWidth = width;
+      this.laidOutSpanWidth = spanWidth;
       this.layout();
     }
   }
@@ -189,64 +199,85 @@ export class PixiSpanEvent extends Container {
   private setContainerContent() {
     this.summary = this.options.summarize(this.scriptEvent);
 
-    this.background = new Graphics();
-    this.band = this.isServoLane() ? new Graphics() : null;
+    this.extension = new Graphics({ label: 'extension' });
+    this.background = new Graphics({ label: 'background' });
+    this.band = this.isServoLane() ? new Graphics({ label: 'band' }) : null;
 
-    this.divider = new Graphics();
+    this.divider = new Graphics({ label: 'divider' });
     this.divider
       .moveTo(SPAN_ICON_ZONE_WIDTH, INSET)
       .lineTo(SPAN_ICON_ZONE_WIDTH, this.boxHeight - INSET)
       .stroke({ width: 1, color: DIVIDER_COLOR });
 
-    this.icons = new Container();
+    this.icons = new Container({ label: 'icons' });
     this.loadIcons();
 
     this.summaryText = new Text({
+      label: 'summary',
       text: '',
       style: new TextStyle({ fontFamily: 'Arial', fontSize: TEXT_SIZE, fill: TEXT_COLOR }),
     });
     this.summaryText.y = TEXT_TOP;
 
-    this.addChild(this.background);
+    // The extension goes under the background, so the border stays dark
+    // all the way round.
+    this.addChild(this.extension, this.background);
     if (this.band) this.addChild(this.band);
     this.addChild(this.divider, this.icons, this.summaryText);
 
-    const { x, width } = this.geometry();
+    const { x, width, spanWidth } = this.geometry();
     this.x = x;
     this.laidOutWidth = width;
+    this.laidOutSpanWidth = spanWidth;
     this.layout();
   }
 
   // Draws the parts that depend on the width, and hides what doesn't fit.
   private layout() {
-    const parts = spanBarParts(this.boxWidth);
+    const width = this.laidOutWidth;
+    const spanWidth = Math.min(this.laidOutSpanWidth, width);
+    const widened = spanWidth < width;
+    const parts = spanBarParts(width);
 
-    this.background
-      .clear()
-      .rect(0, 0, this.boxWidth, this.boxHeight)
-      .fill(BOX_COLOR)
-      .stroke({ width: 2, color: BORDER_COLOR });
+    // Past the span's true end: greyed out, with a dark line at the end.
+    this.extension.clear();
+    this.extension.visible = widened;
+    if (widened) {
+      this.extension
+        .rect(spanWidth, 0, width - spanWidth, this.boxHeight)
+        .fill({ color: BOX_COLOR, alpha: EXTENSION_ALPHA });
+    }
 
-    this.drawBand(parts.contentLeft);
+    this.background.clear();
+    if (spanWidth > 0) this.background.rect(0, 0, spanWidth, this.boxHeight).fill(BOX_COLOR);
+    this.background.rect(0, 0, width, this.boxHeight).stroke({ width: 2, color: BORDER_COLOR });
+    if (widened) {
+      this.background
+        .moveTo(spanWidth, 0)
+        .lineTo(spanWidth, this.boxHeight)
+        .stroke({ width: 2, color: BORDER_COLOR });
+    }
 
-    this.divider.visible = parts.icons;
-    this.icons.visible = parts.icons;
+    this.drawBand();
 
-    this.summaryText.visible = parts.textWidth > 0;
-    if (this.summaryText.visible) {
-      this.summaryText.x = parts.textX;
+    this.divider.visible = parts.divider;
+
+    this.summaryText.visible = parts.text !== null;
+    if (parts.text) {
+      this.summaryText.x = parts.text.x;
       this.summaryText.text = wrapText(
         this.summary,
         this.summaryText.style,
-        parts.textWidth,
+        parts.text.width,
         MAX_TEXT_LINES,
       );
     }
   }
 
   // The servo's min–max position range, 100 % at the top, across the bar
-  // after the icon zone, or across the whole bar once the icons hide.
-  private drawBand(left: number) {
+  // after the icon zone. A bar at its minimum width is all icon zone, so it
+  // has none.
+  private drawBand() {
     if (!this.band) return;
     this.band.clear();
 
@@ -257,7 +288,7 @@ export class PixiSpanEvent extends Container {
       INSET,
       this.boxHeight - 2 * INSET,
     );
-    const start = Math.max(left, 1);
+    const start = SPAN_ICON_ZONE_WIDTH;
     const end = this.boxWidth - 1;
     if (!y || end <= start) return;
 

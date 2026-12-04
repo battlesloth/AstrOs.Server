@@ -61,9 +61,9 @@
   - Kind comes from the event: `GENERIC_GPIO` → GPIO; `MAESTRO` → servo when the payload's `isServo` is true, otherwise GPIO (digital Maestro); any other sub-type → plain "Random"
   - Both gaps in a range share one decimal count, the fewest (1–3) that shows each exactly: "0.4–2.0", "0.05–0.40"
   - A blank max move reads "move ≥15%"; a value that isn't a number reads "?"
-- [x] `utils/spanBarLayout.ts` + spec (TDD): the bar's x and width, which parts fit at a width (icon zone, summary), the servo band's top and bottom (drawn only for two finite positions with the min below the max), and `limitLines` for the wrapped summary
+- [x] `utils/spanBarLayout.ts` + spec (TDD): the bar's x and width, which parts fit at a width (the divider and the summary; the icons always do), the servo band's top and bottom (drawn only for two finite positions with the min below the max), and `limitLines` for the wrapped summary
 - [x] `pixiComponents/assets/random.svg` (a die, in the house style: white fill, black 33.33 stroke, 256 viewBox), registered in `assetLoader.ts`
-- [x] `pixiComponents/pixiSpanEvent.ts`: background, servo band, icon zone (die + servo, or up/down arrows), summary wrapped to at most 3 lines with `...`; idempotent `destroy()`; `rebuild()`; `updatePosition(timelineWidth)` lays the content out again only when the width changes; a generation guard so an icon load that is still in flight during `rebuild()` can't add a stale icon; an icon that loads as `null` is logged, not drawn; a destroy or rebuild frees the Graphics' GPU data (`context: true`) and never the icons' shared textures, even for `destroy(true)`
+- [x] `pixiComponents/pixiSpanEvent.ts`: background, servo band, icon zone (die + servo, or up/down arrows), summary wrapped to at most 3 lines with `...`; idempotent `destroy()`; `rebuild()`; `updatePosition(timelineWidth)` lays the content out again only when the drawn width or the span's own width changes; a generation guard so an icon load that is still in flight during `rebuild()` can't add a stale icon; an icon that loads as `null` is logged, not drawn; a destroy or rebuild frees the Graphics' GPU data (`context: true`) and never the icons' shared textures, even for `destroy(true)`
   - spec of the real class (`pixiComponents/__tests__/pixiSpanEvent.spec.ts`), each guard mutation-checked
 - [x] `useEventBoxes`: a box map of `PixiChannelEvent | PixiSpanEvent`
   - add: spans go under the row's point boxes, so a point on a span's end stays on top
@@ -75,14 +75,15 @@
   - spec with stand-in boxes (`composables/__tests__/useEventBoxes.spec.ts`), each branch mutation-checked
 - [x] `AstrosPixiView.vue`: pass `spanSummary` with `t` and `isDraggingTimeline`
 - [x] QA cases in `.docs/qa/random-span-events.md` (22–27, and cases 16, 17 and 20 updated for the bar)
-- [ ] Minimum width (amended 2026-12-04): `spanBarGeometry` returns the drawn width (at least 40 px) and the span's true width; the bar greys out the part past the true end, with a line there, and lays out again when either width changes; the icons always show, and the divider only when there's room past the icon zone
+- [x] Minimum width (amended 2026-12-04): `spanBarGeometry` returns the drawn width (at least 40 px) and the span's true width; the bar greys out the part past the true end, with a line there, and lays out again when either width changes; the icons always show, and the divider only when there's room past the icon zone
 - [ ] Verification: vitest, format + lint, build; by hand in the scripter
+  - After the minimum width, the same run again at every zoom (no console errors), with a 4× screenshot of a widened bar at the farthest zoom: the light true part, the line at the true end, the greyed-out part to 40 px.
   - Before the walk, a headless Chromium run against a stubbed API stepped through every zoom level, from the closest (index 0 of `ZOOM_LEVELS`) to the farthest (index 11), with screenshots checked at 0, 3 and 11. It also covered a tap on each kind of bar, a point on a span's end, middle and right clicks, point → span → point, removing a span and a channel, and leaving and returning. No console errors.
 
-Notes against the Contract (for Jeff's review; the Contract is unchanged):
+Notes against the Contract (for Jeff's review; the Contract stands as written, with the minimum width amended into it):
 
 - **`endTime != null`, not `!== null`.** A span is read with the shared `isSpanEvent` (`utils/spanRules.ts`), as the API, `spanRules` and the dialogs read it, so an event object that lacks `endTime` stays a point instead of becoming a zero-width bar. The API always returns `endTime` (null for a point), so it's the same result for every event it sends.
-- **"Truncates when narrow".** The summary wraps onto up to three lines, the last ending in "..." when cut (the mockup shows two lines). It hides below 80 px, and the icons hide below 40 px (QA case 23).
+- **"Truncates when narrow".** The summary wraps onto up to three lines, the last ending in "..." when cut (the mockup shows two lines). It hides below 80 px. Bars are at least 40 px wide (the amended Contract), so the icons always show (QA case 23).
 - **Left tap only.** "As event boxes do" would open on any button, since a point box's tap doesn't check one. A bar opens on a left tap only, so a right click or a middle-button pan that starts and ends on it opens nothing. It still consumes every tap.
 - **Signatures.** `useEventBoxes` gains `isDraggingTimeline` and `summarizeSpan`, and `addEventBox` loses its `isDraggingTimeline` argument. The only caller is `AstrosPixiView.vue`.
 - **Where the bar's kind comes from.** The icon and band follow the lane's channel type, and the summary follows the payload's `isServo`, through `spanSummary(event, t)`. The two can disagree after a Maestro channel is switched between servo and digital. That's in the `PLAN.md` Backlog, for Jeff to choose one source.

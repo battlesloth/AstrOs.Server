@@ -4,6 +4,9 @@
 
 // The left zone holding the random glyph and the channel-type icon.
 export const SPAN_ICON_ZONE_WIDTH = 40;
+// A bar is never drawn narrower than its icon zone, so a short span can be
+// seen, clicked and told apart from a point (Jeff, 2026-12-04).
+const SPAN_MIN_WIDTH = SPAN_ICON_ZONE_WIDTH;
 // Space between the summary and the icon zone, and the bar's right edge.
 const SPAN_TEXT_PADDING_X = 8;
 // Narrower than this, the summary is hidden rather than cut to "...".
@@ -12,22 +15,25 @@ const SPAN_MIN_TEXT_WIDTH = 24;
 export interface SpanBarGeometry {
   // The span's start in pixels: a bar is not centred, as a point box is.
   x: number;
+  // The width drawn: the span's, but at least SPAN_MIN_WIDTH.
   width: number;
+  // The span's own length in pixels, where its true end is. Less than
+  // width when the bar is drawn wider than the span.
+  spanWidth: number;
 }
 
-// Which parts of the bar fit at a width.
+// Which parts of the bar fit at a width. The icon zone always does.
 export interface SpanBarParts {
-  // The icon zone and its divider.
-  icons: boolean;
-  // Where the servo band starts: after the icon zone, when it shows.
-  contentLeft: number;
-  textX: number;
-  // Room for the summary; 0 hides it.
-  textWidth: number;
+  // The line between the icon zone and the rest, once there is room past
+  // the zone; at the minimum width it would sit on the right border.
+  divider: boolean;
+  // Where the summary goes, or null when it doesn't fit.
+  text: { x: number; width: number } | null;
 }
 
-// Times in seconds, like ScriptEvent.time; width is (end − start) /
-// duration × timeline width.
+// Times in seconds, like ScriptEvent.time; a span's length in pixels is
+// (end − start) / duration × timeline width. An end before the start (only
+// a hand edit makes one) has no length, and still draws at the minimum.
 export function spanBarGeometry(
   start: number,
   end: number,
@@ -35,20 +41,16 @@ export function spanBarGeometry(
   durationS: number,
 ): SpanBarGeometry {
   const pxPerS = timelineWidth / durationS;
-  return { x: start * pxPerS, width: Math.max(0, (end - start) * pxPerS) };
+  const spanWidth = Math.max(0, (end - start) * pxPerS);
+  return { x: start * pxPerS, width: Math.max(SPAN_MIN_WIDTH, spanWidth), spanWidth };
 }
 
 export function spanBarParts(width: number): SpanBarParts {
   const textX = SPAN_ICON_ZONE_WIDTH + SPAN_TEXT_PADDING_X;
-  if (width < SPAN_ICON_ZONE_WIDTH) {
-    return { icons: false, contentLeft: 0, textX, textWidth: 0 };
-  }
   const room = width - textX - SPAN_TEXT_PADDING_X;
   return {
-    icons: true,
-    contentLeft: SPAN_ICON_ZONE_WIDTH,
-    textX,
-    textWidth: room >= SPAN_MIN_TEXT_WIDTH ? room : 0,
+    divider: width >= textX,
+    text: room >= SPAN_MIN_TEXT_WIDTH ? { x: textX, width: room } : null,
   };
 }
 

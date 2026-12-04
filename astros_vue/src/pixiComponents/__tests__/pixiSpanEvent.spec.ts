@@ -107,16 +107,16 @@ function makeBar(overrides: Partial<PixiSpanEventOptions> = {}) {
   });
 }
 
-// The bar's parts, found by kind: Graphics are the background, the band
-// (servo lanes only) and the divider, in that order.
+// The bar's parts, by their Pixi labels.
 function partsOf(bar: PixiSpanEvent) {
-  const graphics = bar.children.filter((child) => child instanceof Graphics) as Graphics[];
   return {
-    graphics,
-    band: graphics.length === 3 ? graphics[1]! : null,
-    divider: graphics[graphics.length - 1]!,
-    icons: bar.children.find((child) => child.constructor === Container) as Container,
-    text: bar.children.find((child) => child instanceof Text) as Text,
+    graphics: bar.children.filter((child) => child instanceof Graphics) as Graphics[],
+    background: bar.getChildByLabel('background') as Graphics,
+    extension: bar.getChildByLabel('extension') as Graphics,
+    band: bar.getChildByLabel('band') as Graphics | null,
+    divider: bar.getChildByLabel('divider') as Graphics,
+    icons: bar.getChildByLabel('icons') as Container,
+    text: bar.getChildByLabel('summary') as Text,
   };
 }
 
@@ -152,16 +152,76 @@ describe('PixiSpanEvent', () => {
 
   describe('what fits', () => {
     it.each([
-      // 5 s at 6 px/s, 12 px/s and 60 px/s.
-      ['30 px: no icons, no summary', 3600, false, false],
-      ['60 px: icons, no summary', 7200, true, false],
-      ['300 px: icons and the summary', 36000, true, true],
-    ])('%s', (_case, timelineWidth, icons, text) => {
-      const parts = partsOf(makeBar({ timelineWidth }));
+      // 5 s at 2.5 px/s, 12 px/s and 60 px/s.
+      ['12.5 px, drawn 40 px: icons only, past its end greyed out', 1500, 40, false, false, true],
+      ['60 px: icons and the divider', 7200, 60, true, false, false],
+      ['300 px: icons, the divider and the summary', 36000, 300, true, true, false],
+    ])('%s', (_case, timelineWidth, width, divider, text, extension) => {
+      const bar = makeBar({ timelineWidth });
+      const parts = partsOf(bar);
 
-      expect(parts.icons.visible).toBe(icons);
-      expect(parts.divider.visible).toBe(icons);
+      expect(bar.boxWidth).toBe(width);
+      expect(parts.icons.visible).toBe(true);
+      expect(parts.divider.visible).toBe(divider);
       expect(parts.text.visible).toBe(text);
+      expect(parts.extension.visible).toBe(extension);
+    });
+
+    it('greys out the part past the span’s true end', () => {
+      const { extension } = partsOf(makeBar({ timelineWidth: 1500 }));
+
+      // 5 s at 2.5 px/s ends 12.5 px in; the bar is drawn to 40 px.
+      expect(extension.bounds.minX).toBeCloseTo(12.5);
+      expect(extension.bounds.maxX).toBeCloseTo(40);
+    });
+
+    // What the background drew: its fills' right edges, and each line's left
+    // and right edges (the border, then the true-end line when there is one).
+    function backgroundDrawing(bar: PixiSpanEvent) {
+      const instructions = partsOf(bar).background.context.instructions;
+      return {
+        fillRight: instructions.flatMap((i) =>
+          i.action === 'fill' ? [i.data.path.bounds.maxX] : [],
+        ),
+        lines: instructions.flatMap((i) =>
+          i.action === 'stroke' ? [[i.data.path.bounds.minX, i.data.path.bounds.maxX]] : [],
+        ),
+      };
+    }
+
+    it('fills only the span’s own length, and draws a line at its true end', () => {
+      expect(backgroundDrawing(makeBar({ timelineWidth: 1500 }))).toEqual({
+        fillRight: [12.5],
+        lines: [
+          [0, 40],
+          [12.5, 12.5],
+        ],
+      });
+    });
+
+    it('fills a bar as long as its span, with no line', () => {
+      expect(backgroundDrawing(makeBar())).toEqual({ fillRight: [300], lines: [[0, 300]] });
+    });
+
+    it('draws the greyed-out part under the background, so the border stays dark', () => {
+      const bar = makeBar({ timelineWidth: 1500 });
+      const { extension, background } = partsOf(bar);
+      expect(bar.getChildIndex(extension)).toBeLessThan(bar.getChildIndex(background));
+    });
+
+    it('lays out again when only the span’s length changes, at the minimum width', () => {
+      const bar = makeBar({ timelineWidth: 1500 });
+
+      // Longer, so a greyed-out part left from the old layout would still
+      // reach back to 12.5 px.
+      bar.scriptEvent.endTime = 16;
+      bar.updatePosition(1500);
+
+      const { extension } = partsOf(bar);
+      expect(bar.boxWidth).toBe(40);
+      expect(extension.bounds.minX).toBeCloseTo(15);
+      expect(extension.context.instructions).toHaveLength(1);
+      expect(backgroundDrawing(bar).lines[1]).toEqual([15, 15]);
     });
 
     it('wraps the summary to the room beside the icons, on up to three lines', () => {
@@ -198,9 +258,9 @@ describe('PixiSpanEvent', () => {
       expect(band!.bounds.maxY).toBeCloseTo(66.9);
     });
 
-    it('runs from the bar’s left edge once the icons hide', () => {
-      const { band } = partsOf(makeBar({ timelineWidth: 3600 }));
-      expect(band!.bounds.minX).toBeCloseTo(0.5);
+    it('draws nothing on a bar at its minimum width, which is all icon zone', () => {
+      const { band } = partsOf(makeBar({ timelineWidth: 1500 }));
+      expect(band!.context.instructions).toHaveLength(0);
     });
 
     it('draws nothing for a range with no width', () => {
@@ -216,7 +276,6 @@ describe('PixiSpanEvent', () => {
           scriptChannelType: ScriptChannelType.GPIO,
         }),
       );
-      expect(parts.graphics).toHaveLength(2);
       expect(parts.band).toBeNull();
     });
   });

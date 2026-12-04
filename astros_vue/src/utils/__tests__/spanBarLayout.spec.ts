@@ -8,48 +8,72 @@ describe('spanBarGeometry', () => {
   it.each([
     ['closest zoom', 36000, 600, 300],
     ['second zoom level', 18000, 300, 150],
+    ['tenth zoom level', 2000, 33.33, 16.67],
     ['farthest zoom', 1500, 25, 12.5],
-  ])('a 10–15 s span at the %s starts at its start and spans its length', (_zoom, width, x, w) => {
-    const geometry = spanBarGeometry(10, 15, width, DURATION_S);
-    expect(geometry.x).toBeCloseTo(x, 3);
-    expect(geometry.width).toBeCloseTo(w, 3);
+  ])(
+    'a 10–15 s span at the %s (a %i px timeline) starts %f px in and is %f px long',
+    (_zoom, timelineWidth, x, spanWidth) => {
+      const geometry = spanBarGeometry(10, 15, timelineWidth, DURATION_S);
+      expect(geometry.x).toBeCloseTo(x, 2);
+      expect(geometry.spanWidth).toBeCloseTo(spanWidth, 2);
+    },
+  );
+
+  it.each([
+    // at the closest zoom (60 px/s): span, drawn width, start, end
+    ['5 s', 300, 10, 15],
+    ['0.67 s (exactly 40 px)', 40, 10, 10 + 40 / 60],
+    ['0.4 s', 40, 10, 10.4],
+    ['0.1 s', 40, 10, 10.1],
+  ])('a %s span is drawn %i px wide, never narrower than 40 px', (_case, width, start, end) => {
+    expect(spanBarGeometry(start, end, 36000, DURATION_S).width).toBeCloseTo(width, 6);
   });
 
-  it('a span that ends at 600 s ends at the timeline edge', () => {
-    const { x, width } = spanBarGeometry(590, 600, 36000, DURATION_S);
-    expect(x + width).toBe(36000);
+  it('a span that ends at 600 s has its true end at the timeline edge', () => {
+    const { x, spanWidth } = spanBarGeometry(590, 600, 36000, DURATION_S);
+    expect(x + spanWidth).toBe(36000);
+  });
+
+  it('a short span ending at 600 s is drawn past the edge, as a point box at 600 s is', () => {
+    // 0.5 s at 2.5 px/s is 1.25 px, drawn 40 px.
+    const { x, width, spanWidth } = spanBarGeometry(599.5, 600, 1500, DURATION_S);
+    expect(x + spanWidth).toBe(1500);
+    expect(x + width).toBeCloseTo(1538.75, 6);
   });
 
   it('a span starting at 0 s is not centred on its start, as a point box is', () => {
     expect(spanBarGeometry(0, 5, 36000, DURATION_S).x).toBe(0);
   });
 
-  it('an end before the start (only a hand edit makes one) draws no width, not a negative one', () => {
-    expect(spanBarGeometry(15, 10, 36000, DURATION_S).width).toBe(0);
+  it('an end before the start (only a hand edit makes one) has no length, and is drawn at the minimum', () => {
+    const geometry = spanBarGeometry(15, 10, 36000, DURATION_S);
+    expect(geometry.spanWidth).toBe(0);
+    expect(geometry.width).toBe(40);
+    expect(geometry.x).toBe(900);
   });
 });
 
 describe('spanBarParts', () => {
   it.each([
-    // width, icons, band left, summary width
-    [14, false, 0, 0],
-    [39.9, false, 0, 0],
-    [40, true, 40, 0],
-    [79.9, true, 40, 0],
-    [80, true, 40, 24],
-    [300, true, 40, 244],
-  ])(
-    'a %f px bar: icons %s, band from %i px, summary %f px wide',
-    (width, icons, contentLeft, textWidth) => {
-      const parts = spanBarParts(width);
-      expect(parts.icons).toBe(icons);
-      expect(parts.contentLeft).toBe(contentLeft);
-      expect(parts.textWidth).toBeCloseTo(textWidth, 6);
-    },
-  );
+    // width, divider, summary width (0: none)
+    [40, false, 0],
+    [47.9, false, 0],
+    [48, true, 0],
+    [79.9, true, 0],
+    [80, true, 24],
+    [300, true, 244],
+  ])('a %f px bar: divider %s, summary %f px wide', (width, divider, textWidth) => {
+    const parts = spanBarParts(width);
+    expect(parts.divider).toBe(divider);
+    expect(parts.text?.width ?? 0).toBeCloseTo(textWidth, 6);
+  });
 
   it('the summary starts after the icon zone, padded', () => {
-    expect(spanBarParts(300).textX).toBe(48);
+    expect(spanBarParts(300).text?.x).toBe(48);
+  });
+
+  it('a bar too narrow for the summary has no text place at all', () => {
+    expect(spanBarParts(79.9).text).toBeNull();
   });
 });
 
