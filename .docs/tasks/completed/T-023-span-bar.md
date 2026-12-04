@@ -1,6 +1,6 @@
 # T-023: Draw a random span as a bar on the timeline
 
-<!-- File: .docs/tasks/T-023-span-bar.md. Branch: feature/T-023-span-bar. PR title: "T-023: Draw a random span as a bar on the timeline". -->
+<!-- File: .docs/tasks/completed/T-023-span-bar.md. Branch: feature/T-023-span-bar. PR title: "T-023: Draw a random span as a bar on the timeline". -->
 
 ## Context
 
@@ -35,12 +35,12 @@
 
 ## Acceptance criteria
 
-- [ ] **Bars:** each kind of span draws as a bar at the right place and width, at every zoom level, with its summary and, for servos, the band.
-- [ ] **Clicking a bar** opens its dialog and never adds an event.
-- [ ] **Teardown:** deleting the span or its channel, or reloading the script, removes the bar with no Pixi errors in the console (destroy is idempotent).
-- [ ] The `spanSummary` spec passes.
-- [ ] The QA cases are added.
-- [ ] **Scroll range** (amended 2026-12-04): with the horizontal scrollbar at its end, at every zoom, a short span ending at 600 s and a point at 600 s show whole, left of the vertical scrollbar.
+- [x] **Bars:** each kind of span draws as a bar at the right place and width, at every zoom level, with its summary and, for servos, the band.
+- [x] **Clicking a bar** opens its dialog and never adds an event.
+- [x] **Teardown:** deleting the span or its channel, or reloading the script, removes the bar with no Pixi errors in the console (destroy is idempotent).
+- [x] The `spanSummary` spec passes.
+- [x] The QA cases are added.
+- [x] **Scroll range** (amended 2026-12-04): with the horizontal scrollbar at its end, at every zoom, a short span ending at 600 s and a point at 600 s show whole, left of the vertical scrollbar.
 
 ## Out of scope
 
@@ -82,7 +82,10 @@
 - [x] Overscroll (added 2026-12-04): `TIMELINE_END_OVERSCROLL` and `timelineScrollWidth` in `utils/timelineScroll.ts` (TDD, `utils/__tests__/timelineScroll.spec.ts`: at full scroll, every zoom level on 1366, 1812 and 2560 px canvases shows a span ending at 600 s and a point box at 600 s whole, left of the vertical scrollbar); every horizontal scroll range in `AstrosPixiView.vue` (the scroll watcher, both thumb sizings, zoom, resize and drag) uses it, while time ↔ pixel mapping stays on the timeline's own width. `timelineScroll.contract.spec.ts` reads the view's source and fails if a horizontal scroll range isn't sized with `timelineScrollWidth`; `pixiSpanEvent.spec.ts` checks the real bar, border included, ends inside the room
 - [x] Servo band behind the icons (Jeff, 2026-12-04, from QA case 22; after the walk, before the PR): `drawBand()` lays the band from the icon zone's edge (`SPAN_ICON_ZONE_WIDTH`) to the right border, so the summary text sits on it. Draw it in the icon zone (0 to `SPAN_ICON_ZONE_WIDTH`), behind the die and the servo icon, and leave the text clear. Within the Contract's wording ("a shaded horizontal band showing the min–max position range"). To settle: a bar at its 40 px minimum, all icon zone, then shows a band (it has none now); the band's top and bottom lines cross the icons, so check they stay legible. Sweep: the `drawBand` and `spanBarLayout` band comments, the band tests in `pixiSpanEvent.spec.ts`, QA cases 22 (steps 7 and 9) and 23 (steps 2 and 5), and the spec's § The bar. Jeff re-checks the band by hand.
   - Done: the band runs from inside the left border (x 1) to the zone's edge (40), where the divider is, or inside the right border (39) on a 40 px bar, which now has a band. The icons are opaque and drawn over it, so its lines pass behind them and show only in the gaps; they stay as they were (headless screenshots at the closest and farthest zoom, a 40 px bar over its greyed-out part included). The four band assertions were rewritten first and failed (RED), with a new check that the band ends before the summary; five mutants (the old start, a start at 0, the old end, no right-border clamp, no band at the minimum) each fail a test. The per-commit review added a test of the band's fill (x range, see-through, under its lines). Jeff's by-hand re-check (case 22 steps 7–10, case 23 steps 2 and 5) is pending.
-- [ ] Verification: vitest, format + lint, build; by hand in the scripter
+- [x] Verification: vitest, format + lint, build; by hand in the scripter
+  - Final (2026-12-04, after the band change): `npx vitest run` 85 files, 1527 tests (1 todo); `npm run format && npm run lint` and `npx prettier --check --experimental-cli "src/**"` clean; `npm run build` clean.
+  - QA walk with Jeff (2026-12-04) on a fresh dev-DB copy at `/tmp/astros-span-upgrade` (the earlier copy had been cleared from `/tmp`): migrated by the API on boot (backup, then 9 and `m010`); the state cases 16–21 leave seeded by SQL as `T-023 QA` (and `T-023 QA B` for case 27) and read back through the API; the built API on the bench's serial port (under `start:tsx` the serial worker can't load, so the status screen was empty). Cases 22–27 pass, case 23's point at 600 s re-checked after it was missed, and the saved rows matched each case (13 events before case 25 and after it, 8 after case 27's removals).
+  - From the walk: the band moved behind the icons (case 22, done here and re-checked by Jeff); the swallowed first click on empty lane after a drag released over another lane (case 25) and a click on a point box moving it by its jitter (case 26, reproduced headless: 8 s became 7.6 and 7.2 s at the farthest zoom) both go to T-024 (Jeff).
   - After the overscroll, a headless run on a 1366 px canvas with a 0.4 s servo span ending at 600 s and a GPIO point at 600 s: with the horizontal scrollbar at its end, both show whole left of the vertical scrollbar at the closest and farthest zooms (the bar's border ends within 1 px of the scrollbar at the farthest), and the rows end at 600 s. No console errors.
   - After the minimum width, the same run again at every zoom (no console errors), with a 4× screenshot of a widened bar at the farthest zoom: the light true part, the line at the true end, the greyed-out part to 40 px.
   - Before the walk, a headless Chromium run against a stubbed API stepped through every zoom level, from the closest (index 0 of `ZOOM_LEVELS`) to the farthest (index 11), with screenshots checked at 0, 3 and 11. It also covered a tap on each kind of bar, a point on a span's end, middle and right clicks, point → span → point, removing a span and a channel, and leaving and returning. No console errors.
