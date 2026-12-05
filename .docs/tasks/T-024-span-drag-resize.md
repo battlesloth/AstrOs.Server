@@ -23,8 +23,13 @@
 - **Timeline bounds:** every drag stops at 0 and 600 s.
 - **Edits reach the store** the way today's drag does: on every pointer move, and once on release.
 
+- **From the T-023 QA walk (Jeff, 2026-12-04, case 25): the drag flag outlives a drag released off its row.** `hasEventBoxDragged` is set by a point box drag and cleared by the next point box press, left tap on a row (all rows share it), or, since T-023, left tap on a bar. Pixi sends the release's tap to the nearest container holding both the press and the release, so a drag released over another lane, the channel list or outside the canvas reaches no handler that clears it, and the next "add event" click on empty lane is swallowed (reproduced headless: the first click does nothing, the second opens Add). Bars aren't affected. Older than T-023; Jeff chose to fix it here, since bar drags will share the flag.
+- **From the T-023 QA walk (Jeff, 2026-12-04, case 26): a click on a point box can move it.** `handleEventBoxDrag` writes the new time on every pointer move, while only a move over 2 px sets `hasEventBoxDragged` and swallows the tap. So a click with 1–2 px of jitter opens the dialog and moves the event: reproduced headless on a point at 8 s, unchanged at the closest zoom (2 px), 7.6 s at the farthest with 1 px and 7.2 s with 2 px. The moved time stays in the store whether the dialog is saved or closed (the walk's point went from 25.7 to 25.6 s). Older than T-023; Jeff chose to fix it here.
+
 ## Task
 
+- **The drag flag:** clear `hasEventBoxDragged` when a drag ends, in `endEventBoxDrag`, a tick later (`setTimeout`), as `hasDragged` is, so a release on its own row still doesn't add an event while one released elsewhere leaves nothing behind. A test for both, mutation-checked, and a QA step: drag a point and release it over another lane, then click empty lane once; Add opens.
+- **Click jitter:** leave the event's time alone until the pointer has moved past the 2 px threshold, so a click never moves it, at any zoom. A test (a 1 and a 2 px press at the farthest zoom leave the time as it was, and a drag past the threshold still moves it), mutation-checked, and a QA step at the farthest zoom.
 - **The drag modes** in `useEventBoxes.ts`, `PixiSpanEvent` and the point box: body, start edge, end edge and point. Hit-testing for the edges, and the cursor changes.
 - **Pure logic stays in T-021's helpers.** A small `spanDragMode(localX: number, barWidthPx: number): 'body' | 'start' | 'end'` in `utils/spanRules.ts` gets a unit test for the 8 px zones and the 24 px threshold.
 - **QA:** `.docs/qa/random-span-events.md` gains the drag cases:

@@ -131,12 +131,14 @@ These rules keep the random behavior well defined. They are enforced in the dial
 
 - **Size and position:**
   - The bar's left edge is the span start (no centering).
-  - Width is `(end − start) / 600 × TIMELINE_WIDTH`. It is recomputed on every zoom, alongside the existing `updateEventBoxPositions` pass.
+  - The span's length is `(end − start) / 600 × TIMELINE_WIDTH`, and the bar is that wide, but see the minimum below. It is recomputed on every zoom, alongside the existing `updateEventBoxPositions` pass.
+  - A bar is never drawn narrower than 40 px, the icon zone's width, so its icons always show. Past the span's true end, a wider bar is greyed out, with a dark line at the true end **(Jeff, 2026-12-04, T-023)**.
+  - The timeline scrolls 56 px past its end (the minimum, the bar's border and the vertical scrollbar), so a short span near 600 s can be scrolled wholly into view **(Jeff, 2026-12-04, T-023)**.
   - The bar uses the same light box and dark border as other events.
 - **Contents:**
   - A left icon zone with a "random" glyph and the channel-type icon (servo, or up/down arrows for GPIO).
   - Summary text. Servo example: "Random · every 0.4–2.0 s / pos 20–100% · move 15–60%". GPIO example: "Random · toggle every 0.05–0.40 s". The text truncates when the bar is narrow.
-  - **For servos, a shaded horizontal band** inside the bar, showing the min–max position range.
+  - **For servos, a shaded horizontal band** in the icon zone, behind the icons, showing the min–max position range, so the summary stays clear of it **(Jeff, 2026-12-04, from the T-023 QA walk; it first ran under the summary)**.
 - A new icon asset is needed for the random glyph.
 - Pixi object refs follow the existing `shallowRef` rule, and the class follows the idempotent `destroy()` / `isDestroyed` pattern used by `PixiChannelEvent`.
 
@@ -147,7 +149,7 @@ These rules keep the random behavior well defined. They are enforced in the dial
 - **Body drag** moves the whole span and keeps its length **(Jeff)**.
 - **Edge drag** moves only that edge **(Jeff)**:
   - Edge hit zones are about 8 px, with an `ew-resize` cursor.
-  - When a bar is drawn narrower than about 24 px (far zoom-out), it is body-drag only, and you resize it in the dialog (my call).
+  - When a bar is drawn narrower than about 24 px (far zoom-out), it is body-drag only, and you resize it in the dialog (my call). (This predates T-023's 40 px minimum width, so no bar is drawn that narrow now; T-024 decides what the rule reads. See the `PLAN.md` Backlog.)
 
 **Overlap rule.** A span blocks the half-open interval `[start, end)` on its channel.
 
