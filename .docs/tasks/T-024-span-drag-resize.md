@@ -60,4 +60,16 @@
 
 ## Implementation checklist
 
-<!-- Added when work starts. -->
+- [ ] `utils/spanRules.ts` (TDD): `spanDragMode(localX, spanWidthPx)` with `SPAN_EDGE_ZONE_PX` (8) and `'body'` everywhere under `SPAN_MIN_WIDTH`; `spanEdgeMinLengthS(minGapMs, maxGapMs)` (the larger gap in seconds, `NaN` unless both are finite numbers); `snapToGrid` and `storedLengthS` exported, and `useRandomSpanForm` uses them instead of its private copies (Backlog, "For T-024")
+- [ ] `utils/spanSummary.ts` (TDD): `spanSummary(event, channelType, t)`, the kind from the lane's type, not the payload's `isServo`
+- [ ] `useEventBoxes.ts` (TDD, with the stand-in boxes):
+  - the drag flag cleared a tick after the release (a timer the next press cancels), so a drag released off its row leaves nothing behind;
+  - no time written until the pointer is past 2 px;
+  - a bar's left press picks body, start or end from the bar; body through `clampSpanMove` with the stored length; an edge through `clampSpanEdge` from the span's place at the press, with `spanEdgeMinLengthS`;
+  - a point on a lane with spans through `clampPointTime`, on any other lane as before;
+  - a clamp that throws stops the drag's moves, leaves the store as the last move left it, and logs the ids; the release cleans up as usual;
+  - a bar tap that ends the bar's own drag is swallowed, like a point box's
+- [ ] `pixiSpanEvent.ts` (tests after, in its spec): `onPointerDown`; `dragModeAt(global)` (`spanDragMode` on the span's own width); a `grab` cursor, `ew-resize` over an edge zone on hover (not while a button is held); `summarize` gets the lane's type
+- [ ] `AstrosPixiView.vue`: the bar's summary gets the lane's type
+- [ ] QA: the drag cases in `.docs/qa/random-span-events.md`, and steps for the two walk findings
+- [ ] Verification: vitest, format + lint, build; by hand in the scripter
