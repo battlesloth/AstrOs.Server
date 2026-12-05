@@ -89,6 +89,8 @@
   - After the overscroll, a headless run on a 1366 px canvas with a 0.4 s servo span ending at 600 s and a GPIO point at 600 s: with the horizontal scrollbar at its end, both show whole left of the vertical scrollbar at the closest and farthest zooms (the bar's border ends within 1 px of the scrollbar at the farthest), and the rows end at 600 s. No console errors.
   - After the minimum width, the same run again at every zoom (no console errors), with a 4× screenshot of a widened bar at the farthest zoom: the light true part, the line at the true end, the greyed-out part to 40 px.
   - Before the walk, a headless Chromium run against a stubbed API stepped through every zoom level, from the closest (index 0 of `ZOOM_LEVELS`) to the farthest (index 11), with screenshots checked at 0, 3 and 11. It also covered a tap on each kind of bar, a point on a span's end, middle and right clicks, point → span → point, removing a span and a channel, and leaving and returning. No console errors.
+- [x] PR #149 review (Copilot, 2026-12-05): no issues; CI green (API, Vue, Playwright, smoke)
+- [x] PLAN.md close-out at merge (PR #149, merged 2026-12-05)
 
 Notes against the Contract (for Jeff's review; the Contract stands as written, with the minimum width and the scroll range amended into it):
 
