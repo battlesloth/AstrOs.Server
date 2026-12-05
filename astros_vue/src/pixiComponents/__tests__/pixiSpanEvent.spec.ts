@@ -362,6 +362,13 @@ describe('PixiSpanEvent', () => {
       expect(parts.text.text).toBe('sum');
     });
 
+    it('passes summarize its own lane type, the one its icons use', () => {
+      const summarize = vi.fn(() => 'sum');
+      const bar = makeBar({ scriptChannelType: ScriptChannelType.GPIO, summarize });
+
+      expect(summarize).toHaveBeenCalledWith(bar.scriptEvent, ScriptChannelType.GPIO);
+    });
+
     it('reads the summary and the length again on rebuild', () => {
       const summarize = vi.fn().mockReturnValueOnce('before').mockReturnValue('after');
       const bar = makeBar({ summarize });

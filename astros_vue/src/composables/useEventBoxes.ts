@@ -2,7 +2,7 @@ import { ref, shallowRef, type Ref } from 'vue';
 import { Container, FederatedPointerEvent, type ContainerChild } from 'pixi.js';
 import { PixiChannelEvent } from '@/pixiComponents/pixiChannelEvent';
 import { PixiSpanEvent } from '@/pixiComponents/pixiSpanEvent';
-import type { ScriptEvent } from '@/models';
+import type { RandomGpioEvent, RandomMaestroEvent, ScriptEvent } from '@/models';
 import type { ScriptChannelType } from '@/enums';
 import {
   clampPointTime,
@@ -18,10 +18,10 @@ import {
 // A box on a channel's row: a point event's box, or a random span's bar.
 export type EventBox = PixiChannelEvent | PixiSpanEvent;
 
-// A press that moves this far or less is a click: it moves nothing, and its
-// tap opens the event (T-024, from the T-023 QA walk's case 26). 2 px is
-// where a point box's tap was already swallowed as a drag; the timeline
-// pan's DRAG_THRESHOLD_PIXELS (3) is its own line.
+// A press that moves this far or less sideways is a click: it moves nothing,
+// and its tap opens the event. 2 px is where a point box's tap was already
+// swallowed as a drag. The timeline pan's DRAG_THRESHOLD_PIXELS is a separate
+// threshold.
 const DRAG_THRESHOLD_PX = 2;
 // How long the drag flag outlives a release: Pixi sends the release's tap
 // right after its pointerup, and the tap must still see the flag, as the
@@ -44,8 +44,12 @@ type BoxDrag = DragTarget & {
   stopped: boolean;
 };
 
-// A span's gaps, unchecked: a hand edit can store anything.
-type SpanGaps = Partial<Record<'minGapMs' | 'maxGapMs', unknown>>;
+// A span's gaps, unchecked: a hand edit can store anything. Keyed off both
+// span payloads (Pick on a union takes only shared keys), so a field renamed
+// in either fails to compile instead of reading undefined.
+type SpanGaps = Partial<
+  Record<keyof Pick<RandomGpioEvent | RandomMaestroEvent, 'minGapMs' | 'maxGapMs'>, unknown>
+>;
 
 /**
  * Composable for managing event boxes on the timeline
@@ -61,19 +65,20 @@ export function useEventBoxes(
   // A bar's text: spanSummary with the app's t, for the span's lane.
   summarizeSpan: (event: ScriptEvent, channelType: ScriptChannelType) => string,
 ) {
-  // shallowRef (not ref): these hold Pixi instances (point boxes and span
-  // bars). A deep reactive proxy from
-  // ref() wraps every property access, so a box read back out of the map
+  // shallowRef (not ref): this map holds Pixi instances (point boxes and span
+  // bars). A deep reactive proxy from ref() wraps every property access, so
+  // a box read back out of the map
   // (e.g. in rebuildEventBox) is a Vue Proxy, not the raw object in the Pixi
   // scene graph. rebuild() then mutates the proxy's children, and PixiJS's
   // render-group dirty-tracking — which keys on the raw object's identity —
   // never picks up the change, so an edited event vanishes until an
-  // unrelated transform (zoom) forces a full re-render. Keeping these shallow
+  // unrelated transform (zoom) forces a full re-render. Keeping it shallow
   // stores the raw instances. See AstrosPixiView.vue's shallowRef note.
   const channelEventBoxes = shallowRef<Map<string, EventBox[]>>(new Map());
   // Set once a drag moves past the threshold, so the release's tap neither
   // opens the box nor adds an event on the row it lands on. Cleared by that
-  // tap, by the next press, or a tick after the release (flagTimer).
+  // tap, by the next press that starts a drag, or DRAG_FLAG_CLEAR_MS after
+  // the release (flagTimer).
   const hasEventBoxDragged = ref(false);
   let drag: BoxDrag | null = null;
   let flagTimer: ReturnType<typeof setTimeout> | undefined;
@@ -163,7 +168,7 @@ export function useEventBoxes(
         rowHeight,
         timelineWidth: TIMELINE_WIDTH.value,
         timelineDurationSeconds: TIMELINE_DURATION_SECONDS,
-        summarize: (event) => summarizeSpan(event, scriptChannelType),
+        summarize: summarizeSpan,
         onPointerTap: onSpanPointerTap,
         onPointerDown: (event, bar) => onSpanPointerDown(event, bar, channelId),
       });
@@ -364,14 +369,26 @@ export function useEventBoxes(
   }
 
   // A point on a lane with spans stops at them (clampPointTime); on any other
-  // lane it moves freely, past other points, as it always has.
+  // lane it moves freely, past other points, as it always has. Like the
+  // clamps, the free path throws on a stored time that isn't a finite number
+  // or a NaN pointer, so the drag stops and logs instead of storing NaN; a
+  // ±Infinity pointer still stops at 0 or 600.
   function movePoint(d: Extract<BoxDrag, { kind: 'point' }>, deltaS: number) {
     const box = d.box;
     const target = d.fromTime + deltaS;
     const events = laneEvents(d.channelId);
-    const time = events.some(isSpanEvent)
-      ? clampPointTime(events, box.scriptEvent.id, d.fromTime, target)
-      : Math.round(Math.max(0, Math.min(TIMELINE_DURATION_SECONDS, target)) * 10) / 10;
+    let time: number;
+    if (events.some(isSpanEvent)) {
+      time = clampPointTime(events, box.scriptEvent.id, d.fromTime, target);
+    } else {
+      if (!Number.isFinite(d.fromTime)) {
+        throw new Error(
+          `movePoint: fromTime ${String(d.fromTime)} (${typeof d.fromTime}) is not a finite number`,
+        );
+      }
+      if (Number.isNaN(target)) throw new Error(`movePoint: target ${target} is not a number`);
+      time = Math.round(Math.max(0, Math.min(TIMELINE_DURATION_SECONDS, target)) * 10) / 10;
+    }
 
     box.deciseconds = time;
     box.scriptEvent.time = time;
@@ -412,14 +429,13 @@ export function useEventBoxes(
 
   /**
    * Ends a drag where the button is let go: the release is judged as one
-   * last move first, since moves off the lanes (over the channel list, the
-   * empty canvas or outside it) never reach the drag, but the release does
-   * (Jeff, 2026-12-05). The drag flag stays set a tick longer
-   * (DRAG_FLAG_CLEAR_MS), so the release's own tap still sees it: one on the
-   * dragged box doesn't open it, and one on a row doesn't add an event. A
-   * release that reaches no tap handler (over another lane, the channel list
-   * or off the canvas) then leaves nothing to swallow the next click (the
-   * T-023 QA walk's case 25).
+   * last move first, since moves where nothing is under the pointer (below
+   * the rows, above the canvas) never reach the drag, but the release does
+   * (Jeff, 2026-12-05). The drag flag stays set DRAG_FLAG_CLEAR_MS longer, so the
+   * release's own tap still sees it: one on the dragged box doesn't open it,
+   * and one on a row doesn't add an event. A release that reaches no tap
+   * handler (over another lane, the channel list or off the canvas) then
+   * leaves nothing to swallow the next click (the T-023 QA walk's case 25).
    */
   function endEventBoxDrag(globalX: number) {
     if (!drag) return;

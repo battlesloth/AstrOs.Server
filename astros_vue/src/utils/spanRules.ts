@@ -370,11 +370,11 @@ export type SpanDragMode = 'body' | 'start' | 'end';
 /**
  * What a press on a span's bar drags, from where it lands (`localX`, from the
  * span's start) and the span's own width on screen, not the drawn width: the
- * start edge in its first 8 px, the end edge in its last 8 px, and the whole
- * span between, so a 40 px span keeps 24 px of body. A span under the bar's
- * 40 px minimum, drawn widened and greyed out past its true end, moves whole
- * from anywhere on the bar, and is resized in its dialog or after zooming in
- * (Jeff, 2026-12-05). So does one whose width isn't a number.
+ * start edge in its first SPAN_EDGE_ZONE_PX, the end edge in its last, and
+ * the whole span between. A span under SPAN_MIN_WIDTH, drawn widened and
+ * greyed out past its true end, moves whole from anywhere on the bar, and is
+ * resized in its dialog or after zooming in (Jeff, 2026-12-05). So does one
+ * whose width isn't a number.
  */
 export function spanDragMode(localX: number, spanWidthPx: number): SpanDragMode {
   if (!(spanWidthPx >= SPAN_MIN_WIDTH)) return 'body';
@@ -387,9 +387,9 @@ export function spanDragMode(localX: number, spanWidthPx: number): SpanDragMode 
  * The shortest an edge drag may make a span, for clampSpanEdge's
  * `minLengthS`: the larger of its two gaps (stored in ms), in seconds. That's
  * its max gap, unless a hand edit reversed them, and it keeps both length
- * rules. NaN unless both are finite numbers, so a JSON null doesn't count as
- * 0 and let the span shrink to one step: with NaN, clampSpanEdge lets the
- * span grow but never shrink.
+ * rules. NaN unless both are finite numbers: Math.max counts a JSON null as 0,
+ * so a null max gap would leave only the min gap, often under one 0.1 s step,
+ * as the limit. With NaN, clampSpanEdge lets the span grow but never shrink.
  */
 export function spanEdgeMinLengthS(minGapMs: unknown, maxGapMs: unknown): number {
   return isNumber(minGapMs) && isNumber(maxGapMs) ? Math.max(minGapMs, maxGapMs) / 1000 : NaN;

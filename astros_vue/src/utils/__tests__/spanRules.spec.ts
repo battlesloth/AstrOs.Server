@@ -956,8 +956,9 @@ describe('spanEdgeMinLengthS', () => {
     expect(spanEdgeMinLengthS(minGapMs, maxGapMs)).toBe(expected);
   });
 
-  // A JSON null would count as 0 in Math.max and let the span shrink to one
-  // step; NaN makes clampSpanEdge let it grow but never shrink.
+  // Math.max counts a JSON null as 0, so a null max gap would leave only the
+  // min gap, often under one step, as the limit; NaN makes clampSpanEdge let
+  // the span grow but never shrink.
   it.each([
     ['a null min gap', null, 400],
     ['a null max gap', 50, null],

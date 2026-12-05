@@ -4,6 +4,7 @@ import { Container, type FederatedPointerEvent } from 'pixi.js';
 import { ModuleSubType, ModuleType, ScriptChannelType } from '@/enums';
 import type { ScriptEvent } from '@/models';
 import { useEventBoxes } from '@/composables/useEventBoxes';
+import type { SpanDragMode } from '@/utils/spanRules';
 import { PixiChannelEvent } from '@/pixiComponents/pixiChannelEvent';
 import { PixiSpanEvent } from '@/pixiComponents/pixiSpanEvent';
 
@@ -44,7 +45,7 @@ vi.mock('@/pixiComponents/pixiSpanEvent', async () => {
     rebuild = vi.fn();
     updatePosition = vi.fn();
     // Where a press lands: the real bar asks spanDragMode.
-    dragModeAt = vi.fn((): string => 'body');
+    dragModeAt = vi.fn((): SpanDragMode => 'body');
     wasDestroyed = false;
     constructor(options: PixiSpanEvent['options']) {
       super();
@@ -64,13 +65,13 @@ type Fake = Container & {
   options: {
     onPointerTap: (event: FederatedPointerEvent, scriptEvent: ScriptEvent) => void;
     onPointerDown?: (event: FederatedPointerEvent, box: unknown) => void;
-    summarize?: (event: ScriptEvent) => string;
+    summarize?: (event: ScriptEvent, channelType: ScriptChannelType) => string;
     scriptChannelType: ScriptChannelType;
   };
   scriptEvent: ScriptEvent;
   rebuild: ReturnType<typeof vi.fn>;
   updatePosition?: ReturnType<typeof vi.fn>;
-  dragModeAt?: Mock<() => string>;
+  dragModeAt?: Mock<() => SpanDragMode>;
   wasDestroyed: boolean;
 };
 
@@ -218,8 +219,11 @@ describe('useEventBoxes', () => {
         timelineDurationSeconds: 600,
         scriptChannelType: ScriptChannelType.SERVO,
       });
-      // the lane's kind, not the payload's (Jeff, 2026-12-05)
-      expect(boxFor('s').options.summarize!(span('x', 1, 2))).toBe('SERVO summary of x');
+      // summarizeSpan itself, not a wrapper bound to the lane: the bar passes
+      // it its own lane type, so another type reaches it unchanged
+      expect(boxFor('s').options.summarize!(span('x', 1, 2), ScriptChannelType.GPIO)).toBe(
+        'GPIO summary of x',
+      );
     });
 
     it('puts a bar on top of a row with no point boxes', () => {
@@ -449,6 +453,53 @@ describe('useEventBoxes', () => {
         expect(time('p')).toBe(600);
       });
 
+      it('lands on the 0.1 s grid on a lane without spans, as before', () => {
+        // 60 px per second: 7 px is 0.1166… s
+        width.value = 36000;
+        add(point('p', 10));
+
+        press('p');
+        move(1007);
+
+        expect(time('p')).toBe(10.1);
+      });
+
+      it('ignores the other points on a lane without spans, a neighbour with a bad time included', () => {
+        add(point('p', 10));
+        add(point('q', 12));
+        boxFor('q').scriptEvent.time = NaN;
+
+        press('p');
+        move(1050);
+
+        expect(time('p')).toBe(15);
+      });
+
+      it('stops at 0 and 600 on a lane without spans for a pointer at ±Infinity, logging nothing', () => {
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+          add(point('p', 10));
+
+          press('p');
+          move(Infinity);
+          expect(time('p')).toBe(600);
+          move(-Infinity);
+          expect(time('p')).toBe(0);
+          expect(error).not.toHaveBeenCalled();
+        } finally {
+          error.mockRestore();
+        }
+      });
+
+      it('drags on a middle press too, as point boxes always have', () => {
+        add(point('p', 10));
+
+        press('p', 1000, 1);
+        move(1050);
+
+        expect(time('p')).toBe(15);
+      });
+
       it('stops one step before a span’s start, coming from the left, however far it goes', () => {
         add(span('s', 20, 30));
         add(point('p', 10));
@@ -473,7 +524,7 @@ describe('useEventBoxes', () => {
 
     describe('a span', () => {
       function bar(id: string) {
-        return boxFor(id) as Fake & { dragModeAt: Mock<() => string> };
+        return boxFor(id) as Fake & { dragModeAt: Mock<() => SpanDragMode> };
       }
 
       it('asks the bar what the press drags, from where it landed', () => {
@@ -600,10 +651,10 @@ describe('useEventBoxes', () => {
       });
 
       it.each([
-        { mode: 'body', cursor: 'grabbing' },
-        { mode: 'start', cursor: 'ew-resize' },
-        { mode: 'end', cursor: 'ew-resize' },
-      ])('shows $cursor for a drag by its $mode, and grab once released', ({ mode, cursor }) => {
+        ['body', 'grabbing'],
+        ['start', 'ew-resize'],
+        ['end', 'ew-resize'],
+      ] as const)('a drag by its %s shows %s, and grab once released', (mode, cursor) => {
         add(span('s', 10, 15));
         bar('s').dragModeAt.mockReturnValue(mode);
 
@@ -635,8 +686,8 @@ describe('useEventBoxes', () => {
         },
       );
 
-      // Moves off the lanes (over the channel list, the empty canvas or
-      // outside it) never reach the drag, but the release does (Jeff,
+      // Moves where nothing is under the pointer (below the rows, above the
+      // canvas) never reach the drag, but the release does (Jeff,
       // 2026-12-05: the Contract's "once on release").
       it('lands the event where the button is let go, past the last move, still stopping at the boundary', () => {
         add(span('s', 20, 30));
@@ -765,15 +816,42 @@ describe('useEventBoxes', () => {
         expect(boxes.hasEventBoxDragged.value).toBe(false);
       });
 
-      it('clears a tick after a drag released off its row, where no tap clears it', () => {
+      it('clears 50 ms after a drag released off its row, where no tap clears it', () => {
         add(point('p', 10));
 
         press('p');
         move(1050);
         release();
-        vi.runAllTimers();
+        vi.advanceTimersByTime(49);
+        expect(boxes.hasEventBoxDragged.value).toBe(true);
+        vi.advanceTimersByTime(1);
 
         expect(boxes.hasEventBoxDragged.value).toBe(false);
+      });
+
+      it('clears after a drag whose only move past the threshold is the release', () => {
+        add(point('p', 10));
+
+        press('p');
+        release(1050);
+        expect(time('p')).toBe(15);
+        vi.advanceTimersByTime(50);
+
+        expect(boxes.hasEventBoxDragged.value).toBe(false);
+      });
+
+      it('lets a click on a box open it while an earlier drag’s flag is still pending', () => {
+        add(point('p', 10));
+        add(point('q', 30));
+        press('p');
+        move(1050);
+        release();
+
+        press('q');
+        release();
+        tap('q');
+
+        expect(onEditEvent).toHaveBeenCalledOnce();
       });
 
       it('isn’t cleared by an earlier drag’s timer once the next drag has moved', () => {
@@ -828,11 +906,64 @@ describe('useEventBoxes', () => {
         move(1030);
 
         expect(time('p')).toBe(11);
-        expect(error).toHaveBeenCalledOnce();
         expect(error).toHaveBeenCalledWith(expect.stringMatching(/'p'.*'ch1'/), expect.any(Error));
+        // Mended before the release, so a release that ignored the stop
+        // would land the point at 19.9.
+        boxFor('bad').scriptEvent.time = 50;
         release(5000);
         expect(time('p')).toBe(11);
+        expect(error).toHaveBeenCalledOnce();
         expect(boxFor('p').cursor).toBe('grab');
+      });
+
+      it('still clears the drag flag after the release, and swallows the release’s tap', () => {
+        vi.useFakeTimers();
+        try {
+          add(span('s', 20, 30));
+          add(point('bad', 50));
+          add(point('p', 10));
+
+          press('p');
+          move(1010);
+          boxFor('bad').scriptEvent.time = NaN;
+          move(1020);
+          release();
+          tap('p');
+          expect(onEditEvent).not.toHaveBeenCalled();
+
+          // bad is still NaN: this drag's first move past the threshold
+          // sets the flag and stops
+          press('p');
+          move(1020);
+          release();
+          expect(time('p')).toBe(11);
+          expect(boxes.hasEventBoxDragged.value).toBe(true);
+          vi.advanceTimersByTime(50);
+          expect(boxes.hasEventBoxDragged.value).toBe(false);
+
+          // the next drag, with the data mended, works
+          boxFor('bad').scriptEvent.time = 50;
+          press('p');
+          move(1050);
+          expect(time('p')).toBe(16);
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it.each([
+        ['a pointer x that isn’t a number', 10, NaN],
+        ['a stored time that isn’t a number', '10', 1050],
+      ])('stops a point on a lane without spans the same way, on %s', (_case, stored, x) => {
+        add(point('p', 10));
+        boxFor('p').scriptEvent.time = stored as number;
+
+        press('p');
+        move(x);
+
+        expect(time('p')).toBe(stored);
+        expect(error).toHaveBeenCalledOnce();
+        expect(error).toHaveBeenCalledWith(expect.stringMatching(/'p'.*'ch1'/), expect.any(Error));
       });
 
       it('stops a span’s drag the same way', () => {

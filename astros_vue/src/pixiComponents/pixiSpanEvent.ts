@@ -36,8 +36,9 @@ export interface PixiSpanEventOptions {
   rowHeight: number;
   timelineWidth: number;
   timelineDurationSeconds: number;
-  // The bar's text: spanSummary with the app's t and the bar's lane type.
-  summarize: (scriptEvent: ScriptEvent) => string;
+  // The bar's text: spanSummary with the app's t. The bar passes its own lane
+  // type, the one its icons and band use, so the two can't disagree.
+  summarize: (scriptEvent: ScriptEvent, channelType: ScriptChannelType) => string;
   onPointerTap: (event: FederatedPointerEvent, scriptEvent: ScriptEvent) => void;
   // A press: useEventBoxes starts the drag dragModeAt names.
   onPointerDown: (event: FederatedPointerEvent, bar: PixiSpanEvent) => void;
@@ -111,7 +112,7 @@ export class PixiSpanEvent extends Container {
     this.y = 5;
 
     // A left tap opens the span's dialog (onPointerTap filters the buttons),
-    // and a press drags it.
+    // and a left press drags it (onPointerDown filters too).
     this.eventMode = 'static';
     this.cursor = 'grab';
 
@@ -226,7 +227,7 @@ export class PixiSpanEvent extends Container {
   }
 
   private setContainerContent() {
-    this.summary = this.options.summarize(this.scriptEvent);
+    this.summary = this.options.summarize(this.scriptEvent, this.scriptChannelType);
 
     this.extension = new Graphics({ label: 'extension' });
     this.background = new Graphics({ label: 'background' });
