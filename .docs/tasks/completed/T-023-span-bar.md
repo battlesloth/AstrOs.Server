@@ -92,7 +92,7 @@
 - [x] PR #149 review (Copilot, 2026-12-05): no issues; CI green (API, Vue, Playwright, smoke)
 - [x] PLAN.md close-out at merge (PR #149, merged 2026-12-05)
 
-Notes against the Contract (for Jeff's review; the Contract stands as written, with the minimum width and the scroll range amended into it):
+Notes against the Contract (signed off by Jeff, 2026-12-05; the Contract stands as written, with the minimum width and the scroll range amended into it):
 
 - **`endTime != null`, not `!== null`.** A span is read with the shared `isSpanEvent` (`utils/spanRules.ts`), as the API, `spanRules` and the dialogs read it, so an event object that lacks `endTime` stays a point instead of becoming a bar with no length. The API always returns `endTime` (null for a point), so it's the same result for every event it sends.
 - **"Truncates when narrow".** The summary wraps onto up to three lines, the last ending in "..." when cut (the mockup shows two lines). It hides below 80 px. Bars are at least 40 px wide (the amended Contract), so the icons always show (QA case 23).
