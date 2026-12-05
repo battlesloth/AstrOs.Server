@@ -132,8 +132,8 @@ These rules keep the random behavior well defined. They are enforced in the dial
 - **Size and position:**
   - The bar's left edge is the span start (no centering).
   - The span's length is `(end − start) / 600 × TIMELINE_WIDTH`, and the bar is that wide, but see the minimum below. It is recomputed on every zoom, alongside the existing `updateEventBoxPositions` pass.
-  - A bar is never drawn narrower than 40 px, the icon zone's width, so its icons always show. Past the span's true end, a wider bar is greyed out, with a dark line at the true end **(Jeff, 2026-12-04, T-023)**.
-    - Accepted with it, as designed **(Jeff, 2026-12-05, after the T-023 QA walk)**: a bar under 40 px can be wholly hidden by a point box near its start (point boxes draw on top); a widened bar can cover most of a touching span's bar; its greyed-out part takes the clicks that would add a point there (type the time, or zoom in), and in T-024 a drag there moves the span; and for a true end 10–30 px in, the line shows only around the icons.
+  - A bar is never drawn narrower than 40 px, the icon zone's width, so its icons always show. Past the span's true end, a wider bar is greyed out, with a dark line at the true end **(Jeff, 2026-12-04, T-023)**. **(To be superseded in T-028 by `.docs/specs/20261205-1419-timeline-event-layers-design.md` § 1, Jeff 2026-12-05: the minimum becomes 56 px, a handle inside each end around the 40 px icon zone)**
+    - Accepted with it, as designed **(Jeff, 2026-12-05, after the T-023 QA walk)**: a bar under 40 px can be wholly hidden by a point box near its start (point boxes draw on top); **(to be replaced in T-029 and T-030 by the layers design's order, overlap stripe and ▲▼ control, § 2–4)** a widened bar can cover most of a touching span's bar; its greyed-out part takes the clicks that would add a point there (type the time, or zoom in), and in T-024 a drag there moves the span; and for a true end 10–30 px in, the line shows only around the icons.
   - The timeline scrolls 56 px past its end (the minimum, the bar's border and the vertical scrollbar), so a short span near 600 s can be scrolled wholly into view **(Jeff, 2026-12-04, T-023)**.
   - The bar uses the same light box and dark border as other events.
 - **Contents:**
@@ -149,8 +149,8 @@ These rules keep the random behavior well defined. They are enforced in the dial
 
 - **Body drag** moves the whole span and keeps its length **(Jeff)**.
 - **Edge drag** moves only that edge **(Jeff)**:
-  - Edge hit zones are about 8 px, with an `ew-resize` cursor.
-  - When a span is shorter than the bar's 40 px minimum on screen, so its bar is drawn widened with a greyed-out part (far zoom-out, or a very short span), it is body-drag only, and you resize it in the dialog or after zooming in **(Jeff, 2026-12-05, before T-024; it read "drawn narrower than about 24 px", which no bar is since T-023's minimum)**.
+  - Edge hit zones are about 8 px, with an `ew-resize` cursor. **(To be superseded in T-028 by `.docs/specs/20261205-1419-timeline-event-layers-design.md` § 1, Jeff 2026-12-05: they become 8 px handles drawn inside each end of every bar)**
+  - When a span is shorter than the bar's 40 px minimum on screen, so its bar is drawn widened with a greyed-out part (far zoom-out, or a very short span), it is body-drag only, and you resize it in the dialog or after zooming in **(Jeff, 2026-12-05, before T-024; it read "drawn narrower than about 24 px", which no bar is since T-023's minimum)**. **(To be superseded in T-028 by `.docs/specs/20261205-1419-timeline-event-layers-design.md` § 1, Jeff 2026-12-05: withdrawn; both handles work at every size, and a widened bar's end jumps to the handle)**
 
 **Overlap rule.** A span blocks the half-open interval `[start, end)` on its channel.
 
@@ -364,6 +364,6 @@ These are two new command types, mirroring the existing `1` (Maestro) / `5` (GPI
 ## Left to the builder
 
 - Pixi drawing details: colors, the band's opacity, the glyph art, text layout at each zoom level.
-- The exact handle hit-zone width (about 8 px is a starting point). The move-only threshold is the bar's 40 px minimum (2026-12-05).
+- The exact handle hit-zone width (about 8 px is a starting point). The move-only threshold is the bar's 40 px minimum (2026-12-05). (Both to be settled in T-028 by the layers design § 1: 8 px handles, no move-only threshold.)
 - Firmware table capacity, task priority and stack size, and the queue depth for span hand-off.
 - i18n key names inside the existing groups.
