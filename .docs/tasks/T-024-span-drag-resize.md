@@ -85,7 +85,7 @@
 - [ ] Verification: vitest, format + lint, build; by hand in the scripter
   - Headless, against the dev server with a stubbed API (2026-12-05): hover cursors, a body drag stopping at 0 s, an end edge following the pointer and stopping at the max gap, a start edge stopping one step after a point, a point stopping on a span's end, no dialog after a drag, Add on the first click after a drop on another lane, a middle-button pan over a bar, 1 and 2 px clicks at the farthest zoom, a widened bar moving whole from its first pixels, a swipe released over the channel list landing at 0 s, a point released below the rows landing there; no console errors.
 
-Notes against the Contract (for Jeff's sign-off):
+Notes against the Contract (signed off by Jeff, 2026-12-05, each of the seven in turn; note 4's right-press side effect goes to the Backlog):
 
 - **"Once on release."** Today's drag wrote nothing on release, so "the way today's drag does" and "once on release" disagreed. Jeff (2026-12-05) chose the release: it is judged as one last move, so an event lands where the button is let go, also below the rows or above the canvas, where nothing is under the pointer and moves never reach the drag (over the channel list, and beside the canvas at a row's height, they do).
 - **A point on a lane without spans** changes from before in four ways, against the acceptance criterion "behaves exactly as before":
