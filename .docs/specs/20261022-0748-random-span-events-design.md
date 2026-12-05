@@ -149,7 +149,7 @@ These rules keep the random behavior well defined. They are enforced in the dial
 - **Body drag** moves the whole span and keeps its length **(Jeff)**.
 - **Edge drag** moves only that edge **(Jeff)**:
   - Edge hit zones are about 8 px, with an `ew-resize` cursor.
-  - When a bar is drawn narrower than about 24 px (far zoom-out), it is body-drag only, and you resize it in the dialog (my call). (This predates T-023's 40 px minimum width, so no bar is drawn that narrow now; T-024 decides what the rule reads. See the `PLAN.md` Backlog.)
+  - When a span is shorter than the bar's 40 px minimum on screen, so its bar is drawn widened with a greyed-out part (far zoom-out, or a very short span), it is body-drag only, and you resize it in the dialog or after zooming in **(Jeff, 2026-12-05, before T-024; it read "drawn narrower than about 24 px", which no bar is since T-023's minimum)**.
 
 **Overlap rule.** A span blocks the half-open interval `[start, end)` on its channel.
 
@@ -363,6 +363,6 @@ These are two new command types, mirroring the existing `1` (Maestro) / `5` (GPI
 ## Left to the builder
 
 - Pixi drawing details: colors, the band's opacity, the glyph art, text layout at each zoom level.
-- Exact handle hit-zone and minimum-width numbers (about 8 px and about 24 px are starting points).
+- The exact handle hit-zone width (about 8 px is a starting point). The move-only threshold is the bar's 40 px minimum (2026-12-05).
 - Firmware table capacity, task priority and stack size, and the queue depth for span hand-off.
 - i18n key names inside the existing groups.

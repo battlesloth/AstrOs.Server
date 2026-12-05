@@ -18,7 +18,7 @@
 - **Body drag** moves the whole span, keeping its length. The new start is `clampSpanMove(…)` (T-021).
 - **Edge drag** moves only that edge. The new time is `clampSpanEdge(…)`, with `minLengthS` set to the larger of the span's two gaps: its max gap, unless a hand edit reversed them (amended 2026-12-03, Jeff: a span's max gap may not be longer than the span, and a drag shows no errors; the larger gap keeps both length rules).
   - The edge hit zones are about 8 px, with an `ew-resize` cursor.
-  - A bar drawn narrower than about 24 px is body-drag only, and is resized in its dialog.
+  - A bar drawn widened is body-drag only: its span is shorter than the bar's 40 px minimum on screen, so it shows a greyed-out part past its true end (T-023). A drag anywhere on it, the greyed-out part included, moves the whole span, and it is resized in its dialog or after zooming in. A bar 40 px or wider has both edge zones, with at least 24 px of body between them (amended 2026-12-05, Jeff: the rule read "drawn narrower than about 24 px", which no bar is since T-023's minimum).
 - **Point events** dragged toward a span stop by `clampPointTime(…)`. This replaces the free drag for every point on a channel that has spans.
 - **Timeline bounds:** every drag stops at 0 and 600 s.
 - **Edits reach the store** the way today's drag does: on every pointer move, and once on release.
@@ -31,13 +31,13 @@
 - **The drag flag:** clear `hasEventBoxDragged` when a drag ends, in `endEventBoxDrag`, a tick later (`setTimeout`), as `hasDragged` is, so a release on its own row still doesn't add an event while one released elsewhere leaves nothing behind. A test for both, mutation-checked, and a QA step: drag a point and release it over another lane, then click empty lane once; Add opens.
 - **Click jitter:** leave the event's time alone until the pointer has moved past the 2 px threshold, so a click never moves it, at any zoom. A test (a 1 and a 2 px press at the farthest zoom leave the time as it was, and a drag past the threshold still moves it), mutation-checked, and a QA step at the farthest zoom.
 - **The drag modes** in `useEventBoxes.ts`, `PixiSpanEvent` and the point box: body, start edge, end edge and point. Hit-testing for the edges, and the cursor changes.
-- **Pure logic stays in T-021's helpers.** A small `spanDragMode(localX: number, barWidthPx: number): 'body' | 'start' | 'end'` in `utils/spanRules.ts` gets a unit test for the 8 px zones and the 24 px threshold.
+- **Pure logic stays in T-021's helpers.** A small `spanDragMode(localX: number, spanWidthPx: number): 'body' | 'start' | 'end'` in `utils/spanRules.ts` gets a unit test for the 8 px zones and the threshold: `'body'` everywhere when the span is under the 40 px minimum (`SPAN_MIN_WIDTH`). It takes the span's own width on screen (`spanBarGeometry`'s `spanWidth`), not the drawn width: `PixiSpanEvent.boxWidth` is the drawn width, so expose the true width for the handles and the drag (amended 2026-12-05, Jeff: was a 24 px threshold on the drawn width).
 - **QA:** `.docs/qa/random-span-events.md` gains the drag cases:
   - body drag into a point from either side;
   - each edge into a point and into a span;
   - shrinking to the max gap;
   - the timeline ends;
-  - a narrow bar at far zoom-out.
+  - a widened bar (greyed-out part showing) at far zoom-out: no edge handles, and a drag on it, greyed-out part included, moves the whole span.
 
 ## Acceptance criteria
 
