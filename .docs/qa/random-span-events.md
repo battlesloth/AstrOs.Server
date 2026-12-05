@@ -277,7 +277,7 @@ T-022: the servo and GPIO event dialogs gain a Single / Random switch, so a span
 - **API.** `start:tsx` is enough until the upload in case 16, which needs the built API (see Upload report).
 - **Channels.** Have an ESP GPIO channel, a Maestro servo channel, and a Maestro channel set to digital on the Modules page.
 - **Drawing.** Since T-023 a span draws as a bar from its start to its end (Timeline bar). Before T-023 it drew as a point box at its start.
-- **Dragging.** Until T-024 a bar can't be dragged. (Before T-023 a span's box could be, and the drag moved only its start, so it could pass the end, and the next save answered 400.)
+- **Dragging.** Since T-024 a bar drags (Span drag, cases 28–34). (Before T-023 a span's box could be, and the drag moved only its start, so it could pass the end, and the next save answered 400.)
 - **Don't swap a lane that holds a span.** Until T-025 the swap can't convert a span: it throws, leaves the lane half-swapped, and the page stays on "Swapping Channels…" until a reload.
 - **Save button.** A disabled Save looks the same as an enabled one, because the app's `.btn-primary` style overrides DaisyUI's disabled look. "Save does nothing" below means a click doesn't close the dialog.
 
@@ -453,10 +453,10 @@ T-023: a span draws as a bar from its start to its end, with the random glyph, t
 3. **Pass:** each click opens that span's dialog in Random, showing its values. Close each one.
 4. Right-click a bar, and dismiss the browser's menu with Esc. Then press the middle button on a bar, drag sideways and release on the same bar.
 5. **Pass:** no dialog opens. The middle-button drag pans the timeline, as it does elsewhere.
-6. Press the left button on a bar, drag a little sideways while staying on the bar, and release.
-7. **Pass:** the bar doesn't move (spans can't be dragged until T-024). Its dialog opens on release, as a click does. Close.
+6. Press the left button in a bar's middle, nudge the mouse a pixel or two sideways, and release.
+7. **Pass:** the bar doesn't move, and its dialog opens on release, as a click does: a drag starts only past 2 px (T-024; case 34 drags further). Close.
 8. Drag the servo point at 35 s (case 24) a few seconds to the right, and release it over a different lane, off its own row. It moves along its own lane. Then click a bar once.
-9. **Pass:** the bar's dialog opens on that first click. Close. (Before the fix, a drag released off its row left a flag set that swallowed the next click on a bar.) A first click on empty lane after such a drop still does nothing, and the second opens Add: the row clears the leftover flag instead of adding. That's older than T-023, and T-024 fixes it.
+9. **Pass:** the bar's dialog opens on that first click. Close. (Before the fix, a drag released off its row left a flag set that swallowed the next click on a bar.) Drag the point again, release it over a different lane, and click empty lane once: the add dialog opens on that first click (T-024; before, the first click did nothing and the second opened Add). Close it without saving.
 10. Save the script.
 11. **Pass:** the count from step 1 is unchanged: no click on a bar added an event. (Step 8's drag only moved a point.)
 
@@ -480,6 +480,90 @@ T-023: a span draws as a bar from its start to its end, with the random glyph, t
 6. **Pass:** each script shows only its own bars, each in its place.
 7. **Pass:** the console shows no Pixi errors or warnings from any step in cases 22–27.
 
+## Span drag
+
+T-024: a bar drags. Its body moves the whole span, keeping its length; an 8 px zone at either end resizes it, under a left-right resize cursor. A span shorter than 40 px on screen, whose bar is drawn widened and greyed out past its true end, only moves: resize it in its dialog, or zoom in. Every drag stops at the boundary: on the next event or one step (0.1 s) short of it, at the span's shortest length (its larger gap, normally its max gap), and at 0 and 600 s. A point on a lane with spans stops at them too. Nothing snaps back: what you see at release is what's in the script. The event lands where the button is let go, even over the channel list, below the rows or outside the canvas, where it doesn't follow the pointer along the way.
+
+- **Script.** A new script with four channels: an ESP GPIO channel, a Maestro servo channel, a Maestro channel set to digital, and a second ESP GPIO channel, the "points lane", which keeps no spans. Its id, used below as `<drag id>`, is the last part of the scripter's URL.
+- **Zoom.** The closest zoom, as the scripter opens, unless a step says otherwise: 1 s is 60 px, and a 0.1 s step 6 px.
+- **Times.** Read a time by opening the event (then Close). "As far as you can" means drag well past the stop, come back a little and go again: the event stays at the stop and never jumps past it.
+- **Console.** DevTools → Console open with "Preserve log". Any error is a fail.
+
+### 28. A span moved whole stops at a point on either side
+
+1. Create the script, add the four channels and save it.
+2. On the GPIO lane add two points, at 5 s and 20 s (Single, Event Time typed). Then click the lane at about 11 s, set Event Time 10, choose Random, set End 14 and save (Min 0.02, Max 1).
+3. Hover the bar's middle, then its first and last few pixels.
+4. **Pass:** a grab hand over the middle, and a left-right resize cursor over the 8 px at each end.
+5. Press in the bar's middle and drag right as far as you can, well past the point at 20 s.
+6. **Pass:** the bar follows the pointer, 4 s long, under a closed hand, until its end meets the point at 20 s. It stays at 16–20 s however far you go.
+7. Without releasing, drag left as far as you can, well past the point at 5 s. Release.
+8. **Pass:** it stops at 5.1–9.1 s, one step after the point (a span can't start on a point), and stays there on release. No dialog opens.
+9. Open the bar.
+10. **Pass:** Random, Start 5.1, End 9.1, no errors. Close.
+
+### 29. An edge stops at a point, and at a span
+
+1. On the GPIO lane, click at about 26 s, set Event Time 25, choose Random (End 30) and save.
+2. Drag the 5.1–9.1 s bar's right edge right as far as you can.
+3. **Pass:** only the end moves, and it stops on the point at 20 s (a span may end on a point). The start stays at 5.1 s. Release.
+4. Drag the 25–30 s bar's left edge left as far as you can.
+5. **Pass:** only the start moves, and it stops at 20.1 s, one step after the point. Release.
+6. On the servo lane add two spans with Random, 10–14 s and 20–25 s (type the times, leave the rest at the defaults).
+7. Drag the 10–14 s bar's right edge right as far as you can.
+8. **Pass:** it stops at 20 s, touching the next bar (spans may touch). Release.
+9. Drag the 20–25 s bar's left edge right a little, release, then drag it left as far as you can.
+10. **Pass:** it stops at 20 s again, on the first span's end. Release.
+
+### 30. A resize stops at the span's max gap
+
+1. Drag the servo 10–20 s bar's right edge left as far as you can.
+2. **Pass:** it stops at 11 s: a span can't be shorter than its max gap (1 s). Release.
+3. Open it, set End 16 and Max 2, and save. Drag its left edge right as far as you can.
+4. **Pass:** the start stops at 14 s, 2 s before the end. Release, and open it: Start 14, End 16, Max 2, no errors. Close.
+
+### 31. The timeline's ends
+
+1. Zoom to the farthest level (− until it stops). Click the digital lane near the middle of the timeline, set Event Time 300, choose Random (End 305) and save.
+2. **Pass:** at this zoom the 5 s span is about 12 px long, so its bar is drawn 40 px wide, greyed out past 305 s (as in case 23).
+3. Press on the bar and drag right to where the rows end, then swipe quickly left, past 0 s, onto the channel list, and release there. (If 0 s and 600 s don't fit on screen together, which takes a canvas about 1800 px wide, release at 600 s, scroll to the start, and drag again.)
+4. **Pass:** it stops with its end at 600 s, then lands with its start at 0 s, keeping its length: 0–5 s. (Over the channel list the bar doesn't follow the pointer, but the release sets it.)
+5. Zoom in to the closest level and drag the horizontal scrollbar to its right end. On the GPIO lane, click at about 591 s, set Event Time 590, choose Random, set End 594 and save.
+6. Drag its right edge right to where the rows end. Release. Then drag its body right.
+7. **Pass:** the end stops at 600 s, where the rows end, and the body can't push it further.
+
+### 32. A widened bar only moves; zoom in to resize it
+
+1. Zoom to the farthest level and drag the scrollbar to the start. Hover along the digital 0–5 s bar (drawn 40 px, greyed out past 5 s), its ends and the greyed-out part included.
+2. **Pass:** a grab hand everywhere on it, and no resize cursor.
+3. Press on the greyed-out part, drag right a little and release. Then press within the bar's first few pixels, where a resize zone would be, drag right and release.
+4. **Pass:** both times the whole span moves, still 5 s long: open it, End − Start is 5. Close.
+5. Zoom in one level at a time until the bar isn't greyed out (the 5th level from the closest, ticks 30 s apart, where 5 s is 50 px).
+6. **Pass:** its ends now show the resize cursor, and dragging the right edge moves only the end. Release.
+
+### 33. A point stops at a span; on a lane without spans it moves freely
+
+1. At the closest zoom, add a point on the servo lane at 18 s (Single), between the 14–16 s and 20–25 s spans. Drag it right as far as you can.
+2. **Pass:** it stops at 19.9 s, one step before the next span (a point can't sit on a span's start). Release over the bar: no dialog opens.
+3. Drag it left as far as you can.
+4. **Pass:** it stops at 16 s, on the earlier span's end (a point may sit on a span's end). Release: no dialog opens.
+5. On the points lane add points at 10 s and 12 s. Drag the 10 s point right past the 12 s one to about 15 s, and release. Then drag it left past 0 s and release over the channel list.
+6. **Pass:** it passes over the 12 s point (points never block points) and lands where you released it, as before T-024; dragged left it lands at 0 s.
+
+### 34. Clicks and drops
+
+1. Zoom to the farthest level. Press on the points lane's 12 s point, nudge the mouse a pixel or two sideways, and release. Do the same on a bar.
+2. **Pass:** each time the dialog opens and the time is unchanged: Event Time 12, or the bar's Start (before T-024, a 1–2 px nudge at this zoom moved an event by up to 0.8 s). Close.
+3. Drag the GPIO lane's 5 s point a little to the left and release it over another lane. Then click empty space on the points lane once.
+4. **Pass:** the add dialog opens on that first click (before T-024 the first click did nothing). Close.
+5. Drag a bar a little and release it over the channel list, left of the lanes. Then click empty lane once.
+6. **Pass:** the add dialog opens on the first click. Close.
+7. Drag a bar a little and release it on the bar itself.
+8. **Pass:** no dialog opens: a drag isn't a click.
+9. Save the script and reload the page.
+10. **Pass:** the save toast shows (no 400), and every bar and box is where you left it. `sqlite3 $DB "SELECT time, end_time FROM script_events WHERE script_id = '<drag id>' ORDER BY time"` matches what you saw (times in deciseconds), and `sqlite3 $DB "SELECT id FROM script_events WHERE end_time IS NOT NULL AND (end_time <= time OR time < 0 OR end_time > 6000)"` prints nothing.
+11. **Fail:** an event that jumps past another or snaps back on release, a span left overlapping an event or shorter than its max gap, a resize cursor on a greyed-out bar, a dialog that opens after a drag, a first click swallowed after a drop, or a console error.
+
 ## Edge cases covered by tests
 
 - The dialogs (T-022; `AstrosServoEventModal.spec.ts`, `AstrosGpioEventModal.spec.ts`, `ScripterView.spans.spec.ts`):
@@ -499,14 +583,21 @@ T-023: a span draws as a bar from its start to its end, with the random glyph, t
   - The GPIO dialog writes nothing, and logs, for a sub-type with no span payload.
   - Every code a kind can report has a message in its dialog's group (`spanMessages.spec.ts`).
 - The bar (T-023; `spanSummary.spec.ts`, `spanBarLayout.spec.ts`):
-  - The summary comes from the real `enUS` strings, so a missing key fails the spec. A Maestro span reads as a servo span only when its payload's `isServo` is true; a digital one reads like a GPIO span. A sub-type with no span payload reads "Random".
+  - The summary comes from the real `enUS` strings, so a missing key fails the spec. Its kind comes from the lane, as the bar's icons do (T-024, Jeff 2026-12-05): a servo lane's span reads as a servo span, and a GPIO lane's (ESP GPIO or Maestro digital) as toggles, whatever the payload's `isServo` says; a lane of any other type reads "Random".
   - Both gaps in a range share the fewest decimals, from 1 to 3, that show each exactly: 0.1–1.0, 0.45–2.00, 0.125–0.500. A blank or missing max move reads "≥"; a value that isn't a number (a hand edit) reads "?", and so does every value of a span with no payload.
   - A bar's left edge is its start, with no centring, and its span is (end − start) / 600 × the timeline's width long at each zoom. A span ending at 600 s has its true end at the timeline's edge; a short one is drawn on past it, into the room the timeline scrolls past its end. A bar is drawn at least 40 px wide, keeping its span's own length for the true-end mark. An end before the start, or one that isn't a number, has no length, not a negative one or NaN, and draws at the minimum.
   - The icons always fit. The grey line beside them needs 48 px, and the summary 80 px. The band runs from max position (top) to min position, and positions outside 0–100 % are clamped. A range that isn't two finite numbers with the min below the max draws no band: a min at or above the max (0–0 among them), or a position that isn't a number.
   - A summary wrapped past three lines keeps two and cuts the rest onto the third, ending in "..." with no space before it (`limitLines`). A gap that isn't whole ms (a hand edit) is read as the whole ms the API sends: 2009.9999999999998 ms reads 2.01 s.
-  - The timeline (`useEventBoxes.spec.ts`, with stand-in boxes): a span gets a bar and a point a box, and an event with no `endTime` is a point. A bar is built for the current width and its lane's type, and goes under the row's point boxes. An edit that turns a point into a span, or back, swaps the box in the same slot, on the same lane type, and destroys the old one; a point box made that way still starts no drag while the timeline pans. A zoom resizes every channel's bars. Removing a span or its channel destroys only its bars and boxes. A middle or right tap on a bar opens nothing but still stops the row adding an event. A left tap opens it even with a point box's drag flag left set, and clears the flag.
+  - The timeline (`useEventBoxes.spec.ts`, with stand-in boxes): a span gets a bar and a point a box, and an event with no `endTime` is a point. A bar is built for the current width and its lane's type, and goes under the row's point boxes. An edit that turns a point into a span, or back, swaps the box in the same slot, on the same lane type, and destroys the old one; a point box made that way still starts no drag while the timeline pans. A zoom resizes every channel's bars. Removing a span or its channel destroys only its bars and boxes. A middle or right tap on a bar opens nothing but still stops the row adding an event. A left tap opens it, unless it is the release of a drag (a point box's or the bar's own): then the drag flag swallows it, and is cleared (T-024).
   - The scroll range: the timeline scrolls 56 px past its end at every zoom level. `timelineScroll.spec.ts` works the arithmetic: scrolled to the end, on 1366, 1812 and 2560 px canvases, the latest span (599.9–600 s, drawn 40 px, with its border) and a point box at 600 s fit left of the vertical scrollbar. `timelineScroll.contract.spec.ts` reads `AstrosPixiView.vue` and checks each of its nine horizontal scroll ranges is sized with `timelineScrollWidth`, and that every scroll position is mapped with a max scroll from `calculateMaxScroll`, not one worked out by hand. `pixiSpanEvent.spec.ts` checks the real bar's border ends inside the room (1540.75 px of 1541 at the farthest zoom). The view itself is checked by hand: case 23 steps 7–11, the scrollbar and a middle-button drag.
   - The bar itself (`pixiSpanEvent.spec.ts`, the real class with text measuring and icon loads stubbed): its place and width; what shows when a 5 s span is 12.5 px (drawn 40 px, greyed out past its true end, with only the true length filled, a line at the true end, and the greyed-out part under the border), 60 px and 300 px; a bar at the minimum width laid out again, without stacking old drawings, when only its span's length changes; a zoom across the minimum in each direction, showing or dropping the greyed-out part, the line, the divider and the summary, with the band kept; the greyed-out part's look (the box colour, see-through, full height) and the line's (as the border, full height); the parts' drawing order on servo and GPIO lanes; a span with no length, greyed out all the way; a rebuild after a zoom, at the zoom's scale; the wrapped summary's room; the band's bounds (in the icon zone, ending before the summary, and inside the right border at the minimum width); the icons for each lane; and the tap. An icon load in flight during a rebuild or a destroy adds nothing; a failed load, or one Pixi resolves as nothing, is logged by name. A destroy, as `useEventBoxes` and a row's cascade do it (`{ children: true }`) or as `destroy(true)`, and a rebuild free the drawings' GPU data but not the icons' textures, which every bar and box shares through the Assets cache. A destroyed bar ignores a zoom, a rebuild and a second destroy.
+- The drags (T-024; `useEventBoxes.spec.ts` with stand-in boxes, `pixiSpanEvent.spec.ts`, `spanRules.spec.ts`):
+  - A press moves nothing until the pointer is past 2 px, at the farthest zoom too, and its tap opens the event; past 2 px the event follows the whole distance, back again included. The drag flag outlives the release just long enough for the release's own tap, which Pixi sends right after it: on the box or bar the flag swallows the tap. Then it clears; the next press cancels an earlier drag's clearing. A row reads the same flag and adds nothing, but no spec drives the row: that half is checked by hand, with drags stopped short of the pointer and released over their own row (cases 28 and 33: no dialog opens), and the flag's clearing by the first click after a drop (case 25 step 9, case 34).
+  - Each move is judged from the press: a body drag passes `clampSpanMove` the length as stored and writes the end on the 0.1 s grid (10.04–15.06 s moved 1 s is 11–16.1 s; 5–5.2 s moved to 0.1 s ends at 0.3 s, not 0.30000000000000004). An edge drag gives `clampSpanEdge` the span as it was at the press, so a span stored shorter than its gaps can grow and go back to its own length, and a gap that isn't a number lets it grow but never shrink (`spanEdgeMinLengthS`).
+  - A point on a lane with spans goes through `clampPointTime`; on a lane without, it moves as before, past other points, from 0 to 600.
+  - A bar drags on a left press only, so a middle-button press goes on to pan the timeline, and none starts while the timeline pans. The edge zones are 8 px; a span under 40 px on screen, or one whose width isn't a number, is body-drag only, its greyed-out part included, judged on its own width at the current zoom, not the drawn width. The cursor shows grab, or ew-resize over an edge zone, and is left alone while a button is held.
+  - The release is judged as one last move, so an event lands where the button is let go even when no move got there (the pointer was over the channel list, below the rows or off the canvas), still stopping at the boundary; a release within 2 px of the press, with no move between, is still a click. After the release, a move changes nothing and a second release does nothing. The stage's `pointerup` and `pointerupoutside` pass the release point, checked by hand (case 31 step 3, case 33 step 5).
+  - A clamp that throws (a data bug, such as an event time that isn't a number) stops the drag where the last move left it, logs once with the event's and channel's ids, and the release cleans up as usual, without moving it.
 - Every validation range in `.docs/protocol.md` § C has a boundary pair (`random_span_validation.test.ts`).
 - Gaps and span lengths are rounded to whole ms before validation and sending: a 2.01 s gap is sent as `2010`, and a 16.1 → 16.2 s span with a 100 ms min gap is valid (`script_converter.test.ts`).
 - A span is skipped with a warning, and other locations still convert, when (`script_converter.test.ts`; the code each case maps to follows it, and the `skippedSpans` tests pin at least one case per code):

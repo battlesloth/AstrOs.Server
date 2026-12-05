@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import { ref, type Ref } from 'vue';
 import { Container, type FederatedPointerEvent } from 'pixi.js';
 import { ModuleSubType, ModuleType, ScriptChannelType } from '@/enums';
@@ -43,6 +43,8 @@ vi.mock('@/pixiComponents/pixiSpanEvent', async () => {
     scriptChannelType: unknown;
     rebuild = vi.fn();
     updatePosition = vi.fn();
+    // Where a press lands: the real bar asks spanDragMode.
+    dragModeAt = vi.fn((): string => 'body');
     wasDestroyed = false;
     constructor(options: PixiSpanEvent['options']) {
       super();
@@ -68,6 +70,7 @@ type Fake = Container & {
   scriptEvent: ScriptEvent;
   rebuild: ReturnType<typeof vi.fn>;
   updatePosition?: ReturnType<typeof vi.fn>;
+  dragModeAt?: Mock<() => string>;
   wasDestroyed: boolean;
 };
 
@@ -87,6 +90,16 @@ function point(id: string, time: number): ScriptEvent {
 
 function span(id: string, time: number, endTime: number): ScriptEvent {
   return { ...point(id, time), endTime, event: { minGapMs: 50, maxGapMs: 400 } };
+}
+
+function pressEvent(x: number, button = 0) {
+  return {
+    global: { x, y: 0 },
+    button,
+    stopPropagation: vi.fn(),
+  } as unknown as FederatedPointerEvent & {
+    stopPropagation: ReturnType<typeof vi.fn>;
+  };
 }
 
 function tapEvent(button: number) {
@@ -112,7 +125,7 @@ beforeEach(() => {
     96,
     onEditEvent,
     isDraggingTimeline,
-    (event) => `summary of ${event.id}`,
+    (event, channelType) => `${ScriptChannelType[channelType]} summary of ${event.id}`,
   );
   row = new Container();
   background = new Container();
@@ -131,6 +144,39 @@ function boxFor(id: string): Fake {
   const box = tracked().find((b) => b.scriptEvent.id === id);
   if (!box) throw new Error(`no box for ${id}`);
   return box;
+}
+
+function time(id: string): number {
+  return boxFor(id).scriptEvent.time;
+}
+
+function endTime(id: string): number | null {
+  return boxFor(id).scriptEvent.endTime;
+}
+
+// Where the pointer last was: a release lands there unless a test says.
+let pointerX = 0;
+
+function press(id: string, x = 1000, button = 0) {
+  const box = boxFor(id);
+  const event = pressEvent(x, button);
+  pointerX = x;
+  box.options.onPointerDown!(event, box);
+  return event;
+}
+
+function move(x: number) {
+  pointerX = x;
+  boxes.handleEventBoxDrag(x);
+}
+
+function release(x = pointerX) {
+  boxes.endEventBoxDrag(x);
+}
+
+function tap(id: string, button = 0) {
+  const box = boxFor(id);
+  box.options.onPointerTap(tapEvent(button), box.scriptEvent);
 }
 
 function rowOrder(): string[] {
@@ -172,7 +218,8 @@ describe('useEventBoxes', () => {
         timelineDurationSeconds: 600,
         scriptChannelType: ScriptChannelType.SERVO,
       });
-      expect(boxFor('s').options.summarize!(span('x', 1, 2))).toBe('summary of x');
+      // the lane's kind, not the payload's (Jeff, 2026-12-05)
+      expect(boxFor('s').options.summarize!(span('x', 1, 2))).toBe('SERVO summary of x');
     });
 
     it('puts a bar on top of a row with no point boxes', () => {
@@ -248,14 +295,16 @@ describe('useEventBoxes', () => {
           box,
         );
 
+      // 60 px per second: 300 px is 5 s
       isDraggingTimeline.value = true;
       press();
-      expect(boxes.isDraggingEventBox.value).toBe(false);
+      move(400);
+      expect(time('s')).toBe(10);
 
       isDraggingTimeline.value = false;
       press();
-      expect(boxes.isDraggingEventBox.value).toBe(true);
-      expect(boxes.draggedEventBox.value).toBe(box);
+      move(400);
+      expect(time('s')).toBe(15);
     });
   });
 
@@ -347,10 +396,9 @@ describe('useEventBoxes', () => {
       expect(tap.stopPropagation).toHaveBeenCalled();
     });
 
-    // A bar can't be dragged (T-024), so a set flag is left over from a
-    // point box drag released off its box and row, which stays set until the
-    // next point box press or left tap on a row.
-    it('opens on a left tap even with a point box’s drag flag left set, and clears it', () => {
+    // Since T-024 the flag can't be left over: a drag's release clears it a
+    // tick later. So a set flag means this tap ends a drag, the bar's own.
+    it('swallows a left tap while the drag flag is set (it ends a drag), and clears it', () => {
       add(span('s', 10, 15));
       const bar = boxFor('s');
       boxes.hasEventBoxDragged.value = true;
@@ -358,7 +406,7 @@ describe('useEventBoxes', () => {
 
       bar.options.onPointerTap(tap, bar.scriptEvent);
 
-      expect(onEditEvent).toHaveBeenCalledOnce();
+      expect(onEditEvent).not.toHaveBeenCalled();
       expect(boxes.hasEventBoxDragged.value).toBe(false);
       expect(tap.stopPropagation).toHaveBeenCalled();
     });
@@ -366,7 +414,7 @@ describe('useEventBoxes', () => {
     it.each([
       ['middle', 1],
       ['right', 2],
-    ])('leaves a point box’s drag flag alone on a %s tap', (_name, button) => {
+    ])('leaves the drag flag alone on a %s tap', (_name, button) => {
       add(span('s', 10, 15));
       const bar = boxFor('s');
       boxes.hasEventBoxDragged.value = true;
@@ -374,6 +422,433 @@ describe('useEventBoxes', () => {
       bar.options.onPointerTap(tapEvent(button), bar.scriptEvent);
 
       expect(boxes.hasEventBoxDragged.value).toBe(true);
+    });
+  });
+
+  // T-024: every drag stops at the boundary T-021's clamps set, writing the
+  // store on every move; nothing snaps back.
+  describe('dragging', () => {
+    // 10 px per second: 1 px is 0.1 s.
+    beforeEach(() => {
+      width.value = 6000;
+    });
+
+    describe('a point', () => {
+      it('moves freely on a lane without spans, as before: past other points, and stops at 0 and 600', () => {
+        add(point('p', 10));
+        add(point('q', 12));
+        const box = boxFor('p') as Fake & { deciseconds: number };
+
+        press('p');
+        move(1050);
+        expect([time('p'), box.deciseconds, box.x]).toEqual([15, 15, 150]);
+
+        move(-100000);
+        expect(time('p')).toBe(0);
+        move(100000);
+        expect(time('p')).toBe(600);
+      });
+
+      it('stops one step before a span’s start, coming from the left, however far it goes', () => {
+        add(span('s', 20, 30));
+        add(point('p', 10));
+
+        press('p');
+        move(1150);
+        expect(time('p')).toBe(19.9);
+        expect(boxFor('p').x).toBeCloseTo(199);
+        move(100000);
+        expect(time('p')).toBe(19.9);
+      });
+
+      it('stops on a span’s end, coming from the right', () => {
+        add(span('s', 20, 30));
+        add(point('p', 40));
+
+        press('p');
+        move(850);
+        expect(time('p')).toBe(30);
+      });
+    });
+
+    describe('a span', () => {
+      function bar(id: string) {
+        return boxFor(id) as Fake & { dragModeAt: Mock<() => string> };
+      }
+
+      it('asks the bar what the press drags, from where it landed', () => {
+        add(span('s', 10, 15));
+
+        const event = press('s', 1234);
+
+        expect(bar('s').dragModeAt).toHaveBeenCalledWith(event.global);
+      });
+
+      it('moves whole by its body, keeping its length, and is laid out for the width', () => {
+        add(span('s', 10, 15));
+
+        press('s');
+        move(1050);
+
+        expect([time('s'), endTime('s')]).toEqual([15, 20]);
+        expect(bar('s').updatePosition).toHaveBeenLastCalledWith(6000);
+      });
+
+      it('moved whole, lands its end on the next event and its start one step after a point behind', () => {
+        add(point('a', 5));
+        add(span('s', 10, 15));
+        add(point('b', 30));
+
+        press('s');
+        move(1300);
+        expect([time('s'), endTime('s')]).toEqual([25, 30]);
+        move(700);
+        expect([time('s'), endTime('s')]).toEqual([5.1, 10.1]);
+      });
+
+      it('moved whole, writes its end on the grid, where 0.1 + 0.2 would not be', () => {
+        add(span('s', 5, 5.2));
+
+        press('s');
+        move(951);
+
+        expect([time('s'), endTime('s')]).toEqual([0.1, 0.3]);
+      });
+
+      it('moved whole, keeps its length as stored, for off-grid times', () => {
+        add(span('s', 10.04, 15.06));
+
+        press('s');
+        move(1010);
+
+        expect([time('s'), endTime('s')]).toEqual([11, 16.1]);
+      });
+
+      it('by its end, stops at its min length (its max gap) and at the next span', () => {
+        add(span('s', 10, 15));
+        add(span('t', 20, 25));
+        bar('s').dragModeAt.mockReturnValue('end');
+
+        press('s');
+        move(-100000);
+        expect([time('s'), endTime('s')]).toEqual([10, 10.4]);
+        move(100000);
+        expect([time('s'), endTime('s')]).toEqual([10, 20]);
+      });
+
+      it('by its start, stops at its min length and on the previous span’s end', () => {
+        add(span('r', 2, 4));
+        add(span('s', 10, 15));
+        bar('s').dragModeAt.mockReturnValue('start');
+
+        press('s');
+        move(100000);
+        expect([time('s'), endTime('s')]).toEqual([14.6, 15]);
+        move(-100000);
+        expect([time('s'), endTime('s')]).toEqual([4, 15]);
+      });
+
+      it('by an edge, may grow but never shrink when a gap isn’t a number (a hand edit)', () => {
+        add({
+          ...span('s', 10, 15),
+          event: { minGapMs: null, maxGapMs: 400 },
+        } as unknown as ScriptEvent);
+        bar('s').dragModeAt.mockReturnValue('end');
+
+        press('s');
+        move(990);
+        expect(endTime('s')).toBe(15);
+        move(1010);
+        expect(endTime('s')).toBe(16);
+      });
+
+      // clampSpanEdge lets a span stored shorter than its min length (left by
+      // SQL, or gaps from before the rule) grow but not shrink. Judged from
+      // the press, it can still go back to its own length.
+      it('by an edge, is judged as it was at the press, so a span stored too short can go back', () => {
+        add(span('s', 10, 10.2));
+        bar('s').dragModeAt.mockReturnValue('end');
+
+        press('s');
+        move(1010);
+        expect(endTime('s')).toBe(11.2);
+        move(990);
+        expect(endTime('s')).toBe(10.2);
+      });
+
+      it.each([
+        ['middle', 1],
+        ['right', 2],
+      ])('starts no drag on a %s press, and lets it through to the timeline', (_name, button) => {
+        add(span('s', 10, 15));
+
+        const event = press('s', 1000, button);
+        move(1100);
+
+        expect(event.stopPropagation).not.toHaveBeenCalled();
+        expect(time('s')).toBe(10);
+      });
+
+      it('starts no drag while the timeline pans', () => {
+        add(span('s', 10, 15));
+        isDraggingTimeline.value = true;
+
+        press('s');
+        move(1100);
+
+        expect(time('s')).toBe(10);
+      });
+
+      it.each([
+        { mode: 'body', cursor: 'grabbing' },
+        { mode: 'start', cursor: 'ew-resize' },
+        { mode: 'end', cursor: 'ew-resize' },
+      ])('shows $cursor for a drag by its $mode, and grab once released', ({ mode, cursor }) => {
+        add(span('s', 10, 15));
+        bar('s').dragModeAt.mockReturnValue(mode);
+
+        press('s');
+        expect(boxFor('s').cursor).toBe(cursor);
+        release();
+        expect(boxFor('s').cursor).toBe('grab');
+      });
+    });
+
+    describe('the release', () => {
+      it.each([
+        ['a point', () => point('e', 10)],
+        ['a span', () => span('e', 10, 15)],
+      ])(
+        'ends %s’s drag: a move after it changes nothing, and a second release does nothing',
+        (_name, event) => {
+          add(event());
+
+          press('e');
+          move(1050);
+          release();
+          move(1100);
+          expect(time('e')).toBe(15);
+
+          boxFor('e').cursor = 'pointer';
+          release();
+          expect(boxFor('e').cursor).toBe('pointer');
+        },
+      );
+
+      // Moves off the lanes (over the channel list, the empty canvas or
+      // outside it) never reach the drag, but the release does (Jeff,
+      // 2026-12-05: the Contract's "once on release").
+      it('lands the event where the button is let go, past the last move, still stopping at the boundary', () => {
+        add(span('s', 20, 30));
+        add(point('p', 10));
+
+        press('p');
+        move(1010);
+        release(100000);
+
+        expect(time('p')).toBe(19.9);
+      });
+
+      it('lands a span moved whole at the release point, keeping its length', () => {
+        add(span('s', 10, 15));
+
+        press('s');
+        move(1010);
+        release(-100000);
+
+        expect([time('s'), endTime('s')]).toEqual([0, 5]);
+      });
+
+      it('treats a release 2 px from the press, with no move between, as a click', () => {
+        add(point('p', 10));
+
+        press('p');
+        release(1002);
+        tap('p');
+
+        expect(time('p')).toBe(10);
+        expect(onEditEvent).toHaveBeenCalledOnce();
+      });
+
+      it('treats a release 3 px from the press, with no move between, as a drag: it moves, and its tap is swallowed', () => {
+        add(point('p', 10));
+
+        press('p');
+        release(1003);
+        tap('p');
+
+        expect(time('p')).toBe(10.3);
+        expect(onEditEvent).not.toHaveBeenCalled();
+      });
+    });
+
+    // From the T-023 QA walk (case 26): a click with 1–2 px of jitter opened
+    // the dialog and moved the event, up to 0.8 s at the farthest zoom.
+    describe('click jitter', () => {
+      // the farthest zoom: 2.5 px per second, so 1 px is 0.4 s
+      beforeEach(() => {
+        width.value = 1500;
+      });
+
+      it.each([1, 2, -1, -2])(
+        'a press that moves %i px leaves a point alone, and its tap opens it',
+        (dx) => {
+          add(point('p', 8));
+
+          press('p');
+          move(1000 + dx);
+          release();
+          tap('p');
+
+          expect(time('p')).toBe(8);
+          expect(onEditEvent).toHaveBeenCalledOnce();
+        },
+      );
+
+      it('a press that moves 3 px moves a point all 3 px, and its tap is swallowed', () => {
+        add(point('p', 8));
+
+        press('p');
+        move(1003);
+        release();
+        tap('p');
+
+        expect(time('p')).toBe(9.2);
+        expect(onEditEvent).not.toHaveBeenCalled();
+      });
+
+      it('once past 2 px, the drag follows the pointer back', () => {
+        add(point('p', 8));
+
+        press('p');
+        move(1003);
+        move(1001);
+
+        expect(time('p')).toBe(8.4);
+      });
+
+      it('a press that moves 2 px leaves a span alone, and its tap opens it', () => {
+        add(span('s', 8, 20));
+
+        press('s');
+        move(1002);
+        release();
+        tap('s');
+
+        expect([time('s'), endTime('s')]).toEqual([8, 20]);
+        expect(onEditEvent).toHaveBeenCalledOnce();
+      });
+    });
+
+    // From the T-023 QA walk (case 25): a drag released over another lane,
+    // the channel list or off the canvas sends its tap where nothing clears
+    // the flag, so the next click on empty lane was swallowed.
+    describe('the drag flag', () => {
+      beforeEach(() => {
+        vi.useFakeTimers();
+      });
+
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      it('outlives the release, so the release’s own tap is swallowed', () => {
+        add(point('p', 10));
+
+        press('p');
+        move(1050);
+        release();
+        expect(boxes.hasEventBoxDragged.value).toBe(true);
+        tap('p');
+
+        expect(onEditEvent).not.toHaveBeenCalled();
+        expect(boxes.hasEventBoxDragged.value).toBe(false);
+      });
+
+      it('clears a tick after a drag released off its row, where no tap clears it', () => {
+        add(point('p', 10));
+
+        press('p');
+        move(1050);
+        release();
+        vi.runAllTimers();
+
+        expect(boxes.hasEventBoxDragged.value).toBe(false);
+      });
+
+      it('isn’t cleared by an earlier drag’s timer once the next drag has moved', () => {
+        add(point('p', 10));
+        press('p');
+        move(1050);
+        release();
+
+        press('p');
+        move(1100);
+        vi.runAllTimers();
+
+        expect(boxes.hasEventBoxDragged.value).toBe(true);
+      });
+
+      it('swallows a bar’s tap that ends its own drag', () => {
+        add(span('s', 10, 15));
+
+        press('s');
+        move(1050);
+        release();
+        tap('s');
+
+        expect(onEditEvent).not.toHaveBeenCalled();
+        expect(boxes.hasEventBoxDragged.value).toBe(false);
+      });
+    });
+
+    // T-021's clamps throw only on a caller or data bug. An exception in a
+    // Pixi listener reaches no Vue handler, and one on every move would
+    // repeat for the rest of the drag.
+    describe('a clamp that throws', () => {
+      let error: ReturnType<typeof vi.spyOn>;
+
+      beforeEach(() => {
+        error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      });
+
+      afterEach(() => {
+        error.mockRestore();
+      });
+
+      it('stops a point’s drag, leaving its time as the last move left it, and logs the ids', () => {
+        add(span('s', 20, 30));
+        add(point('bad', 50));
+        add(point('p', 10));
+
+        press('p');
+        move(1010);
+        boxFor('bad').scriptEvent.time = NaN;
+        move(1020);
+        move(1030);
+
+        expect(time('p')).toBe(11);
+        expect(error).toHaveBeenCalledOnce();
+        expect(error).toHaveBeenCalledWith(expect.stringMatching(/'p'.*'ch1'/), expect.any(Error));
+        release(5000);
+        expect(time('p')).toBe(11);
+        expect(boxFor('p').cursor).toBe('grab');
+      });
+
+      it('stops a span’s drag the same way', () => {
+        add(span('s', 10, 15));
+        add(point('bad', 50));
+
+        press('s');
+        move(1010);
+        boxFor('bad').scriptEvent.time = NaN;
+        move(1020);
+        move(1030);
+
+        expect([time('s'), endTime('s')]).toEqual([11, 16]);
+        expect(error).toHaveBeenCalledOnce();
+        expect(error).toHaveBeenCalledWith(expect.stringMatching(/'s'.*'ch1'/), expect.any(Error));
+      });
     });
   });
 });

@@ -60,16 +60,29 @@
 
 ## Implementation checklist
 
-- [ ] `utils/spanRules.ts` (TDD): `spanDragMode(localX, spanWidthPx)` with `SPAN_EDGE_ZONE_PX` (8) and `'body'` everywhere under `SPAN_MIN_WIDTH`; `spanEdgeMinLengthS(minGapMs, maxGapMs)` (the larger gap in seconds, `NaN` unless both are finite numbers); `snapToGrid` and `storedLengthS` exported, and `useRandomSpanForm` uses them instead of its private copies (Backlog, "For T-024")
-- [ ] `utils/spanSummary.ts` (TDD): `spanSummary(event, channelType, t)`, the kind from the lane's type, not the payload's `isServo`
-- [ ] `useEventBoxes.ts` (TDD, with the stand-in boxes):
+- [x] `utils/spanRules.ts` (TDD): `spanDragMode(localX, spanWidthPx)` with `SPAN_EDGE_ZONE_PX` (8) and `'body'` everywhere under `SPAN_MIN_WIDTH`; `spanEdgeMinLengthS(minGapMs, maxGapMs)` (the larger gap in seconds, `NaN` unless both are finite numbers); `snapToGrid` and `storedLengthS` exported, and `useRandomSpanForm` uses them instead of its private copies (Backlog, "For T-024")
+- [x] `utils/spanSummary.ts` (TDD): `spanSummary(event, channelType, t)`, the kind from the lane's type, not the payload's `isServo`
+- [x] `useEventBoxes.ts` (TDD, with the stand-in boxes):
   - the drag flag cleared a tick after the release (a timer the next press cancels), so a drag released off its row leaves nothing behind;
   - no time written until the pointer is past 2 px;
   - a bar's left press picks body, start or end from the bar; body through `clampSpanMove` with the stored length; an edge through `clampSpanEdge` from the span's place at the press, with `spanEdgeMinLengthS`;
   - a point on a lane with spans through `clampPointTime`, on any other lane as before;
   - a clamp that throws stops the drag's moves, leaves the store as the last move left it, and logs the ids; the release cleans up as usual;
   - a bar tap that ends the bar's own drag is swallowed, like a point box's
-- [ ] `pixiSpanEvent.ts` (tests after, in its spec): `onPointerDown`; `dragModeAt(global)` (`spanDragMode` on the span's own width); a `grab` cursor, `ew-resize` over an edge zone on hover (not while a button is held); `summarize` gets the lane's type
-- [ ] `AstrosPixiView.vue`: the bar's summary gets the lane's type
-- [ ] QA: the drag cases in `.docs/qa/random-span-events.md`, and steps for the two walk findings
+- [x] `pixiSpanEvent.ts` (tests after, in its spec): `onPointerDown`; `dragModeAt(global)` (`spanDragMode` on the span's own width); a `grab` cursor, `ew-resize` over an edge zone on hover (not while a button is held); `summarize` gets the lane's type
+- [x] `AstrosPixiView.vue`: the bar's summary gets the lane's type
+- [x] QA: the drag cases in `.docs/qa/random-span-events.md`, and steps for the two walk findings
+- [x] Per-commit review fixes (2026-12-05):
+  - the release is judged as one last move (`endEventBoxDrag(globalX)`; the stage's `pointerup` and `pointerupoutside` pass the point), Jeff's pick for the Contract's "once on release";
+  - `isDraggingEventBox` and `draggedEventBox` removed (nothing read them), and the tests that read them now check what the drag does; a test that a release ends the drag (mutation-checked: without `drag = null` it fails);
+  - two QA coverage lines corrected, the spanSummary spec's helper no longer picks the lane from `isServo`, test names, two stale comments, and why the threshold is 2 px, not the pan's 3.
 - [ ] Verification: vitest, format + lint, build; by hand in the scripter
+  - Headless, against the dev server with a stubbed API (2026-12-05): hover cursors, a body drag stopping at 0 s, an end edge following the pointer and stopping at the max gap, a start edge stopping one step after a point, a point stopping on a span's end, no dialog after a drag, Add on the first click after a drop on another lane, a middle-button pan over a bar, 1 and 2 px clicks at the farthest zoom, a widened bar moving whole from its first pixels, a swipe released over the channel list landing at 0 s, a point released below the rows landing there; no console errors.
+
+Notes against the Contract (for Jeff's sign-off):
+
+- **"Once on release."** Today's drag wrote nothing on release, so "the way today's drag does" and "once on release" disagreed. Jeff (2026-12-05) chose the release: it is judged as one last move, so an event lands where the button is let go, even over the channel list, below the rows or off the canvas, where moves never reach the drag. For a point on a lane without spans that is the only change from before: dropped off the lanes, it lands where it was let go (0–600 s), not where the last move over a lane left it.
+- **A clamp that throws** stops the drag's moves rather than ending it: the store keeps what the last move wrote, the release moves nothing, and cleans up as usual. It is logged once.
+- **Buttons.** A bar drags on a left press only, so a middle-button press still pans the timeline over it. Point boxes still drag on any button, as before.
+- **Covered edges: open, to be redesigned.** A point box is 60 px wide and drawn over bars (T-023). One on a span's end covers the bar's end zone, and one just before a span its start zone: a press there grabs the point, which can't enter the span, so nothing moves (seen headless). Jeff (2026-12-05) chose a redesign over a patch here: handles at every bar size that change the span's duration (replacing "a widened bar is move-only"), everything on one layer until events overlap, a cue where one event hides another, and up/down buttons to cycle which is on top. It is mocked up and specced as its own work. Until then such an edge is resized in the span's dialog, or after dragging the point away.
+- **Signatures.** `spanSummary(event, channelType, t)`; `useEventBoxes`'s `summarizeSpan(event, channelType)` and `endEventBoxDrag(globalX)`; the bar's `onPointerDown(event, bar)` and `dragModeAt(global)`. Only `AstrosPixiView.vue` calls them.
