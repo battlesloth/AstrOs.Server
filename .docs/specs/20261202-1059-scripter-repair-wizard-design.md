@@ -14,7 +14,7 @@ When a script is opened in the scripter and any of its channels is:
 
 1. **Disabled:** a GPIO channel or a Maestro channel whose `enabled` is off. The module still exists.
 2. **Missing:** the channel's module (UART: generic serial, HCR, Kangaroo, Maestro; or I2C) was deleted, so its channel row is gone.
-3. **Type changed:** a Maestro channel switched between servo and digital since the script used it. It is treated like a disabled channel (Jeff, 2026-12-02): the events stay as written, and nothing converts them.
+3. **Type changed:** a Maestro channel switched between servo and digital since the script used it. It is treated like a channel whose module was deleted (Jeff, 2026-12-05; it read "like a disabled channel", 2026-12-02): the wizard lets you reassign or remove it, the events stay as written, and nothing converts them.
 
 It runs before the timeline is shown, one broken channel at a time.
 
@@ -40,7 +40,7 @@ Text sketch (look to be settled with the build):
 ## Decisions (Jeff, 2026-12-02)
 
 - The wizard and its three choices, as above.
-- The three triggers above, with a servo↔digital switch handled like a disabled channel (option "a"; "convert to the new type" was rejected because servo positions don't map onto on/off without losing detail).
+- The three triggers above, with a servo↔digital switch handled like a deleted module's channel (Jeff, 2026-12-05; it was "like a disabled channel", option "a"; "convert to the new type" was rejected because servo positions don't map onto on/off without losing detail).
 - **Reassign targets are the list Swap offers today:** any free channel of the same script channel type, at any location. Plain GPIO and Maestro digital channels count as the same kind.
 - **After T-025:** T-025 converts random spans when swapping between GPIO and Maestro digital channels, so reassignment needs no special case for channels holding spans.
 - **A 1.4.0 feature**, after the 1.3.0 release.
@@ -77,6 +77,7 @@ Text sketch (look to be settled with the build):
 - **Module deletion** happens when the Modules page saves (`removeStaleUartModules` and the I2C equivalent delete the module and its channel rows). `script_channels` rows aren't touched, since there's no foreign key to the channel, so they point at nothing.
 - **GPIO channels are never deleted**, since migration 0 seeds ten per location; they're only disabled. A UART or I2C module's resource has no `enabled`, so those are only ever missing, never disabled.
 - **Upload:** T-026 refuses an upload whose point events can't be converted. Today a missing channel row fails in `getScript`, so it is a `SCRIPT_CONVERSION_FAILED` refusal. If the server loads missing channels as marked (above), the converter can report `SCRIPT_CHANNEL_UNAVAILABLE` instead.
+- **A type-changed channel isn't refused today** (checked 2026-12-05). The converter never reads the script channel's type. A span follows the channel's current setting, but a point event goes out unchanged: `convertMaestroEvent` has no servo/digital branch, so a servo move is sent to a digital output, and a digital on/off (saved as position 2500 or 500, speed 0) is sent as a servo move. The scripter can't open such a script either (`applyScript`, above). Treated like a deleted module, the upload's strict load must refuse it.
 
 ## Constraints
 
@@ -93,4 +94,5 @@ Text sketch (look to be settled with the build):
 - **Should the Scripts page flag a script that needs repair** (a badge), so the problem is visible before opening it? And should playlists containing such a script warn?
 - **A channel that is both missing and referenced by another script open in another tab:** the usual stale-tab story. Probably no special handling.
 - **Wire shape** of a channel's state (`disabled` / `missing` / `typeChanged`) from the server, and whether resources should include disabled channels flagged rather than skip them.
+- **Cancel and the upload message for a type-changed channel.** It can be fixed on the Modules page by switching it back, as a disabled channel can be re-enabled. Treated like a deleted module (2026-12-05), does its step still say so, and does its upload refusal say "open the script to fix it", as the deleted-module follow-up will?
 - **Points on a disabled Maestro channel** still move in firmware (`MaestroModule::QueueCommand` ignores `enabled`; PLAN.md Backlog). If 1.4.0 makes "disabled" mean "never moves", the wizard's "disabled" case and T-026's refusal follow suit.
