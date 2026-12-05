@@ -133,6 +133,7 @@ These rules keep the random behavior well defined. They are enforced in the dial
   - The bar's left edge is the span start (no centering).
   - The span's length is `(end − start) / 600 × TIMELINE_WIDTH`, and the bar is that wide, but see the minimum below. It is recomputed on every zoom, alongside the existing `updateEventBoxPositions` pass.
   - A bar is never drawn narrower than 40 px, the icon zone's width, so its icons always show. Past the span's true end, a wider bar is greyed out, with a dark line at the true end **(Jeff, 2026-12-04, T-023)**.
+    - Accepted with it, as designed **(Jeff, 2026-12-05, after the T-023 QA walk)**: a bar under 40 px can be wholly hidden by a point box near its start (point boxes draw on top); a widened bar can cover most of a touching span's bar; its greyed-out part takes the clicks that would add a point there (type the time, or zoom in), and in T-024 a drag there moves the span; and for a true end 10–30 px in, the line shows only around the icons.
   - The timeline scrolls 56 px past its end (the minimum, the bar's border and the vertical scrollbar), so a short span near 600 s can be scrolled wholly into view **(Jeff, 2026-12-04, T-023)**.
   - The bar uses the same light box and dark border as other events.
 - **Contents:**
