@@ -39,6 +39,8 @@ Phase C — release:
 
 Spec: `.docs/specs/20261205-1419-timeline-event-layers-design.md` (approved by Jeff, 2026-12-05) · mockup: the "Stacked events: cue options" canvas (claude.ai artifact `FXKK2oDc7582oqioAEDq98`, option C)
 
+Plan: T-028–T-030 below, approved by Jeff 2026-12-05 (with T-029 taking "comes to the top" from T-030). Execution: native (Jeff, 2026-12-05): Claude builds each task in session, with the per-commit review, the pre-push review and a QA walk with Jeff for each, one branch and PR per task.
+
 **What changes:**
 - Every span bar gets an 8 px handle inside each end, at every size: the minimum bar width goes from 40 to 56 px, and a widened bar's end jumps to its handle when dragged.
 - An amber stripe along a lane's top marks wherever boxes overlap, without hovering.
