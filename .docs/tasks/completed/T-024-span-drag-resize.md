@@ -1,6 +1,6 @@
 # T-024: Drag and resize spans, stopping at the boundary
 
-<!-- File: .docs/tasks/T-024-span-drag-resize.md. Branch: feature/T-024-span-drag-resize. PR title: "T-024: Drag and resize spans". -->
+<!-- File: .docs/tasks/completed/T-024-span-drag-resize.md. Branch: feature/T-024-span-drag-resize. PR title: "T-024: Drag and resize spans". -->
 
 ## Context
 
@@ -82,8 +82,9 @@
   - the bar passes `summarize` its own lane type, the one its icons use (a test checks it); `SpanGaps` keyed off `RandomGpioEvent`;
   - moves over the channel list *do* reach the drag (the stage is hit there): comments, the QA intro and case 31 corrected, and a QA step releases below the rows and above the canvas (the `pointerupoutside` path, the only one a by-hand step can tell apart); the notes below corrected; smaller comment fixes;
   - from that pass's per-commit review: the flag asserted set before its clearing after a stopped drag, a ±Infinity pointer on the free path stopping at 0 and 600, `summarize` pinned as `summarizeSpan` itself, `SpanGaps` keyed off both span payloads, the free path's error naming the bad value, and QA case 33's new steps kept within 16 s so they fit a 1366 px screen.
-- [ ] Verification: vitest, format + lint, build; by hand in the scripter
+- [x] Verification: vitest (85 files, 1626 tests), format + lint, build, 2026-12-05; by hand in the scripter
   - Headless, against the dev server with a stubbed API (2026-12-05): hover cursors, a body drag stopping at 0 s, an end edge following the pointer and stopping at the max gap, a start edge stopping one step after a point, a point stopping on a span's end, no dialog after a drag, Add on the first click after a drop on another lane, a middle-button pan over a bar, 1 and 2 px clicks at the farthest zoom, a widened bar moving whole from its first pixels, a swipe released over the channel list landing at 0 s, a point released below the rows landing there; no console errors.
+  - QA walk with Jeff (2026-12-05), on the `/tmp/astros-span-upgrade` dev-DB copy with the built API: case 25 (re-walked whole, since T-024 gave bars their own press handler) and cases 28–34 pass. The steps were rewritten for the lanes actually configured (one ESP GPIO, so a second Maestro servo stood in as the points lane; the QA plan now allows any channel type there) and walked from a temporary local page that read the saved data after every save and checked it against the span rules: no overlaps, no point on a span's start, nothing past 0–600 s, no span under its larger gap. The API answered no 4xx or 5xx.
 
 Notes against the Contract (signed off by Jeff, 2026-12-05, each of the seven in turn; note 4's right-press side effect goes to the Backlog):
 
