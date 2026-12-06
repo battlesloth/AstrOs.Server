@@ -1,6 +1,6 @@
 # T-031: Accept the API key on /panicStop and /panicClear
 
-<!-- File: .docs/tasks/T-031-panic-routes-accept-api-key.md. Branch: feature/T-031-panic-routes-accept-api-key. PR title: "T-031: Accept the API key on /panicStop and /panicClear".
+<!-- File: .docs/tasks/completed/T-031-panic-routes-accept-api-key.md. Branch: feature/T-031-panic-routes-accept-api-key. PR title: "T-031: Accept the API key on /panicStop and /panicClear".
      Everything above "Implementation checklist" is written and committed BEFORE implementation code.
      Sizing rules and rationale: .docs/agentic-workflow.md §1. -->
 
@@ -57,7 +57,7 @@
 - [x] With the real server, `curl -X POST -H "x-token: <key>" http://<server>/api/panicStop` → 200, the API log shows `panic stop`, and `GET /api/panicState` → `{"inPanicStop":true}`. The same `curl` against `/panicClear` → 200, and the state returns to false.
 - [x] The web UI's Stop All and Clear Panic still work (JWT path), on mobile and desktop.
 - [x] `.docs/qa/panic-state.md` is updated.
-- [ ] **Joint bench (Jeff, with AstrOs.Screen T-005):** the Screen's Panic Stop shows `Panic stop sent`.
+- [ ] **Joint bench (Jeff, with AstrOs.Screen T-005):** the Screen's Panic Stop shows `Panic stop sent`. Not part of the Verification section; still to run, on the Screen's side, after the merge (2026-12-06, PR #151).
 
 ## Out of scope
 
