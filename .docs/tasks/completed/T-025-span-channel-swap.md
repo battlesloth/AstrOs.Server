@@ -1,6 +1,6 @@
 # T-025: Convert random spans when swapping GPIO and Maestro digital channels
 
-<!-- File: .docs/tasks/T-025-span-channel-swap.md. Branch: feature/T-025-span-channel-swap. PR title: "T-025: Convert random spans on channel swap". -->
+<!-- File: .docs/tasks/completed/T-025-span-channel-swap.md. Branch: feature/T-025-span-channel-swap. PR title: "T-025: Convert random spans on channel swap". -->
 
 ## Context
 
