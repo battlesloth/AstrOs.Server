@@ -46,4 +46,20 @@
 
 ## Implementation checklist
 
-<!-- Added when work starts. -->
+Notes (2026-12-05, at start):
+
+- The swap dialog only pairs channels of the same `ScriptChannelType` (`swapChannels` looks both resources up with one `chType`). So the reachable conversions are ESP GPIO ↔ Maestro digital (both `GPIO` lanes) and Maestro servo ↔ another servo sub-type. A Maestro servo lane never reaches a GPIO target through the dialog. The converter still guards it, per the Contract.
+- `convertEventsForChannelType` keeps its signature: it gets the source sub-type and the target channel. It spots a Maestro servo span in two ways:
+  - GPIO → Maestro: the target `MaestroChannel.isServo` is true and the lane holds a span. It throws, and points keep converting as today.
+  - Maestro → GPIO: a span whose payload says `isServo: true`. It throws. The payload's copy is the only servo signal the converter has, and the scripter doesn't open a script whose channel switched servo↔digital (1.4.0 repair wizard).
+- Every other pair keeps today's order: a lane with a span throws the span error, and a lane of points throws "not supported".
+
+Steps:
+
+- [ ] RED: spec each direction (times, gaps, payload fields), a mixed lane each way, the round trip, both servo guards, GPIO points to a Maestro servo channel still converting, and a span on another pair still throwing; watch them fail
+- [ ] GREEN: convert spans in `useEventConverter.ts`, guard the servo side, and keep the span throw for other pairs
+- [ ] Mutation: drop the gap copy in each direction, and each servo guard; the spec fails each time
+- [ ] QA: a swap case in `.docs/qa/random-span-events.md`, steps against the lanes configured in the QA DB
+- [ ] Pre-commit: format + lint, `npm run build`, `npx vitest run`, per-commit review
+- [ ] By hand on a dev-DB copy: swap a GPIO span lane to Maestro digital and back, saving and uploading each time (no 400, no span-skip warning)
+- [ ] Pre-push review (`/pr-review-toolkit:review-pr`), then the QA walk with Jeff
