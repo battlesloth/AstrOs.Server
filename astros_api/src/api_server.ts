@@ -69,6 +69,7 @@ import { logger } from './logger.js';
 import { registerRemoteConfigRoutes } from './controllers/remote_config_controller.js';
 import { registerSettingsRoutes } from './controllers/settings_controller.js';
 import { ApiKeyValidator } from './guard/api_key_validator.js';
+import { JwtOrApiKey } from './guard/jwt_or_api_key.js';
 import { JobLock } from './job_lock/job_lock.js';
 import { rejectIfLocked } from './guard/ws_lock_guard.js';
 import { buildLockStateResponse } from './models/networking/lock_responses.js';
@@ -212,6 +213,7 @@ export class ApiServer {
 
   private authHandler!: any;
   private apiKeyValidator!: ReqHandler;
+  private jwtOrApiKey!: ReqHandler;
 
   private db!: Kysely<Database>;
   private systemStatus = new SystemStatus();
@@ -555,6 +557,7 @@ export class ApiServer {
     });
 
     this.apiKeyValidator = ApiKeyValidator(this.db);
+    this.jwtOrApiKey = JwtOrApiKey(this.authHandler, this.apiKeyValidator);
 
     // Firmware infrastructure has no Worker dependency — safe to construct
     // unconditionally even when serial setup is skipped.
@@ -635,13 +638,15 @@ export class ApiServer {
       this.withSerialGuard((req, res, next) => this.directCommand(req, res, next)),
     );
 
+    // Both panic routes take a JWT or the API key: AstrOs.Screen can't hold a
+    // JWT (T-031).
     this.router.post(
       '/panicStop',
-      this.authHandler,
+      this.jwtOrApiKey,
       this.withSerialGuard((req, res, next) => this.panicStop(req, res, next)),
     );
 
-    this.router.post('/panicClear', this.authHandler, (req: any, res: any, next: any) => {
+    this.router.post('/panicClear', this.jwtOrApiKey, (req: any, res: any, next: any) => {
       this.animationQueue.clearPanicStop();
       res.status(200);
       res.json({ message: 'success' });
