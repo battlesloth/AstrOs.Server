@@ -192,6 +192,7 @@ These rules keep the random behavior well defined. They are enforced in the dial
 ### Channel swap
 
 - Swapping between ESP GPIO and Maestro digital channels already converts events (`useEventConverter`). GPIO random spans convert too, keeping the same times and gaps.
+- (Amended 2026-12-05, T-025, Jeff: the conversion rewrites each event in place and returns the same map, so a drag or edit after a swap reaches Save.)
 - Other swaps already throw for unsupported pairs, and that is unchanged.
 
 ## Server (astros_api)
