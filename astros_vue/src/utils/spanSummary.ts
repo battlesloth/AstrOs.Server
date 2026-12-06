@@ -1,4 +1,4 @@
-import { ModuleSubType } from '@/enums';
+import { ScriptChannelType } from '@/enums';
 import type { RandomGpioEvent, RandomMaestroEvent, ScriptEvent } from '@/models';
 
 // The text on a random span's bar (T-023; spec
@@ -13,18 +13,22 @@ const UNKNOWN = '?';
 // Either payload, its fields unchecked: a hand edit can store anything.
 type SpanPayload = Partial<Record<keyof RandomMaestroEvent | keyof RandomGpioEvent, unknown>>;
 
-// The kind comes from the event: an ESP GPIO span toggles, and a Maestro
-// span is a servo span only when its payload's isServo is true; a digital
-// one, or one with no isServo, toggles like a GPIO span. isServo is a copy,
-// which the API rewrites from the channel's current setting on every save;
-// the upload converts by that setting itself (script_converter).
-export function spanSummary(event: ScriptEvent, t: Translate): string {
+// The kind comes from the span's lane (channelType), as the bar's icon and
+// band do, so a bar shows one kind (Jeff, 2026-12-05): a servo lane's span
+// moves a servo, and a GPIO lane's (an ESP GPIO or Maestro digital channel)
+// toggles. The payload's isServo is a copy the API rewrites from the Maestro
+// channel's current setting on save, so it is left out.
+export function spanSummary(
+  event: ScriptEvent,
+  channelType: ScriptChannelType,
+  t: Translate,
+): string {
   const payload = (event.event ?? {}) as SpanPayload;
-  switch (event.moduleSubType) {
-    case ModuleSubType.GENERIC_GPIO:
+  switch (channelType) {
+    case ScriptChannelType.SERVO:
+      return servoSummary(payload, t);
+    case ScriptChannelType.GPIO:
       return gpioSummary(payload, t);
-    case ModuleSubType.MAESTRO:
-      return payload.isServo === true ? servoSummary(payload, t) : gpioSummary(payload, t);
     default:
       return t(`${KEYS}.other`, {});
   }

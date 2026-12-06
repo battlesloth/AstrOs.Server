@@ -9,6 +9,7 @@ import {
   Text,
   TextStyle,
   Texture,
+  type PointData,
 } from 'pixi.js';
 import {
   SPAN_ICON_ZONE_WIDTH,
@@ -16,6 +17,7 @@ import {
   spanBarGeometry,
   spanBarParts,
 } from '@/utils/spanBarLayout';
+import { spanDragMode, type SpanDragMode } from '@/utils/spanRules';
 import { wrapText } from './helpers';
 
 // A random span on the timeline: a bar from its start to its end (T-023;
@@ -24,7 +26,8 @@ import { wrapText } from './helpers';
 // channel-type icon, the summary is written out beside it, and a bar on a
 // servo lane shades its min–max position range in the zone, behind the
 // icons. A bar is at least as wide as its icon zone; past a shorter span's
-// true end it is greyed out.
+// true end it is greyed out. A press drags the span's body, or resizes it
+// from an edge zone (T-024); useEventBoxes runs the drag.
 
 export interface PixiSpanEventOptions {
   // Only a span gets a bar (isSpanEvent).
@@ -33,9 +36,12 @@ export interface PixiSpanEventOptions {
   rowHeight: number;
   timelineWidth: number;
   timelineDurationSeconds: number;
-  // The bar's text: spanSummary with the app's t.
-  summarize: (scriptEvent: ScriptEvent) => string;
+  // The bar's text: spanSummary with the app's t. The bar passes its own lane
+  // type, the one its icons and band use, so the two can't disagree.
+  summarize: (scriptEvent: ScriptEvent, channelType: ScriptChannelType) => string;
   onPointerTap: (event: FederatedPointerEvent, scriptEvent: ScriptEvent) => void;
+  // A press: useEventBoxes starts the drag dragModeAt names.
+  onPointerDown: (event: FederatedPointerEvent, bar: PixiSpanEvent) => void;
 }
 
 // The light box and dark border of a point event's box (PixiChannelEvent).
@@ -105,15 +111,26 @@ export class PixiSpanEvent extends Container {
     this.boxHeight = options.rowHeight - 10;
     this.y = 5;
 
-    // A left tap opens the span's dialog (onPointerTap filters the buttons).
-    // No drag until T-024, so the cursor doesn't offer one.
+    // A left tap opens the span's dialog (onPointerTap filters the buttons),
+    // and a left press drags it (onPointerDown filters too).
     this.eventMode = 'static';
-    this.cursor = 'pointer';
+    this.cursor = 'grab';
 
     this.setContainerContent();
 
     this.on('pointertap', (event: FederatedPointerEvent) => {
       options.onPointerTap(event, this.scriptEvent);
+    });
+
+    this.on('pointerdown', (event: FederatedPointerEvent) => {
+      options.onPointerDown(event, this);
+    });
+
+    // The cursor offers what a press would drag. Not while a button is held:
+    // a drag sets its own, and a drag of another box may pass over.
+    this.on('pointermove', (event: FederatedPointerEvent) => {
+      if (event.buttons !== 0) return;
+      this.cursor = this.dragModeAt(event.global) === 'body' ? 'grab' : 'ew-resize';
     });
   }
 
@@ -121,6 +138,16 @@ export class PixiSpanEvent extends Container {
   // than a short span (see spanBarGeometry). Not the span's length.
   get boxWidth(): number {
     return this.laidOutWidth;
+  }
+
+  /**
+   * What a press at `global` would drag: the start or end edge of a span 40
+   * px or wider on screen, or its body. Judged on the span's own width as
+   * last laid out, not the drawn width (spanDragMode), so a widened bar
+   * moves whole, greyed-out part included.
+   */
+  dragModeAt(global: PointData): SpanDragMode {
+    return spanDragMode(this.toLocal(global).x, this.laidOutSpanWidth);
   }
 
   /**
@@ -193,13 +220,14 @@ export class PixiSpanEvent extends Container {
     );
   }
 
-  // The lane's type, not the payload's isServo (see the PLAN.md Backlog).
+  // The lane's type, not the payload's isServo, as the summary's: a bar
+  // shows one kind (Jeff, 2026-12-05).
   private isServoLane(): boolean {
     return this.scriptChannelType === ScriptChannelType.SERVO;
   }
 
   private setContainerContent() {
-    this.summary = this.options.summarize(this.scriptEvent);
+    this.summary = this.options.summarize(this.scriptEvent, this.scriptChannelType);
 
     this.extension = new Graphics({ label: 'extension' });
     this.background = new Graphics({ label: 'background' });

@@ -6,8 +6,13 @@ import {
   defaultSpanEnd,
   findOverlap,
   isSpanEvent,
+  snapToGrid,
+  SPAN_EDGE_ZONE_PX,
+  spanDragMode,
+  spanEdgeMinLengthS,
   SpanFieldError,
   spanHintRange,
+  storedLengthS,
   validateSpan,
   type SpanFields,
   type SpanKind,
@@ -893,5 +898,94 @@ describe('isSpanEvent', () => {
     ['no endTime field (an event object built without one)', false, {}],
   ])('an event with %s is a span: %s', (_case, expected, event) => {
     expect(isSpanEvent(event)).toBe(expected);
+  });
+});
+
+describe('spanDragMode', () => {
+  it('has 8 px edge zones', () => {
+    expect(SPAN_EDGE_ZONE_PX).toBe(8);
+  });
+
+  describe('a span at least 40 px wide on screen', () => {
+    it.each([
+      // a 40 px span: 8 px zones, 24 px of body between them
+      [40, -1, 'start'],
+      [40, 0, 'start'],
+      [40, 7.9, 'start'],
+      [40, 8, 'body'],
+      [40, 31.9, 'body'],
+      [40, 32, 'end'],
+      [40, 40, 'end'],
+      [40, 41, 'end'],
+      [300, 7.9, 'start'],
+      [300, 8, 'body'],
+      [300, 291.9, 'body'],
+      [300, 292, 'end'],
+    ] as const)('a %f px span pressed at %f px drags by its %s', (spanWidth, localX, mode) => {
+      expect(spanDragMode(localX, spanWidth)).toBe(mode);
+    });
+  });
+
+  // A widened bar (drawn at 40 px, greyed out past the span's true end) is
+  // body-drag only, its greyed-out part included (Jeff, 2026-12-05).
+  describe('a span under 40 px on screen', () => {
+    it.each([
+      [39.9, 0],
+      [39.9, 35],
+      [10, 0],
+      [10, 9],
+      [10, 30],
+      [0, 0],
+      [0, 39],
+    ])('a %f px span pressed at %f px is a body drag', (spanWidth, localX) => {
+      expect(spanDragMode(localX, spanWidth)).toBe('body');
+    });
+
+    it('is a body drag for a width that isn’t a number', () => {
+      expect(spanDragMode(0, NaN)).toBe('body');
+    });
+  });
+});
+
+describe('spanEdgeMinLengthS', () => {
+  it.each([
+    ['the max gap', 50, 400, 0.4],
+    ['the larger gap when a hand edit reversed them', 400, 50, 0.4],
+    ['either when they are equal', 100, 100, 0.1],
+  ])('is %s, in seconds', (_case, minGapMs, maxGapMs, expected) => {
+    expect(spanEdgeMinLengthS(minGapMs, maxGapMs)).toBe(expected);
+  });
+
+  // Math.max counts a JSON null as 0, so a null max gap would leave only the
+  // min gap, often under one step, as the limit; NaN makes clampSpanEdge let
+  // the span grow but never shrink.
+  it.each([
+    ['a null min gap', null, 400],
+    ['a null max gap', 50, null],
+    ['a missing gap', undefined, 400],
+    ['a NaN gap', 50, NaN],
+    ['an infinite gap', 50, Infinity],
+    ['a gap stored as text', '50', 400],
+  ])('is NaN for %s', (_case, minGapMs, maxGapMs) => {
+    expect(spanEdgeMinLengthS(minGapMs, maxGapMs)).toBeNaN();
+  });
+});
+
+describe('snapToGrid and storedLengthS', () => {
+  it.each([
+    [1.23, 1.2],
+    [1.25, 1.3],
+    [0.1 + 0.2, 0.3],
+    [600, 600],
+  ])('snaps %f s to %f s', (seconds, expected) => {
+    expect(snapToGrid(seconds)).toBe(expected);
+  });
+
+  it.each([
+    [10, 15, 5],
+    [10.04, 15.06, 5.1],
+    [0.1, 0.3, 0.2],
+  ])('stores [%f, %f) as %f s long', (start, end, expected) => {
+    expect(storedLengthS(start, end)).toBe(expected);
   });
 });

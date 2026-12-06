@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createI18n } from 'vue-i18n';
 import enUS from '@/locales/enUS.json';
-import { ModuleSubType, ModuleType } from '@/enums';
+import { ModuleSubType, ModuleType, ScriptChannelType } from '@/enums';
 import type { ScriptEvent } from '@/models';
 import type { ScriptEventTypes } from '@/models/scripts/events/scriptEventTypes';
 import { spanSummary } from '@/utils/spanSummary';
@@ -43,19 +43,25 @@ function servoSpan(overrides: Record<string, unknown> = {}): ScriptEvent {
   } as ScriptEventTypes);
 }
 
+const SERVO = ScriptChannelType.SERVO;
+const GPIO = ScriptChannelType.GPIO;
+
+// A span's summary on a servo lane, and on a GPIO lane (an ESP GPIO or a
+// Maestro digital channel).
+const onServoLane = (event: ScriptEvent) => spanSummary(event, SERVO, t);
+const onGpioLane = (event: ScriptEvent) => spanSummary(event, GPIO, t);
+
 function gpioSpan(minGapMs: unknown, maxGapMs: unknown): ScriptEvent {
   return spanEvent(ModuleSubType.GENERIC_GPIO, { minGapMs, maxGapMs } as ScriptEventTypes);
 }
 
 describe('spanSummary', () => {
   it('writes out a servo span: gaps, position range and move range', () => {
-    expect(spanSummary(servoSpan(), t)).toBe(
-      'Random · every 0.4–2.0 s / pos 20–100% · move 15–60%',
-    );
+    expect(onServoLane(servoSpan())).toBe('Random · every 0.4–2.0 s / pos 20–100% · move 15–60%');
   });
 
   it('reads a blank max move as open-ended', () => {
-    expect(spanSummary(servoSpan({ maxMove: null }), t)).toBe(
+    expect(onServoLane(servoSpan({ maxMove: null }))).toBe(
       'Random · every 0.4–2.0 s / pos 20–100% · move ≥15%',
     );
   });
@@ -63,22 +69,41 @@ describe('spanSummary', () => {
   it('reads a missing max move as blank, as the API does', () => {
     const event = servoSpan();
     delete (event.event as unknown as Record<string, unknown>).maxMove;
-    expect(spanSummary(event, t)).toBe('Random · every 0.4–2.0 s / pos 20–100% · move ≥15%');
+    expect(onServoLane(event)).toBe('Random · every 0.4–2.0 s / pos 20–100% · move ≥15%');
   });
 
   it('writes out an ESP GPIO span as toggles', () => {
-    expect(spanSummary(gpioSpan(50, 400), t)).toBe('Random · toggle every 0.05–0.40 s');
+    expect(onGpioLane(gpioSpan(50, 400))).toBe('Random · toggle every 0.05–0.40 s');
   });
 
   it('writes out a digital Maestro span as toggles, ignoring its unused servo fields', () => {
     const event = servoSpan({ isServo: false, minGapMs: 50, maxGapMs: 400, minPos: 0, maxPos: 0 });
-    expect(spanSummary(event, t)).toBe('Random · toggle every 0.05–0.40 s');
+    expect(onGpioLane(event)).toBe('Random · toggle every 0.05–0.40 s');
   });
 
-  it('writes out a Maestro span with no isServo (an old or hand-edited payload) as toggles', () => {
-    const event = servoSpan({ minGapMs: 50, maxGapMs: 400 });
-    delete (event.event as unknown as Record<string, unknown>).isServo;
-    expect(spanSummary(event, t)).toBe('Random · toggle every 0.05–0.40 s');
+  // The bar shows its lane's kind, as its icon and band do (Jeff,
+  // 2026-12-05). A payload's isServo is a copy the API rewrites from the
+  // Maestro channel's current setting on save, so after a channel switch it
+  // can disagree with the lane, and the script won't even open until the
+  // 1.4.0 repair wizard.
+  describe('the kind comes from the lane, not the payload', () => {
+    it('reads a span on a servo lane as a servo, though its payload says digital', () => {
+      expect(onServoLane(servoSpan({ isServo: false }))).toBe(
+        'Random · every 0.4–2.0 s / pos 20–100% · move 15–60%',
+      );
+    });
+
+    it('reads a span on a digital lane as toggles, though its payload says servo', () => {
+      const event = servoSpan({ minGapMs: 50, maxGapMs: 400 });
+      expect(onGpioLane(event)).toBe('Random · toggle every 0.05–0.40 s');
+    });
+
+    it('reads a Maestro span with no isServo (an old or hand-edited payload) by its lane', () => {
+      const event = servoSpan({ minGapMs: 50, maxGapMs: 400 });
+      delete (event.event as unknown as Record<string, unknown>).isServo;
+      expect(onServoLane(event)).toBe('Random · every 0.05–0.40 s / pos 20–100% · move 15–60%');
+      expect(onGpioLane(event)).toBe('Random · toggle every 0.05–0.40 s');
+    });
   });
 
   describe('gap decimals: both ends share the fewest decimals (1 to 3) that show each exactly', () => {
@@ -90,43 +115,43 @@ describe('spanSummary', () => {
       [1000, 60000, '1.0–60.0'],
       [400, 2050, '0.40–2.05'],
     ])('%i–%i ms reads %s s', (minGapMs, maxGapMs, expected) => {
-      expect(spanSummary(gpioSpan(minGapMs, maxGapMs), t)).toBe(
-        `Random · toggle every ${expected} s`,
-      );
+      expect(onGpioLane(gpioSpan(minGapMs, maxGapMs))).toBe(`Random · toggle every ${expected} s`);
     });
   });
 
   it('judges a gap in whole ms, as stored: a hand-edited 2009.9999999999998 ms reads 2.01 s', () => {
-    expect(spanSummary(gpioSpan(20, 2009.9999999999998), t)).toBe(
-      'Random · toggle every 0.02–2.01 s',
-    );
+    expect(onGpioLane(gpioSpan(20, 2009.9999999999998))).toBe('Random · toggle every 0.02–2.01 s');
   });
 
   describe('a value that is not a number (only a hand edit makes one) reads "?"', () => {
     it('a missing gap', () => {
-      expect(spanSummary(gpioSpan(undefined, 400), t)).toBe('Random · toggle every ?–0.4 s');
+      expect(onGpioLane(gpioSpan(undefined, 400))).toBe('Random · toggle every ?–0.4 s');
     });
 
     it('a position that is a string', () => {
-      expect(spanSummary(servoSpan({ minPos: '20' }), t)).toBe(
+      expect(onServoLane(servoSpan({ minPos: '20' }))).toBe(
         'Random · every 0.4–2.0 s / pos ?–100% · move 15–60%',
       );
     });
 
     it('a max move that is set but not a number', () => {
-      expect(spanSummary(servoSpan({ maxMove: 'lots' }), t)).toBe(
+      expect(onServoLane(servoSpan({ maxMove: 'lots' }))).toBe(
         'Random · every 0.4–2.0 s / pos 20–100% · move 15–?%',
       );
     });
 
     it('a span with no payload', () => {
-      expect(spanSummary(spanEvent(ModuleSubType.GENERIC_GPIO, undefined), t)).toBe(
+      expect(onGpioLane(spanEvent(ModuleSubType.GENERIC_GPIO, undefined))).toBe(
         'Random · toggle every ?–? s',
       );
     });
   });
 
-  it('says only "Random" for a sub-type with no span payload', () => {
-    expect(spanSummary(spanEvent(ModuleSubType.KANGAROO, undefined), t)).toBe('Random');
+  it.each([
+    ['a Kangaroo', ScriptChannelType.KANGAROO],
+    ['an untyped', ScriptChannelType.NONE],
+  ])('says only "Random" on %s lane, which has no random mode', (_name, lane) => {
+    expect(spanSummary(spanEvent(ModuleSubType.KANGAROO, undefined), lane, t)).toBe('Random');
+    expect(spanSummary(gpioSpan(50, 400), lane, t)).toBe('Random');
   });
 });

@@ -4,10 +4,11 @@ import {
   defaultSpanEnd,
   findOverlap,
   spanHintRange,
+  snapToGrid,
+  storedLengthS,
   validateSpan,
   GPIO_MIN_GAP_S,
   SERVO_MIN_GAP_S,
-  SPAN_TIME_STEP_S,
   SpanFieldError,
   type SpanFields,
   type SpanKind,
@@ -25,7 +26,6 @@ import type {
 // The rules themselves are spanRules' (T-021); this holds the form, its
 // defaults and what Save writes.
 
-const DS_PER_S = Math.round(1 / SPAN_TIME_STEP_S);
 const DEFAULT_MAX_GAP_S = 1;
 
 // Which codes hide the hint. spanHintRange needs valid times and gaps, so
@@ -59,20 +59,6 @@ export function gapFloorS(kind: SpanKind): number {
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
-}
-
-function toDs(seconds: number): number {
-  return Math.round(seconds * DS_PER_S);
-}
-
-// A time on the 0.1 s grid, as the API stores it.
-function snap(seconds: number): number {
-  return toDs(seconds) / DS_PER_S;
-}
-
-// The length of [start, end) as stored, on the grid.
-function storedLengthS(start: number, end: number): number {
-  return (toDs(end) - toDs(start)) / DS_PER_S;
 }
 
 // validateSpan reads a non-number as breaking its field's rule.
@@ -147,7 +133,7 @@ export function useRandomSpanForm(options: RandomSpanFormOptions) {
   // What Single mode's Save writes: the time on the 0.1 s grid, as the API
   // stores it, and an emptied field as 0 s, which is what the API stored.
   function singleSaveTime(): number {
-    return snap(Number(options.singleTime()));
+    return snapToGrid(Number(options.singleTime()));
   }
 
   // Single mode refuses a time on or inside a span, judging what Save writes.
@@ -227,7 +213,7 @@ export function useRandomSpanForm(options: RandomSpanFormOptions) {
     isRandom.value = true;
     if (time === leftAt) return true;
 
-    const start = snap(time);
+    const start = snapToGrid(time);
     form.value = {
       start,
       end,
@@ -269,8 +255,8 @@ export function useRandomSpanForm(options: RandomSpanFormOptions) {
     const servo = servoValues();
     if (servo === null) return null;
     return {
-      time: snap(start),
-      endTime: snap(end),
+      time: snapToGrid(start),
+      endTime: snapToGrid(end),
       minGapMs: Math.round(minGapS * 1000),
       maxGapMs: Math.round(maxGapS * 1000),
       ...servo,

@@ -105,6 +105,7 @@ function makeBar(overrides: Partial<PixiSpanEventOptions> = {}) {
     timelineDurationSeconds: 600,
     summarize: () => 'sum',
     onPointerTap: vi.fn(),
+    onPointerDown: vi.fn(),
     ...overrides,
   });
 }
@@ -361,6 +362,13 @@ describe('PixiSpanEvent', () => {
       expect(parts.text.text).toBe('sum');
     });
 
+    it('passes summarize its own lane type, the one its icons use', () => {
+      const summarize = vi.fn(() => 'sum');
+      const bar = makeBar({ scriptChannelType: ScriptChannelType.GPIO, summarize });
+
+      expect(summarize).toHaveBeenCalledWith(bar.scriptEvent, ScriptChannelType.GPIO);
+    });
+
     it('reads the summary and the length again on rebuild', () => {
       const summarize = vi.fn().mockReturnValueOnce('before').mockReturnValue('after');
       const bar = makeBar({ summarize });
@@ -535,6 +543,77 @@ describe('PixiSpanEvent', () => {
       bar.emit('pointertap', event);
 
       expect(onPointerTap).toHaveBeenCalledWith(event, bar.scriptEvent);
+    });
+  });
+
+  // T-024: a press drags the span's body, or an edge of a span 40 px or
+  // wider on screen; a widened bar moves whole (Jeff, 2026-12-05).
+  describe('a press and the cursor', () => {
+    // 6000 px over 600 s is 10 px/s: [10, 15) is 50 px long from x 100.
+    function barAt(time: number, endTime: number, timelineWidth = 6000) {
+      const scriptEvent = { ...servoSpan(), time, endTime } as PixiSpanEventOptions['scriptEvent'];
+      return makeBar({ scriptEvent, timelineWidth });
+    }
+
+    function pointer(x: number, buttons = 0) {
+      return { global: { x, y: 20 }, buttons, button: 0 } as unknown as FederatedPointerEvent;
+    }
+
+    it('hands a press to onPointerDown, with the bar', () => {
+      const onPointerDown = vi.fn();
+      const bar = makeBar({ onPointerDown });
+      const event = pointer(700);
+
+      bar.emit('pointerdown', event);
+
+      expect(onPointerDown).toHaveBeenCalledWith(event, bar);
+    });
+
+    it.each([
+      [100, 'start'],
+      [107.9, 'start'],
+      [108, 'body'],
+      [141.9, 'body'],
+      [142, 'end'],
+      [150, 'end'],
+    ])('drags a 50 px span pressed at x %f by its %s', (x, mode) => {
+      expect(barAt(10, 15).dragModeAt({ x, y: 20 })).toBe(mode);
+    });
+
+    it.each([100, 119, 135])(
+      'moves a 20 px span, drawn widened to 40 px, whole from x %f, greyed-out part included',
+      (x) => {
+        const bar = barAt(10, 12);
+        expect(bar.boxWidth).toBe(40);
+        expect(bar.dragModeAt({ x, y: 20 })).toBe('body');
+      },
+    );
+
+    it('judges the span’s width at the current zoom', () => {
+      const bar = barAt(10, 15);
+      expect(bar.dragModeAt({ x: 101, y: 20 })).toBe('start');
+
+      // 3000 px: [10, 15) is 25 px from x 50, under the 40 px minimum
+      bar.updatePosition(3000);
+
+      expect(bar.dragModeAt({ x: 51, y: 20 })).toBe('body');
+    });
+
+    it('offers grab, and ew-resize over an edge zone, but not while a button is held', () => {
+      const bar = barAt(10, 15);
+      expect(bar.cursor).toBe('grab');
+
+      bar.emit('pointermove', pointer(101));
+      expect(bar.cursor).toBe('ew-resize');
+      bar.emit('pointermove', pointer(120));
+      expect(bar.cursor).toBe('grab');
+      bar.emit('pointermove', pointer(149));
+      expect(bar.cursor).toBe('ew-resize');
+
+      // a drag sets its own cursor (useEventBoxes)
+      bar.cursor = 'grabbing';
+      bar.emit('pointermove', pointer(101, 1));
+      expect(bar.cursor).toBe('grabbing');
     });
   });
 

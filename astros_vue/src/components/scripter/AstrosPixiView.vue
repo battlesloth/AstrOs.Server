@@ -238,7 +238,7 @@ const {
     emitEditEvent(event);
   },
   isDraggingTimeline,
-  (event) => spanSummary(event, t),
+  (event, channelType) => spanSummary(event, channelType, t),
 );
 
 // Other
@@ -458,11 +458,11 @@ onUnmounted(() => {
 
 function addAppStageListeners() {
   if (app?.value?.stage) {
-    app.value.stage.on('pointerup', () => {
+    app.value.stage.on('pointerup', (event) => {
       horizontalScrollBar.value?.endDrag();
       verticalScrollBar.value?.endDrag();
-      // Handle event box drag end
-      endEventBoxDrag();
+      // An event box's drag lands where the button is let go
+      endEventBoxDrag(event.global.x);
     });
 
     app.value.stage.on('pointermove', (event) => {
@@ -479,11 +479,11 @@ function addAppStageListeners() {
     });
 
     // Global pointer up to catch mouse release anywhere
-    app.value.stage.on('pointerupoutside', () => {
+    app.value.stage.on('pointerupoutside', (event) => {
       horizontalScrollBar.value?.endDrag();
       verticalScrollBar.value?.endDrag();
-      // Handle event box drag end outside
-      endEventBoxDrag();
+      // An event box's drag lands where the button is let go, off the lanes too
+      endEventBoxDrag(event.global.x);
     });
   }
 }
