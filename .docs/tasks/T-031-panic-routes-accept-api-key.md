@@ -1,0 +1,84 @@
+# T-031: Accept the API key on /panicStop and /panicClear
+
+<!-- File: .docs/tasks/T-031-panic-routes-accept-api-key.md. Branch: feature/T-031-panic-routes-accept-api-key. PR title: "T-031: Accept the API key on /panicStop and /panicClear".
+     Everything above "Implementation checklist" is written and committed BEFORE implementation code.
+     Sizing rules and rationale: .docs/agentic-workflow.md §1. -->
+
+## Context
+
+- **Where it came from.** AstrOs.Screen's bench, 2026-12-05: its Panic Stop got a 404.
+  - The Screen sends `GET /api/remotecontrol?id=panic`. `b59cac87` (2026-04-08, released in v0.2.0) moved panic stop to `POST /panicStop` and dropped that case, so `/remotecontrol` now sends the id to `runPlaylist`, which answers "Playlist not found".
+- **Jeff's calls (2026-12-05):**
+  - The server is correct and the Screen is out of date: the Screen moves to `POST /api/panicStop`.
+  - The Screen can't hold a JWT, so `/panicStop` and `/panicClear` also accept the API key, the `x-token` the Screen already sends to `/remotecontrol` and `/remotecontrolsync`.
+  - The Screen clears panic like the mobile remote: its Panic button becomes Clear Panic while `GET /panicState` says panicked.
+- **The Screen's side:** AstrOs.Screen T-005 (Panic Stop) and T-006 (Clear Panic), designed in that repo's `.docs/specs/20261205-1908-panic-stop-and-clear-design.md`. Their benches need a server running this task.
+- **Where it lives here:**
+  - `astros_api/src/api_server.ts`: `POST /panicStop` uses `this.authHandler` plus `withSerialGuard` (around line 638), and `POST /panicClear` uses `this.authHandler` (around line 644).
+  - `authHandler` is `express-jwt`, HS256 with `JWT_KEY` (around line 552). `apiKeyValidator` is `ApiKeyValidator(this.db)` (around line 557), in `astros_api/src/guard/api_key_validator.ts`: 401 when `x-token` is missing or differs from the `apikey` setting.
+  - `astros_api/src/guard/write_guard.ts`: both routes are in `ALLOWED_IN_READONLY` and not in `ALLOWED_DURING_FLASH` (423).
+  - Tests: `api_server.panic_routes.integration.test.ts` (a real `ApiServer` boot with `skipSerialSetup: true`; `POST /panicClear` without a token → 401) and `guard/api_key_validator.test.ts`.
+  - QA: `.docs/qa/panic-state.md`.
+
+## Contract (pinned — do not change)
+
+- **`POST /api/panicStop` and `POST /api/panicClear` accept either credential:**
+  - a valid JWT (`Authorization: Bearer …`), as today;
+  - an `x-token` header equal to the stored API key.
+
+  A request with neither valid credential gets 401.
+- **Unchanged on both routes:**
+  - no body; success is `200 {"message":"success"}`;
+  - `/panicStop`'s serial guard: 503 `{"message":"Serial services unavailable"}`, and 500 on a thrown error;
+  - the write guard: allowed in read-only mode, 423 while a firmware flash runs;
+  - the handlers' behavior: the animation-queue latch, `PANIC_STOP` to the serial worker, and the panic-state broadcast.
+- **Every other route keeps its auth.** JWT-only routes don't accept `x-token`, and API-key routes don't accept a JWT.
+- **`GET /api/panicState` is unchanged:** unauthenticated, `{"inPanicStop": <bool>}`.
+- **The Vue client is unchanged:** it keeps sending its JWT.
+
+## Task
+
+- **Compose the check.** Accept either credential on exactly these two routes. Middleware or a wrapper in `astros_api/src/guard/` is the builder's call. A request carrying both credentials is also the builder's call; neither client sends both.
+- **Wire it** into the two route registrations, in place of `this.authHandler`. `withSerialGuard` stays on `/panicStop`.
+- **An unset or empty stored API key authenticates nothing:** `x-token: ''` must get 401 when the `apikey` setting is unset or empty. If the hole is in `ApiKeyValidator` itself, fix it there, which then covers `/remotecontrol` and `/remotecontrolsync` too (intended), and say so in the PR.
+- **Tests,** extending `api_server.panic_routes.integration.test.ts` or next to the new guard:
+  - `POST /panicClear` with the correct `x-token` → 200.
+  - `POST /panicClear` with a wrong `x-token` → 401; with no credentials → 401 (kept).
+  - `POST /panicClear` with a valid JWT (signed with the test `jwtKey`) → 200.
+  - `POST /panicStop` with the correct `x-token`, under `skipSerialSetup: true` → 503 from the serial guard, not 401: auth passed.
+  - A JWT-only route (e.g. `POST /directcommand`) with the correct `x-token` → 401.
+  - The empty-key case above → 401.
+- **QA:** add to `.docs/qa/panic-state.md`: `curl` with `x-token` against both routes, a wrong key, and a JWT-only route refusing `x-token`.
+
+## Acceptance criteria
+
+- [ ] `cd astros_api && npx vitest run` is green, including the new tests.
+- [ ] Lint, type-check and prettier are clean, per `CLAUDE.md`.
+- [ ] With the real server, `curl -X POST -H "x-token: <key>" http://<server>/api/panicStop` → 200, the API log shows `panic stop`, and `GET /api/panicState` → `{"inPanicStop":true}`. The same `curl` against `/panicClear` → 200, and the state returns to false.
+- [ ] The web UI's Stop All and Clear Panic still work (JWT path), on mobile and desktop.
+- [ ] `.docs/qa/panic-state.md` is updated.
+- [ ] **Joint bench (Jeff, with AstrOs.Screen T-005):** the Screen's Panic Stop shows `Panic stop sent`.
+
+## Out of scope
+
+- The Screen's firmware: AstrOs.Screen T-005 and T-006.
+- `/remotecontrol`, including the Backlog item that the write guard doesn't block it in read-only mode.
+- A WebSocket path for the Screen.
+- Vue changes.
+
+## Verification
+
+- `cd astros_api && npx vitest run`, plus the pre-push toolkit per `CLAUDE.md`.
+- The `curl` checks above against a running server, then the web UI's Stop All and Clear Panic.
+
+**Review focus:**
+- A JWT-only route leaking `x-token` acceptance. Pinned by the `/directcommand` test.
+- The empty stored key. Pinned by its test.
+- The `/panicStop` test passing for the wrong reason: a 404 or 401 must not count. Assert exactly 503.
+- `ApiKeyValidator` caches the key for `API_KEY_CACHE_TTL_MS`. A test that sets the key after the first request may read a stale cache.
+
+## Implementation checklist
+
+<!-- Added when work STARTS, not at authoring time. Check off + commit as work proceeds. -->
+
+- [ ]

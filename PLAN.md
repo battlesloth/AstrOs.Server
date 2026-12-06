@@ -35,6 +35,35 @@ Phase C — release:
 - ~~raise `MINIMUM_FIRMWARE_VERSION` to the AstrOs.ESP release carrying its T-009 (planned v1.3.0)~~ → T-014 (per-channel release time, 2026-11-22), together with its config-sync gate
 - end-to-end bench QA (`.docs/qa/random-span-events.md`), run in the ESP v1.3.0 release regression together with per-channel release's joint bench. No firmware release before Phase B is done (Jeff, 2026-11-27: the UI may turn up changes the firmware needs)
 
+## Timeline event layers
+
+Spec: `.docs/specs/20261205-1419-timeline-event-layers-design.md` (approved by Jeff, 2026-12-05) · mockup: the "Stacked events: cue options" canvas (claude.ai artifact `FXKK2oDc7582oqioAEDq98`, option C)
+
+Plan: T-028–T-030 below, approved by Jeff 2026-12-05 (with T-029 taking "comes to the top" from T-030). Execution: native (Jeff, 2026-12-05): Claude builds each task in session, with the per-commit review, the pre-push review and a QA walk with Jeff for each, one branch and PR per task.
+
+**What changes:**
+- Every span bar gets an 8 px handle inside each end, at every size: the minimum bar width goes from 40 to 56 px, and a widened bar's end jumps to its handle when dragged.
+- An amber stripe along a lane's top marks wherever boxes overlap, without hovering.
+- Hovering an overlap shows ▲ *n* of *m* ▼, which brings any box under the pointer to the top. An event you drag, add or edit also comes to the top.
+
+**Rules for every task:**
+- All in Pixi (Jeff). Vue refs holding Pixi objects are `shallowRef`.
+- The layer order is a view: never saved, and a reload resets it. The row's child order is the order; nothing else stores it.
+- User-facing text goes in `enUS.json` (`scripter_view.*`).
+- UI only: no store, API or firmware change. So, my proposal: it doesn't gate the ESP v1.3.0 release regression.
+- After T-024, T-025 and T-027 (the sequencing approved with the spec).
+
+**Review focus** (inputs the spec implies that its own cases don't exercise; each has its test in the task named):
+1. A channel removed while the ▲▼ control sits in its row: the control is never destroyed with a row (T-030: hide before any row goes; `hide()` removes it from its parent).
+2. The overlap changes under a still pointer (a wheel zoom, a dialog add, edit or delete, a drag): the control re-reads it or hides, and never raises a removed box (T-030, `layersChanged`).
+3. Three or more points at exactly the same time: each one is reachable, and *n* of *m* counts right (T-029's time order, T-030's cycle test).
+4. A widened bar's end handle on a hand-edited span (an end before its start): nothing moves, the error is logged, no crash (T-028).
+5. A busy lane at the farthest zoom (hundreds of points in chains): no stall when zooming or dragging (T-029: the sweep's size check and the probe's frame times).
+
+- [ ] T-028 — Give every span bar a handle at each end, at every size (`.docs/tasks/T-028-span-handles-every-size.md`, branch `feature/T-028-span-handles-every-size`) — needs T-024
+- [ ] T-029 — Show where boxes overlap, and layer them (`.docs/tasks/T-029-lane-stacks-stripes.md`, branch `feature/T-029-lane-stacks-stripes`) — needs T-028 (its tests use the 56 px minimum). It also carries "an event you work on comes to the top" for drags, adds and edits, moved from T-030 in planning (2026-12-05)
+- [ ] T-030 — Bring a hidden event to the top with ▲▼ (`.docs/tasks/T-030-layer-control.md`, branch `feature/T-030-layer-control`) — needs T-029
+
 ## Per-channel servo release time
 
 Spec: `.docs/specs/20261122-0847-per-channel-servo-release-design.md` (approved by Jeff, 2026-11-22) · wire format: `.docs/protocol.md` § D (both repos) · firmware: AstrOs.ESP `PLAN.md` § Per-channel servo release time (its T-010; its T-011 quiets per-command logs for the same release)
@@ -67,6 +96,7 @@ Spec: `.docs/specs/20261122-0847-per-channel-servo-release-design.md` (approved 
 - [ ] T-019 — Delete the unused timeline-rendering module (`.docs/tasks/T-019-delete-timeline-rendering.md`, branch `feature/T-019-delete-timeline-rendering`; Jeff, 2026-11-27) — after T-018. `timelineRendering.ts` is imported by nothing; the live timeline passes a `ZoomLevelConfig`
 - [ ] T-020 — Prune backups by the migration they hold, not by file time (`.docs/tasks/T-020-prune-backups-by-migration.md`, branch `feature/T-020-prune-backups-by-migration`; Jeff, 2026-11-27) — after the next server release. A clock that is behind at upgrade can prune the backup just taken; also takes the sidecar and prune-throw Backlog items
 - [x] T-026 — Refuse an upload the converter can't fully convert (`.docs/tasks/completed/T-026-refuse-unconvertible-upload.md`, branch `feature/T-026-refuse-unconvertible-upload`; Jeff, 2026-12-02; merged 2026-12-03, PR #146; QA-walked with Jeff 2026-12-02, `scripts-page.md` cases 16–21 and `scripter-script-test.md` Upload refused) — after T-010, before T-021. A script plays whole or not at all: any point event that can't be converted answers 422 with coded problems and nothing is posted, so the controllers keep their copy. Takes the "Converter throw → empty upload" Backlog item and T-008's Maestro no-op for a bad `position`; spans stay best-effort
+- [ ] T-031 — Accept the API key on `/panicStop` and `/panicClear` (`.docs/tasks/T-031-panic-routes-accept-api-key.md`, branch `feature/T-031-panic-routes-accept-api-key`; Jeff, 2026-12-05: the server is correct, the Screen catches up) — for AstrOs.Screen T-005 (Panic Stop) and T-006 (Clear Panic), whose benches need it. The Screen still sends the pre-v0.2.0 `GET /remotecontrol?id=panic` (404 since `b59cac87`) and can't hold a JWT
 
 ## 1.4.0 (planned, after the 1.3.0 release)
 
