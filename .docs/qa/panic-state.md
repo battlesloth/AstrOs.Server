@@ -30,6 +30,20 @@ Clients can clear a server panic-stop and always know the current panic state (o
 ## Failure feedback
 11. Disconnect the server, then hold Clear on mobile → an **error toast** ("Couldn't clear panic") appears; the desktop Clear button likewise toasts on failure.
 
+## API key (AstrOs.Screen)
+T-031: `/panicStop` and `/panicClear` also accept the API key in an `x-token` header, for AstrOs.Screen, which can't hold a JWT. The web UI keeps its JWT. Every other route keeps its own credential.
+
+- **Key.** The Utility page shows the stored API key (generate one there if none is set). Below, `KEY` is that key and `API` is `http://localhost:3000/api`. The server caches the key for 60 s: after generating a new one, wait a minute (or restart the API) before step 12, or the new key gets 401 (PLAN.md Backlog).
+- **Panic state.** `curl -s $API/panicState` reads it; it needs no credential.
+
+12. `curl -s -X POST -H "x-token: $KEY" $API/panicStop` → `{"message":"success"}`. The API log shows `panic stop`, `panicState` reads `{"inPanicStop":true}`, and an open web UI shows the panicked state (mobile **Clear Panic**, desktop **Clear Panic Stop**).
+13. `curl -s -X POST -H "x-token: $KEY" $API/panicClear` → `{"message":"success"}`. `panicState` reads `{"inPanicStop":false}`, and the web UI returns to **Stop All**.
+14. Repeat 12 with `-H "x-token: wrong"` → `Unauthorized` (401; add `-w '%{http_code}'` to see it). `panicState` stays `false`, and the log has no `panic stop`.
+15. `curl -s -o /dev/null -w '%{http_code}' -X POST -H "x-token: $KEY" $API/directcommand` → `401`: a JWT-only route doesn't take the API key.
+16. Steps 1–2 and 4 still work from the web UI, which sends its JWT.
+
 ## Edge cases
 - Clearing when already cleared: idempotent, no crash (redundant broadcast is harmless).
+- An empty `x-token` gets 401 even when the stored key is empty or unset: an unset or empty key authenticates nothing (T-031). curl drops `-H "x-token:"`; send an empty header with `curl -s -o /dev/null -w '%{http_code}' -X POST -H "x-token;" $API/panicClear` → `401`. That holds on `/remotecontrol` and `/remotecontrolsync` too, which before T-031 accepted an empty `x-token` while the stored key was empty, and answered 500 while no key was stored.
+- A request with both an `Authorization` header and `x-token` is judged by its JWT alone; a valid key doesn't rescue a bad JWT.
 - Panic button cooldown (~2.2s) after a hold-fire applies to both stop and clear — rapid re-press is briefly ignored.

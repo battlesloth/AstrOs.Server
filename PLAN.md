@@ -123,6 +123,12 @@ Captured 2026-12-02 (Jeff: "capture it now, but I need to get 1.3.0 out"). Nothi
 
 ## Backlog (unscheduled candidates)
 
+From the T-031 per-commit review (2026-12-05):
+
+- **A new API key takes up to 60 s to work, and the old one keeps working that long.** `ApiKeyValidator` caches the key for `API_KEY_CACHE_TTL_MS` (60 s), and `PUT /settings` never clears that cache. This already affected `/remotecontrol`; since T-031 it also affects the Screen's Panic Stop and Clear Panic, and the Screen reads a 401 as "wrong key, or a Server without T-031". Fix: clear the cache when `apikey` is written, or drop the cache (panic and remote traffic are rare).
+- **The API key now also allows `panicClear`, which can undo an operator's stop.** It's 10 characters from `Math.random` (M-4 in `.docs/code_review/20260409-astros-vue-review.md`), compared with `!==` rather than in constant time. Neither matters much on a LAN, but a stronger generator (`crypto.getRandomValues`, 32+ characters) is cheap.
+- **No stored API key costs two log lines per keyed request.** `SettingsRepository.getSetting` logs an error for the missing row, then the validator warns `API key not set`, on every request with an `x-token` until a key is saved. A non-throwing lookup for the validator drops both the noise and its `NoResultError` check. (Same root as the `GET /api/settings?key=apikey` 500 below.)
+
 From the T-022 reviews and QA walk (2026-12-03 to 04):
 
 - **The scripter drops unsaved edits on any page reload, with no warning.** A browser refresh, or a Vite full reload in dev (a locale JSON edit forces one), re-fetches the script and drops every unsaved event. In the T-022 walk, this lost a point added since the last save. A `beforeunload` guard while the scripter has unsaved changes, or an "unsaved" marker by Save, would close it.

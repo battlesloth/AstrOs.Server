@@ -1,7 +1,7 @@
 import { RequestHandler } from 'express';
 import { SettingsRepository } from '../dal/repositories/settings_repository.js';
 import { logger } from '../logger.js';
-import { Kysely } from 'kysely';
+import { Kysely, NoResultError } from 'kysely';
 import { Database } from '../dal/types.js';
 
 const API_KEY_CACHE_TTL_MS = 60_000;
@@ -19,15 +19,29 @@ export function ApiKeyValidator(db: Kysely<Database>): RequestHandler {
     if (token === null || now - cachedAt >= API_KEY_CACHE_TTL_MS) {
       try {
         token = await new SettingsRepository(db).getSetting('apikey');
-        cachedKey = token;
+        // Only a real key is cached: after finding none (an empty key, or no
+        // row below), a key saved later works on the next request.
+        cachedKey = token || null;
         cachedAt = now;
       } catch (error) {
         cachedKey = null;
         cachedAt = 0;
-        logger.error('Error retrieving API key from settings', error);
-        res.sendStatus(500);
-        return;
+        // No row: no key is stored.
+        if (!(error instanceof NoResultError)) {
+          logger.error({ err: error }, 'Error retrieving API key from settings');
+          res.sendStatus(500);
+          return;
+        }
+        token = null;
       }
+    }
+
+    // An unset or empty key authenticates nothing: an empty key would
+    // otherwise match an empty x-token.
+    if (!token) {
+      logger.warn('API key not set');
+      res.sendStatus(401);
+      return;
     }
 
     if (req.headers['x-token'] === undefined) {

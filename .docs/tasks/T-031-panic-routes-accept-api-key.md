@@ -52,11 +52,11 @@
 
 ## Acceptance criteria
 
-- [ ] `cd astros_api && npx vitest run` is green, including the new tests.
-- [ ] Lint, type-check and prettier are clean, per `CLAUDE.md`.
+- [x] `cd astros_api && npx vitest run` is green, including the new tests.
+- [x] Lint, type-check and prettier are clean, per `CLAUDE.md`.
 - [ ] With the real server, `curl -X POST -H "x-token: <key>" http://<server>/api/panicStop` → 200, the API log shows `panic stop`, and `GET /api/panicState` → `{"inPanicStop":true}`. The same `curl` against `/panicClear` → 200, and the state returns to false.
 - [ ] The web UI's Stop All and Clear Panic still work (JWT path), on mobile and desktop.
-- [ ] `.docs/qa/panic-state.md` is updated.
+- [x] `.docs/qa/panic-state.md` is updated.
 - [ ] **Joint bench (Jeff, with AstrOs.Screen T-005):** the Screen's Panic Stop shows `Panic stop sent`.
 
 ## Out of scope
@@ -84,14 +84,22 @@
 Notes (2026-12-05, at start):
 
 - The empty-key hole is in `ApiKeyValidator` itself: `getSetting('apikey')` returns `''` for an empty key, and `'' !== ''` is false, so an empty `x-token` passed. An unset key makes `getSetting` throw `NoResultError`, which the validator answered with 500. Both now give 401, so `/remotecontrol` and `/remotecontrolsync` change too (intended by the Task; goes in the PR). A real lookup failure keeps its 500.
-- `getSetting` logs an error for a missing row, so every request while no key is stored adds a log line. The Utility page sets the key, so the window is small.
+- `getSetting` logs an error for a missing row and the validator then warns `API key not set`, so every keyed request while no key is stored adds two log lines. The Utility page sets the key, so the window is small (PLAN.md Backlog).
+- Only a real key is cached: after finding none (no row, or an empty key), the validator looks again on the next request, so a key saved then works at once.
+- Per-commit review (2026-12-05): no Critical or Important findings. Minors folded in:
+  - an empty stored key was cached for 60 s (now only a real key is);
+  - the 500 path's log dropped the error (pino ignores a second argument after a plain message; now `{ err }`);
+  - a test name that claimed a cache reset it didn't check;
+  - the guard returns its handlers' results (ready for Express 5);
+  - the integration test's header, and a runnable empty-header step in the QA plan.
+  The 60 s re-key delay, the key's strength, and the no-key log noise went to the PLAN.md Backlog.
 
 Steps:
 
-- [ ] RED: validator unit tests (unset or empty key → 401, a lookup failure → 500, no key isn't cached) and real-boot tests for every case in the Task; watch them fail
-- [ ] GREEN: fix `ApiKeyValidator`, add the either-credential guard in `src/guard/`, wire it into both routes
-- [ ] Mutation: drop the empty-key check, the guard's dispatch, the wiring; the tests fail each time
-- [ ] QA: `.docs/qa/panic-state.md` curl cases
-- [ ] Pre-commit: prettier + lint, `npm run build`, `npx vitest run`, per-commit review
+- [x] RED: validator unit tests (unset or empty key → 401, a lookup failure → 500, no key isn't cached) and real-boot tests for every case in the Task; watch them fail
+- [x] GREEN: fix `ApiKeyValidator`, add the either-credential guard in `src/guard/`, wire it into both routes
+- [x] Mutation: drop the empty-key check, the guard's dispatch, the wiring; the tests fail each time
+- [x] QA: `.docs/qa/panic-state.md` curl cases
+- [x] Pre-commit: prettier + lint, `npm run build`, `npx vitest run`, per-commit review
 - [ ] Pre-push review (`/pr-review-toolkit:review-pr`)
 - [ ] By hand: curl both routes against the real server, then the web UI's Stop All and Clear Panic
