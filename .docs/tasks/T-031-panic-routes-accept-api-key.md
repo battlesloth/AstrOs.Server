@@ -81,4 +81,17 @@
 
 <!-- Added when work STARTS, not at authoring time. Check off + commit as work proceeds. -->
 
-- [ ]
+Notes (2026-12-05, at start):
+
+- The empty-key hole is in `ApiKeyValidator` itself: `getSetting('apikey')` returns `''` for an empty key, and `'' !== ''` is false, so an empty `x-token` passed. An unset key makes `getSetting` throw `NoResultError`, which the validator answered with 500. Both now give 401, so `/remotecontrol` and `/remotecontrolsync` change too (intended by the Task; goes in the PR). A real lookup failure keeps its 500.
+- `getSetting` logs an error for a missing row, so every request while no key is stored adds a log line. The Utility page sets the key, so the window is small.
+
+Steps:
+
+- [ ] RED: validator unit tests (unset or empty key → 401, a lookup failure → 500, no key isn't cached) and real-boot tests for every case in the Task; watch them fail
+- [ ] GREEN: fix `ApiKeyValidator`, add the either-credential guard in `src/guard/`, wire it into both routes
+- [ ] Mutation: drop the empty-key check, the guard's dispatch, the wiring; the tests fail each time
+- [ ] QA: `.docs/qa/panic-state.md` curl cases
+- [ ] Pre-commit: prettier + lint, `npm run build`, `npx vitest run`, per-commit review
+- [ ] Pre-push review (`/pr-review-toolkit:review-pr`)
+- [ ] By hand: curl both routes against the real server, then the web UI's Stop All and Clear Panic
