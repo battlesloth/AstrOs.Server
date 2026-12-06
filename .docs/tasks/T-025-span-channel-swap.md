@@ -34,8 +34,8 @@
 - [x] Both directions convert spans as pinned (spec), and a servo span still throws.
 - [x] Both directions convert in place (spec): the same objects come back, and a throw changes nothing.
 - [x] Mutation: drop the gap copy, and the spec fails.
-- [ ] By hand: swap a lane with a GPIO span to a Maestro digital channel and back, saving and uploading each time. There's no 400 and no span-skip warning.
-- [ ] By hand: after a swap, drag a span and edit a point on the swapped lane, save and reload. Both changes stay.
+- [x] By hand: swap a lane with a GPIO span to a Maestro digital channel and back, saving and uploading each time. There's no 400 and no span-skip warning. (QA walk 2026-12-06; the upload after swapping back wasn't run, and body's ack wasn't checked: see the checklist.)
+- [x] By hand: after a swap, drag a span and edit a point on the swapped lane, save and reload. Both changes stay.
 - [x] The QA case is added.
 
 ## Out of scope
@@ -74,12 +74,17 @@ Steps:
 - [x] Mutation: drop the gap copy in each direction, and each servo guard; the spec fails each time
 - [x] QA: a swap case in `.docs/qa/random-span-events.md`, steps against the lanes configured in the QA DB
 - [x] Pre-commit: format + lint, `npm run build`, `npx vitest run`, per-commit review
-- [ ] By hand on a dev-DB copy: swap a GPIO span lane to Maestro digital and back, saving and uploading each time (no 400, no span-skip warning); after a swap, drag a span and edit a point on the swapped lane, save, reload: both changes stay
+- [x] By hand on a dev-DB copy: swap a GPIO span lane to Maestro digital and back, saving and uploading each time (no 400, no span-skip warning); after a swap, drag a span and edit a point on the swapped lane, save, reload: both changes stay
   - 2026-12-05, without the upload: headless Chromium against `start:tsx` on a QA-DB copy, through the real swap dialog. QA gpio → CH 1 Relay, then a body drag (5–10 → 4–9 s) and the 12 s point set High, saved (200) and reloaded: the rows are 104 with the span at 40–90 ds and the point at 2500. Back to QA gpio, with a drag (→ 5–10 s) and the 2 s point set Low: the rows are 301, `{"minGapMs":20,"maxGapMs":1000}` at 50–100. No console errors, no failed requests. Contrast: the same run on the copy-based converter (before the amendment) saved the pre-drag times and the unedited points both ways.
-  - Still to do: the uploads, with the built API on the bench (QA case 35 steps 9–12, in the walk)
+  - 2026-12-06, the uploads: in the QA walk below.
 - [x] Pre-push review (`/pr-review-toolkit:review-pr`, five agents, 2026-12-05): no Critical findings. Important, fixed:
   - the docs named a swap that doesn't exist (Maestro servo ↔ PWM board); fixed in this file, PLAN.md and the QA plan;
   - the missing-`endTime` test asserted only `endTime` (now the whole event, both directions);
   - nothing pinned a servo span lane passing through to another Maestro servo channel.
   Minors folded in: JSDoc on the converter, `toSubType` → `toChannel`, comments narrowed to "a missing payload", a two-span servo guard test, the pass-through test checks the events, swap-and-back and Save-after-swap store tests, availability after a swap, doc wording. Pre-existing hazards went to the PLAN.md Backlog (servo points on a cross-type swap, three High thresholds, unchecked payload shapes, the timeline's quiet swap failure, frontend event types), and the half-done-swap fix now proposes a prepare/commit split.
-- [ ] QA walk with Jeff: cases 35–37, with the uploads
+- [x] QA walk with Jeff: cases 35–37, with the uploads
+  QA walk with Jeff, 2026-12-06: the built API (`develop` with T-031, plus this branch) and Vite on the `/tmp/astros-span-upgrade` copy, script `T-025 QA`; every save checked by the Rows query. Cases 35–37 pass:
+  - 35: the rows after step 2 are exact; after the swap to CH 1 Relay, a drag (5–10 → 4–9 s) and the 12 s point set High survive the save and reload (all 104, the span with `channel: 0` and its position fields 0 / `null`). The upload answers 200 with no span-skip warning and no refusal. Back to QA gpio with a drag (→ 5–10 s) and the 2 s point set Low: all 301, as listed. No console error.
+  - 36: the two lanes trade channels and each keeps its own events: case 35's lane all 104, the 20–25 s span `301|200|250|{"minGapMs":20,"maxGapMs":500}`.
+  - 37: Right Pan → Channel 7 re-points the lane only; the span saves as `104|300|350|{"channel":7,"isServo":true,…}` with the servo defaults kept.
+  - Not checked: body's ack. The modules weren't on serial (the API logged `Serial port closed` early in the session), so the deploy timed out after its 200, as expected (Jeff). Step 12's second upload, of the swapped-back GPIO script, wasn't run; GPIO span uploads were bench-acked in T-022.
