@@ -11,22 +11,26 @@ export function ApiKeyValidator(db: Kysely<Database>): RequestHandler {
   let cachedAt = 0;
 
   return async (req, res, next) => {
-    logger.info('Validating API key', req);
+    // No request object here: the root logger has no req serializer, so it
+    // would write the x-token and any Bearer JWT to the downloadable logs.
+    logger.info('Validating API key');
 
     let token: string | null = cachedKey;
     const now = Date.now();
 
     if (token === null || now - cachedAt >= API_KEY_CACHE_TTL_MS) {
       try {
-        token = await new SettingsRepository(db).getSetting('apikey');
-        // Only a real key is cached: after finding none (an empty key, or no
-        // row below), a key saved later works on the next request.
-        cachedKey = token || null;
+        // An empty key reads as none (null), so only a real key is ever
+        // cached: after finding none, a key saved later works on the next
+        // request.
+        token = (await new SettingsRepository(db).getSetting('apikey')) || null;
+        cachedKey = token;
         cachedAt = now;
       } catch (error) {
         cachedKey = null;
         cachedAt = 0;
-        // No row: no key is stored.
+        // NoResultError means no row: no key is stored, and the 401 below
+        // answers. Anything else is a real lookup failure.
         if (!(error instanceof NoResultError)) {
           logger.error({ err: error }, 'Error retrieving API key from settings');
           res.sendStatus(500);
@@ -38,7 +42,7 @@ export function ApiKeyValidator(db: Kysely<Database>): RequestHandler {
 
     // An unset or empty key authenticates nothing: an empty key would
     // otherwise match an empty x-token.
-    if (!token) {
+    if (token === null) {
       logger.warn('API key not set');
       res.sendStatus(401);
       return;

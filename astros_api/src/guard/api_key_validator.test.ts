@@ -76,11 +76,11 @@ describe('ApiKeyValidator', () => {
   // An unset or empty stored key authenticates nothing (T-031): before, an
   // empty key matched an empty x-token.
   it.each([
-    { label: 'no key is stored', stored: null, header: 'anything' },
-    { label: 'no key is stored', stored: null, header: '' },
-    { label: 'the stored key is empty', stored: '', header: '' },
-    { label: 'the stored key is empty', stored: '', header: 'anything' },
-  ])('should return 401 when $label (x-token $header)', async ({ stored, header }) => {
+    ['no key is stored', 'anything', null],
+    ['no key is stored', '', null],
+    ['the stored key is empty', '', ''],
+    ['the stored key is empty', 'anything', ''],
+  ])('should return 401 when %s (x-token %j)', async (_label, header, stored) => {
     if (stored !== null) {
       await new SettingsRepository(db).saveSetting('apikey', stored);
     }
@@ -143,7 +143,9 @@ describe('ApiKeyValidator', () => {
     const validator = ApiKeyValidator(db);
     const req: any = { headers: { 'x-token': 'secret-token-123' } };
 
-    await validator(req, mockRes(), vi.fn()); // 500
+    const first = mockRes();
+    await validator(req, first, vi.fn());
+    expect(first.sendStatus).toHaveBeenCalledWith(500);
     spy.mockRestore();
 
     const res = mockRes();
@@ -157,9 +159,9 @@ describe('ApiKeyValidator', () => {
   // Neither is cached as a key: a key saved later works on the next request,
   // not after the cache TTL.
   it.each([
-    { label: 'none stored', stored: null },
-    { label: 'an empty key stored', stored: '' },
-  ])('should look the key up again after finding $label', async ({ stored }) => {
+    ['none stored', null],
+    ['an empty key stored', ''],
+  ])('should look the key up again after finding %s', async (_label, stored) => {
     if (stored !== null) {
       await new SettingsRepository(db).saveSetting('apikey', stored);
     }
@@ -179,5 +181,27 @@ describe('ApiKeyValidator', () => {
 
     expect(next).toHaveBeenCalled();
     expect(res.sendStatus).not.toHaveBeenCalled();
+  });
+
+  // A deleted key stops working once the cache expires.
+  it('should stop accepting a deleted key once the cache expires', async () => {
+    await new SettingsRepository(db).saveSetting('apikey', 'secret-token-123');
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    const validator = ApiKeyValidator(db);
+    const req: any = { headers: { 'x-token': 'secret-token-123' } };
+
+    const first = vi.fn();
+    await validator(req, mockRes(), first);
+    expect(first).toHaveBeenCalled();
+
+    await db.deleteFrom('settings').where('key', '=', 'apikey').execute();
+    clock.mockReturnValue(1_000_000 + 60_000);
+
+    const res = mockRes();
+    const next = vi.fn();
+    await validator(req, res, next);
+
+    expect(res.sendStatus).toHaveBeenCalledWith(401);
+    expect(next).not.toHaveBeenCalled();
   });
 });

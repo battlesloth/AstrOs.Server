@@ -36,12 +36,50 @@ describe('JwtOrApiKey', () => {
     expect(apiKey).not.toHaveBeenCalled();
   });
 
-  // The web UI's requests are judged exactly as before, whatever else they carry.
+  // A valid key can't rescue a bad JWT.
   it('checks the JWT alone when both are sent', () => {
     const { jwt, apiKey } = run({ authorization: 'Bearer t', 'x-token': 'key' });
 
     expect(jwt).toHaveBeenCalled();
     expect(apiKey).not.toHaveBeenCalled();
+  });
+
+  // Any Authorization header, even an empty one, means the JWT check.
+  it('checks the JWT when Authorization is empty and x-token is sent', () => {
+    const { jwt, apiKey } = run({ authorization: '', 'x-token': 'key' });
+
+    expect(jwt).toHaveBeenCalled();
+    expect(apiKey).not.toHaveBeenCalled();
+  });
+
+  // Express 4 drops a handler's promise, and an unhandled rejection ends the
+  // process: the guard hands a failure to next instead.
+  it.each(['jwt', 'apiKey'] as const)('passes a failure of the %s check to next', async (which) => {
+    const failure = new Error('lookup failed');
+    const failing = vi.fn().mockRejectedValue(failure);
+    const passing = vi.fn();
+    const [jwt, apiKey] = which === 'jwt' ? [failing, passing] : [passing, failing];
+    const headers: Record<string, string> =
+      which === 'jwt' ? { authorization: 'Bearer t' } : { 'x-token': 'key' };
+    const next = vi.fn();
+
+    await JwtOrApiKey(jwt, apiKey)({ headers } as any, {} as any, next);
+
+    expect(failing).toHaveBeenCalled();
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(next).toHaveBeenCalledWith(failure);
+  });
+
+  // next() with no error means "authenticated": a check that rejects with a
+  // falsy value must still reach the error handler.
+  it('fails closed when a check rejects without an error', async () => {
+    const apiKey = vi.fn().mockRejectedValue(undefined);
+    const next = vi.fn();
+
+    await JwtOrApiKey(vi.fn(), apiKey)({ headers: { 'x-token': 'key' } } as any, {} as any, next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(next.mock.calls[0]?.[0]).toBeInstanceOf(Error);
   });
 
   // The JWT check answers a request with no credential: 401, as before T-031.

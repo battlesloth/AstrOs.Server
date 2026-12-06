@@ -33,17 +33,21 @@ Clients can clear a server panic-stop and always know the current panic state (o
 ## API key (AstrOs.Screen)
 T-031: `/panicStop` and `/panicClear` also accept the API key in an `x-token` header, for AstrOs.Screen, which can't hold a JWT. The web UI keeps its JWT. Every other route keeps its own credential.
 
-- **Key.** The Utility page shows the stored API key (generate one there if none is set). Below, `KEY` is that key and `API` is `http://localhost:3000/api`. The server caches the key for 60 s: after generating a new one, wait a minute (or restart the API) before step 12, or the new key gets 401 (PLAN.md Backlog).
+- **Key.** The Utility page shows the stored API key (generate one there if none is set). Below, `KEY` is that key and `API` is `http://localhost:3000/api`. The server caches a key for 60 s from its last lookup: if a key was already stored and looked up in the last minute, a newly generated one can get 401 until then. Wait a minute or restart the API before step 12 (PLAN.md Backlog). A first key works at once.
 - **Panic state.** `curl -s $API/panicState` reads it; it needs no credential.
 
 12. `curl -s -X POST -H "x-token: $KEY" $API/panicStop` → `{"message":"success"}`. The API log shows `panic stop`, `panicState` reads `{"inPanicStop":true}`, and an open web UI shows the panicked state (mobile **Clear Panic**, desktop **Clear Panic Stop**).
-13. `curl -s -X POST -H "x-token: $KEY" $API/panicClear` → `{"message":"success"}`. `panicState` reads `{"inPanicStop":false}`, and the web UI returns to **Stop All**.
+13. `curl -s -X POST -H "x-token: $KEY" $API/panicClear` → `{"message":"success"}`. `panicState` reads `{"inPanicStop":false}`. Mobile returns to **Stop All**, and the desktop **Clear Panic Stop** button disappears.
 14. Repeat 12 with `-H "x-token: wrong"` → `Unauthorized` (401; add `-w '%{http_code}'` to see it). `panicState` stays `false`, and the log has no `panic stop`.
 15. `curl -s -o /dev/null -w '%{http_code}' -X POST -H "x-token: $KEY" $API/directcommand` → `401`: a JWT-only route doesn't take the API key.
-16. Steps 1–2 and 4 still work from the web UI, which sends its JWT.
+16. Steps 1–4 still work from the web UI, which sends its JWT.
 
 ## Edge cases
 - Clearing when already cleared: idempotent, no crash (redundant broadcast is harmless).
-- An empty `x-token` gets 401 even when the stored key is empty or unset: an unset or empty key authenticates nothing (T-031). curl drops `-H "x-token:"`; send an empty header with `curl -s -o /dev/null -w '%{http_code}' -X POST -H "x-token;" $API/panicClear` → `401`. That holds on `/remotecontrol` and `/remotecontrolsync` too, which before T-031 accepted an empty `x-token` while the stored key was empty, and answered 500 while no key was stored.
+- An empty `x-token` gets 401 even when the stored key is empty or unset: an unset or empty key authenticates nothing (T-031). Before T-031, `/remotecontrol` and `/remotecontrolsync` accepted an empty `x-token` while the stored key was empty, and answered 500 while no key was stored. The UI can't blank the key, so this needs the database:
+  1. Note the key (Utility page). Blank it: `sqlite3 $DB "UPDATE settings SET value='' WHERE key='apikey'"`, where `$DB` is the API's `database.sqlite3` (`~/.config/astrosserver/`, or under `DATABASE_PATH`). Restart the API, so no cached key answers instead.
+  2. curl drops `-H "x-token:"`; send an empty header with `-H "x-token;"`. `curl -s -o /dev/null -w '%{http_code}' -X POST -H "x-token;" $API/panicClear` → `401`. Both remote routes are GET: `curl -s -o /dev/null -w '%{http_code}' -H "x-token;" "$API/remotecontrol?id=x"` → `401`, and the same for `$API/remotecontrolsync` → `401`.
+  3. Repeat 2 after deleting the row (`DELETE FROM settings WHERE key='apikey'`) and restarting: still `401` each, not 500.
+  4. Put the noted key back: `sqlite3 $DB "INSERT INTO settings (key, value) VALUES ('apikey', '<noted key>')"`, and restart the API. The Screen keeps working with it.
 - A request with both an `Authorization` header and `x-token` is judged by its JWT alone; a valid key doesn't rescue a bad JWT.
 - Panic button cooldown (~2.2s) after a hold-fire applies to both stop and clear — rapid re-press is briefly ignored.

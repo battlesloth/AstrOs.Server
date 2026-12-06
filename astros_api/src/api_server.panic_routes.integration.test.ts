@@ -4,14 +4,18 @@
 // detect wiring placement — a route registered in the wrong setup phase returns
 // 404 under `skipSerialSetup: true`. Only a real-ApiServer boot catches it.
 // Mirrors firmware_lock_state_controller.integration.test.ts. Since T-031 it
-// also pins the routes' credentials: a JWT or the API key on the panic routes,
-// and each other route keeping its own.
+// also pins the routes' credentials: a JWT or the API key on both panic
+// routes, a sample of JWT-only routes refusing the key, and both API-key
+// routes refusing a JWT.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import jsonwebtoken from 'jsonwebtoken';
 import { ApiServer } from './api_server.js';
 
 const JWT_KEY = 'integration-test-key';
 const API_KEY = 'screen-api-key';
+// express-jwt's answer, through the app's error handler; the API key check
+// answers a plain-text 401 instead.
+const NO_JWT = { message: 'No authorization token was found' };
 
 // Ephemeral ports + in-memory DB (NODE_ENV=test) + skipSerialSetup → a
 // hermetic boot that finishes in milliseconds (no PTY, no stub master). Each
@@ -117,12 +121,37 @@ describe('Panic routes accept a JWT or the API key', () => {
     expect(await res.json()).toEqual({ message: 'success' });
   });
 
-  it('refuses /panicClear with a wrong API key or no credential', async () => {
+  it('refuses /panicClear with a wrong API key', async () => {
     await start();
     await setApiKey(API_KEY);
 
     expect((await post('/panicClear', { 'x-token': 'wrong-key' })).status).toBe(401);
-    expect((await post('/panicClear')).status).toBe(401);
+  });
+
+  // As before T-031: the JWT check answers a request with no credential.
+  it.each(['/panicStop', '/panicClear'])(
+    'answers %s with no credential as before',
+    async (path) => {
+      await start();
+      await setApiKey(API_KEY);
+
+      const res = await post(path);
+
+      expect(res.status).toBe(401);
+      expect(await res.json()).toEqual(NO_JWT);
+    },
+  );
+
+  // Any Authorization header means the JWT check, so a valid key can't stand
+  // in for a missing or bad JWT.
+  it('judges an empty Authorization header by the JWT check, even with the key', async () => {
+    await start();
+    await setApiKey(API_KEY);
+
+    const res = await post('/panicClear', { Authorization: '', 'x-token': API_KEY });
+
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual(NO_JWT);
   });
 
   it('still clears panic with a JWT', async () => {
@@ -146,6 +175,16 @@ describe('Panic routes accept a JWT or the API key', () => {
     expect(await res.json()).toEqual({ message: 'Serial services unavailable' });
   });
 
+  // The web UI's Stop All.
+  it('lets /panicStop through to the serial guard with a JWT', async () => {
+    await start();
+
+    const res = await post('/panicStop', { Authorization: `Bearer ${signJwt()}` });
+
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ message: 'Serial services unavailable' });
+  });
+
   it('refuses /panicStop with a wrong API key', async () => {
     await start();
     await setApiKey(API_KEY);
@@ -153,24 +192,45 @@ describe('Panic routes accept a JWT or the API key', () => {
     expect((await post('/panicStop', { 'x-token': 'wrong-key' })).status).toBe(401);
   });
 
-  it('keeps JWT-only routes refusing the API key', async () => {
+  // A sample: a route that took the key would answer 503 (serial skipped) or
+  // 200, not the JWT check's 401.
+  it.each([
+    ['POST', '/directcommand'],
+    ['GET', '/scripts/run?id=x'],
+    ['GET', '/scripts/all'],
+    ['GET', '/locations/synccontrollers'],
+    ['GET', '/settings?key=apikey'],
+  ])('keeps the JWT-only route %s %s refusing the API key', async (method, path) => {
     await start();
     await setApiKey(API_KEY);
 
-    const res = await post('/directcommand', { 'x-token': API_KEY });
+    const res = await fetch(url(path), { method, headers: { 'x-token': API_KEY } });
 
     expect(res.status).toBe(401);
+    expect(await res.json()).toEqual(NO_JWT);
   });
 
-  it('keeps API-key routes refusing a JWT', async () => {
+  it.each(['/remotecontrol?id=x', '/remotecontrolsync'])(
+    'keeps the API-key route %s refusing a JWT',
+    async (path) => {
+      await start();
+      await setApiKey(API_KEY);
+
+      const res = await fetch(url(path), { headers: { Authorization: `Bearer ${signJwt()}` } });
+
+      expect(res.status).toBe(401);
+    },
+  );
+
+  // The Screen's page sync, through the same validator.
+  it('serves /remotecontrolsync with the stored API key', async () => {
     await start();
     await setApiKey(API_KEY);
 
-    const res = await fetch(url('/remotecontrol?id=x'), {
-      headers: { Authorization: `Bearer ${signJwt()}` },
-    });
+    const res = await fetch(url('/remotecontrolsync'), { headers: { 'x-token': API_KEY } });
 
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ pages: [] });
   });
 
   describe('an unset or empty stored key authenticates nothing', () => {

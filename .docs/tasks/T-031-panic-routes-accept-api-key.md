@@ -84,8 +84,9 @@
 Notes (2026-12-05, at start):
 
 - The empty-key hole is in `ApiKeyValidator` itself: `getSetting('apikey')` returns `''` for an empty key, and `'' !== ''` is false, so an empty `x-token` passed. An unset key makes `getSetting` throw `NoResultError`, which the validator answered with 500. Both now give 401, so `/remotecontrol` and `/remotecontrolsync` change too (intended by the Task; goes in the PR). A real lookup failure keeps its 500.
-- `getSetting` logs an error for a missing row and the validator then warns `API key not set`, so every keyed request while no key is stored adds two log lines. The Utility page sets the key, so the window is small (PLAN.md Backlog).
+- `getSetting` logs an error for a missing row and the validator then warns `API key not set`, so while no key is stored every request the API-key check sees (any `/remotecontrol*` request, or a panic request with `x-token` and no `Authorization`) logs two lines. Before T-031 it was also two; the second line changed. The Utility page sets the key, so the window is small (PLAN.md Backlog).
 - Only a real key is cached: after finding none (no row, or an empty key), the validator looks again on the next request, so a key saved then works at once.
+- **For Jeff to confirm (the Task's both-credentials call):** a request with an `Authorization` header goes to the JWT check, even when that header is empty, so `Authorization: ''` plus a valid `x-token` gets 401. It counts as "carrying a JWT". No client sends it (the Screen sends only `x-token`, the web UI only `Authorization`); the tests pin it so it doesn't change by accident. Goes in the PR.
 - Per-commit review (2026-12-05): no Critical or Important findings. Minors folded in:
   - an empty stored key was cached for 60 s (now only a real key is);
   - the 500 path's log dropped the error (pino ignores a second argument after a plain message; now `{ err }`);
@@ -101,5 +102,19 @@ Steps:
 - [x] Mutation: drop the empty-key check, the guard's dispatch, the wiring; the tests fail each time
 - [x] QA: `.docs/qa/panic-state.md` curl cases
 - [x] Pre-commit: prettier + lint, `npm run build`, `npx vitest run`, per-commit review
-- [ ] Pre-push review (`/pr-review-toolkit:review-pr`)
+- [x] Pre-push review (`/pr-review-toolkit:review-pr`, five agents, 2026-12-05). Critical, fixed: nothing tested `/panicStop` with a JWT, the web UI's Stop All (wiring it to the key alone left the whole suite green). Important, fixed:
+  - the no-credential 401 is asserted with express-jwt's body on both routes, not by status alone;
+  - an empty `Authorization` header with a valid key goes to the JWT check (unit and real boot);
+  - `/remotecontrolsync` refuses a JWT and serves the key;
+  - five JWT-only routes (`/directcommand`, `/scripts/run`, `/scripts/all`, `/locations/synccontrollers`, `/settings`) refuse the key;
+  - the test file's header claimed more than the tests checked;
+  - the QA empty-header case passed for the wrong reason on a droid with a real key, and POSTed to the GET-only remote routes.
+  Minors folded in:
+  - the guard hands an async failure to `next` (Express 4 drops the promise, and an unhandled rejection ends the process);
+  - an empty key reads as `null` at the source, so a `token === null` refactor can't reopen the hole;
+  - the request object is no longer passed to `logger.info` (the "fix" would log the key);
+  - tests for the cache's expiry and a deleted key;
+  - test names, comments, and QA steps 13 and 16.
+  Its per-commit review: no Critical or Important findings; the guard now fails closed when a check rejects with a falsy value (`next()` with no error means "authenticated"), plus wording.
+  Outside the diff, to the PLAN.md Backlog: `/panicStop` latches before it can fail, the final error handler logs nothing, the `logger.x('msg', err)` sweep, and 401 log context.
 - [ ] By hand: curl both routes against the real server, then the web UI's Stop All and Clear Panic

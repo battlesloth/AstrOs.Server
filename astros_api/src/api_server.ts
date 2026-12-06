@@ -638,7 +638,8 @@ export class ApiServer {
       this.withSerialGuard((req, res, next) => this.directCommand(req, res, next)),
     );
 
-    // A JWT or the API key: AstrOs.Screen can't hold a JWT (T-031).
+    // Both panic routes take a JWT or the API key: AstrOs.Screen can't hold a
+    // JWT (T-031).
     this.router.post(
       '/panicStop',
       this.jwtOrApiKey,
