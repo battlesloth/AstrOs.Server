@@ -9,7 +9,7 @@ const SERVO_SPAN_ERROR = /Maestro servo channel/;
 const maestroChannel: MaestroChannel = {
   id: 'maestro-ch',
   parentId: 'maestro-board',
-  channelName: 'Servo 7',
+  channelName: 'Relay 7',
   enabled: true,
   moduleType: ModuleType.UART,
   moduleSubType: ModuleSubType.MAESTRO,
@@ -270,15 +270,15 @@ describe('useEventConverter', () => {
       expect(fromServo).toEqual({ p: maestroPoint('p', 0.5, 2500), s: maestroSpan('s', true) });
     });
 
-    // A payload that can't be read (a hand edit) throws while the new
+    // A missing payload (only a hand edit makes one) throws while the new
     // payloads are built, before the valid point ahead of it is rewritten.
-    it('leaves every event untouched when a payload cannot be read', () => {
+    it('leaves every event untouched when a payload is missing', () => {
       const unreadable: ScriptEvent = { ...gpioPoint('bad', 3.0, true), event: undefined };
       const events = { p: gpioPoint('p', 0.5, true), bad: unreadable };
 
       expect(() =>
         convertEventsForChannelType(events, ModuleSubType.GENERIC_GPIO, maestroChannel),
-      ).toThrow(TypeError);
+      ).toThrow();
 
       expect(events).toEqual({
         p: gpioPoint('p', 0.5, true),
@@ -305,7 +305,29 @@ describe('useEventConverter', () => {
       );
     });
 
-    // Today's behaviour for points, kept: only a span is refused.
+    // A digital span first: every span is checked, not only the first.
+    it('throws when a servo span follows a digital one', () => {
+      const servo = { ...maestroSpan('servo', true), time: 20, endTime: 25 };
+      const events = { digital: maestroSpan('digital'), servo };
+
+      expect(() => convertEventsForChannelType(events, ModuleSubType.MAESTRO, gpioChannel)).toThrow(
+        SERVO_SPAN_ERROR,
+      );
+    });
+
+    // Two Maestro servo channels share a sub-type, so a servo lane's swap
+    // passes through: the servo guards are for a cross-type swap only.
+    it('passes a servo span through to another Maestro servo channel', () => {
+      const events = { s: maestroSpan('s', true) };
+
+      expect(convertEventsForChannelType(events, ModuleSubType.MAESTRO, maestroServoChannel)).toBe(
+        events,
+      );
+      expect(events).toEqual({ s: maestroSpan('s', true) });
+    });
+
+    // Points still convert to a servo channel, as before T-025: only a span
+    // is refused.
     it('still converts a lane of GPIO points to a Maestro servo channel', () => {
       const converted = convertEventsForChannelType(
         { p: gpioPoint('p', 0.5, true) },
@@ -344,12 +366,15 @@ describe('useEventConverter', () => {
   });
 
   // Swapping to another channel of the same sub-type is not a conversion.
-  it('passes spans through unchanged when the sub-type does not change', () => {
-    const events = { s: gpioSpan('s') };
+  // A conversion in place also returns the same map, so the events are
+  // checked too: converting the point would rewrite its payload.
+  it('passes a lane through unchanged when the sub-type does not change', () => {
+    const events = { p: gpioPoint('p', 0.5, true), s: gpioSpan('s') };
 
     expect(convertEventsForChannelType(events, ModuleSubType.GENERIC_GPIO, gpioChannel)).toBe(
       events,
     );
+    expect(events).toEqual({ p: gpioPoint('p', 0.5, true), s: gpioSpan('s') });
   });
 
   it('converts GPIO points to Maestro points with a null endTime', () => {
@@ -400,6 +425,9 @@ describe('useEventConverter', () => {
   });
 
   // Matches the API, which saves an event that omits endTime as a point.
+  // The servo target refuses spans: taken for a span by the guard, an event
+  // without endTime would throw; taken for one by the payload builder, it
+  // would get a span payload.
   it('converts an event without an endTime property as a point', () => {
     const point = gpioPoint('p', 1.0, true);
     delete (point as Partial<ScriptEvent>).endTime;
@@ -407,9 +435,34 @@ describe('useEventConverter', () => {
     const converted = convertEventsForChannelType(
       { p: point },
       ModuleSubType.GENERIC_GPIO,
-      maestroChannel,
+      maestroServoChannel,
     );
 
-    expect(converted.p?.endTime).toBeNull();
+    expect(converted.p).toEqual({
+      id: 'p',
+      scriptChannel: 'sc-1',
+      moduleType: ModuleType.UART,
+      moduleSubType: ModuleSubType.MAESTRO,
+      time: 1.0,
+      endTime: null,
+      event: { channel: 3, isServo: false, position: 2500, speed: 0, acceleration: 0 },
+    });
+  });
+
+  it('converts a Maestro event without an endTime property as a point', () => {
+    const point = maestroPoint('m', 1.0, 2500);
+    delete (point as Partial<ScriptEvent>).endTime;
+
+    const converted = convertEventsForChannelType({ m: point }, ModuleSubType.MAESTRO, gpioChannel);
+
+    expect(converted.m).toEqual({
+      id: 'm',
+      scriptChannel: 'sc-1',
+      moduleType: ModuleType.GPIO,
+      moduleSubType: ModuleSubType.GENERIC_GPIO,
+      time: 1.0,
+      endTime: null,
+      event: { setHigh: true },
+    });
   });
 });

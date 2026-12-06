@@ -12,18 +12,25 @@ import { ModuleSubType, ModuleType } from '@/enums';
 import { isSpanEvent } from '@/utils/spanRules';
 
 export function useEventConverter() {
-  // A span converts only between ESP GPIO and Maestro digital channels. Both
-  // share the 0.02 s gap floor, so its times and gaps carry over unchanged.
-  // Converts in place: the timeline's boxes hold these same objects, so a
-  // drag or edit after a swap still reaches the store. Every guard runs, and
-  // every new payload is built, before the first write, so a throw leaves
-  // the events as they were.
+  /**
+   * Converts a lane's events for a swap from `fromSubType` to `toChannel`.
+   * Rewrites `events` and its event objects in place and returns the same
+   * map: the timeline's boxes hold these objects, so a drag or edit after a
+   * swap still reaches the store.
+   *
+   * A span converts only between ESP GPIO and Maestro digital channels. Both
+   * share the 0.02 s gap floor, so a span valid on one is valid on the other,
+   * and its times and gaps carry over unchanged. Every guard runs, and every
+   * new payload is built, before the first write, so a throw leaves the
+   * events as they were. The caller (`updateChannelValues`) has already
+   * re-pointed the lane by then: PLAN.md Backlog.
+   */
   function convertEventsForChannelType(
     events: { [key: string]: ScriptEvent },
     fromSubType: ModuleSubType,
-    toSubType: ModuleChannelType,
+    toChannel: ModuleChannelType,
   ): { [key: string]: ScriptEvent } {
-    if (fromSubType === toSubType.moduleSubType) {
+    if (fromSubType === toChannel.moduleSubType) {
       return events;
     }
 
@@ -31,9 +38,9 @@ export function useEventConverter() {
 
     if (
       fromSubType === ModuleSubType.GENERIC_GPIO &&
-      toSubType.moduleSubType === ModuleSubType.MAESTRO
+      toChannel.moduleSubType === ModuleSubType.MAESTRO
     ) {
-      const maestroChannel = toSubType as MaestroChannel;
+      const maestroChannel = toChannel as MaestroChannel;
       if (maestroChannel.isServo && spans.length > 0) {
         throw new Error('A random span cannot be converted to a Maestro servo channel');
       }
@@ -42,7 +49,7 @@ export function useEventConverter() {
 
     if (
       fromSubType === ModuleSubType.MAESTRO &&
-      toSubType.moduleSubType === ModuleSubType.GENERIC_GPIO
+      toChannel.moduleSubType === ModuleSubType.GENERIC_GPIO
     ) {
       // The payload's isServo is the only servo signal here: the converter
       // gets the source sub-type, not the source channel.
@@ -57,7 +64,7 @@ export function useEventConverter() {
     }
 
     throw new Error(
-      `Event conversion from ${fromSubType} to ${toSubType.moduleSubType} is not supported.`,
+      `Event conversion from ${fromSubType} to ${toChannel.moduleSubType} is not supported.`,
     );
   }
 
@@ -84,8 +91,10 @@ export function useEventConverter() {
     );
   }
 
-  // Builds every payload first, so one that can't be read (a hand edit)
-  // throws before any event is rewritten.
+  // Builds every payload first, so a missing payload (only a hand edit makes
+  // one) throws before any event is rewritten. A payload of the wrong shape
+  // isn't checked and converts silently: a point comes out Low, a span's
+  // gaps are undefined (PLAN.md Backlog).
   function rewriteInPlace(
     events: { [key: string]: ScriptEvent },
     moduleType: ModuleType,
@@ -112,8 +121,8 @@ export function useEventConverter() {
     };
   }
 
-  // A digital Maestro span uses only channel and the gaps; the rest stay at
-  // 0 / null, as the GPIO event dialog writes them.
+  // A digital Maestro span uses only channel and the gaps: isServo is false
+  // and the rest are 0 / null, as the GPIO event dialog writes them.
   function maestroSpanFromGpio(span: RandomGpioEvent, channelNumber: number): RandomMaestroEvent {
     return {
       channel: channelNumber,

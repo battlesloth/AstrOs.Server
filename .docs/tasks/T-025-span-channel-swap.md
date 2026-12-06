@@ -52,14 +52,14 @@
 
 Notes (2026-12-05, at start):
 
-- The swap dialog only pairs channels of the same `ScriptChannelType` (`swapChannels` looks both resources up with one `chType`). So the reachable conversions are ESP GPIO ↔ Maestro digital (both `GPIO` lanes) and Maestro servo ↔ another servo sub-type. A Maestro servo lane never reaches a GPIO target through the dialog. The converter still guards it, per the Contract.
+- The swap dialog only pairs channels of the same `ScriptChannelType` (`swapChannels` looks both resources up with one `chType`). So the only cross-sub-type pair the dialog offers is ESP GPIO ↔ Maestro digital (both `GPIO` lanes). Servo lanes come only from Maestro servo channels (`getI2cScriptResources` gives a PWM board no scripter channel), so a servo swap is Maestro ↔ Maestro and passes through unconverted. With data the API saved, the converter's servo guards can't be reached through the dialog; they stay, per the Contract. (Corrected 2026-12-05 from the pre-push review: this note first named a "servo ↔ another servo sub-type" swap, which doesn't exist.)
 - `convertEventsForChannelType` keeps its signature: it gets the source sub-type and the target channel. It spots a Maestro servo span in two ways:
   - GPIO → Maestro: the target `MaestroChannel.isServo` is true and the lane holds a span. It throws, and points keep converting as today.
-  - Maestro → GPIO: a span whose payload says `isServo: true`. It throws. The payload's copy is the only servo signal the converter has, and the scripter doesn't open a script whose channel switched servo↔digital (1.4.0 repair wizard).
+  - Maestro → GPIO: a span whose payload says `isServo: true`. It throws. The payload's copy is the only servo signal the converter has, and a script whose channel switched servo↔digital doesn't open (today its load fails in `applyScript`; the 1.4.0 repair wizard will handle it).
 - Every other pair keeps today's order: a lane with a span throws the span error, and a lane of points throws "not supported".
 - Found while building (traced in code; Jeff chose convert in place, 2026-12-05): the timeline gets the store's event objects (`ScripterView.vue`, `Object.values(sc.events)`), a drag writes `box.scriptEvent.time` (`useEventBoxes.ts`), and Edit only redraws, so both rely on sharing those objects. The swap assigned the converter's new objects (`scripter.ts` `updateChannelValues`), and the timeline only renamed the lane, so its boxes kept the old objects. Contract amended: convert in place.
 - Per-commit review (2026-12-05): no Critical or Important findings. Minors folded in:
-  - every payload is built before the first write (`rewriteInPlace`), so even an unreadable payload leaves the lane as it was;
+  - every payload is built before the first write (`rewriteInPlace`), so even a missing payload leaves the lane's events as they were (the lane itself is already re-pointed: PLAN.md Backlog);
   - the shared `isSpanEvent`;
   - the servo-points test asserts the converted point;
   - a store spec pins in-place conversion through `swapChannels`, both paths;
@@ -77,4 +77,9 @@ Steps:
 - [ ] By hand on a dev-DB copy: swap a GPIO span lane to Maestro digital and back, saving and uploading each time (no 400, no span-skip warning); after a swap, drag a span and edit a point on the swapped lane, save, reload: both changes stay
   - 2026-12-05, without the upload: headless Chromium against `start:tsx` on a QA-DB copy, through the real swap dialog. QA gpio → CH 1 Relay, then a body drag (5–10 → 4–9 s) and the 12 s point set High, saved (200) and reloaded: the rows are 104 with the span at 40–90 ds and the point at 2500. Back to QA gpio, with a drag (→ 5–10 s) and the 2 s point set Low: the rows are 301, `{"minGapMs":20,"maxGapMs":1000}` at 50–100. No console errors, no failed requests. Contrast: the same run on the copy-based converter (before the amendment) saved the pre-drag times and the unedited points both ways.
   - Still to do: the uploads, with the built API on the bench (QA case 35 steps 9–12, in the walk)
-- [ ] Pre-push review (`/pr-review-toolkit:review-pr`), then the QA walk with Jeff
+- [x] Pre-push review (`/pr-review-toolkit:review-pr`, five agents, 2026-12-05): no Critical findings. Important, fixed:
+  - the docs named a swap that doesn't exist (Maestro servo ↔ PWM board); fixed in this file, PLAN.md and the QA plan;
+  - the missing-`endTime` test asserted only `endTime` (now the whole event, both directions);
+  - nothing pinned a servo span lane passing through to another Maestro servo channel.
+  Minors folded in: JSDoc on the converter, `toSubType` → `toChannel`, comments narrowed to "a missing payload", a two-span servo guard test, the pass-through test checks the events, swap-and-back and Save-after-swap store tests, availability after a swap, doc wording. Pre-existing hazards went to the PLAN.md Backlog (servo points on a cross-type swap, three High thresholds, unchecked payload shapes, the timeline's quiet swap failure, frontend event types), and the half-done-swap fix now proposes a prepare/commit split.
+- [ ] QA walk with Jeff: cases 35–37, with the uploads

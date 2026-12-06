@@ -290,6 +290,7 @@ describe('scripter store swapChannels keeps the event objects the timeline holds
   beforeEach(() => {
     setActivePinia(createPinia());
     apiGet.mockReset();
+    apiPut.mockReset();
   });
 
   it('rewrites the held objects when a lane swaps to an unused channel', async () => {
@@ -311,6 +312,56 @@ describe('scripter store swapChannels keeps the event objects the timeline holds
     expect(span!.endTime).toBe(10);
     expect(span!.event).toMatchObject({ channel: 4, isServo: false, minGapMs: 20, maxGapMs: 1000 });
     expect(point!.event).toMatchObject({ channel: 4, position: 2500 });
+    // The freed channel is offered again; the taken one isn't.
+    expect(store.getChannelDetailsList(ScriptChannelType.GPIO, true).map((d) => d.id)).toEqual([
+      'gpio-ch',
+    ]);
+  });
+
+  it('brings the held objects back as they started after a swap there and back', async () => {
+    const store = await loadStore([
+      lane('lane-a', 'gpio-mod', gpioChannel, 'GpioChannel', [
+        gpioEvent('p', 'lane-a', 2, null),
+        gpioEvent('s', 'lane-a', 5, 10),
+      ]),
+    ]);
+    const [point, span] = timelineEvents(store, 0);
+
+    expect(store.swapChannels('gpio-ch', 'relay-ch', ScriptChannelType.GPIO).success).toBe(true);
+    expect(store.swapChannels('relay-ch', 'gpio-ch', ScriptChannelType.GPIO).success).toBe(true);
+
+    const channel = store.script!.scriptChannels[0]!;
+    expect(channel.moduleChannelId).toBe('gpio-ch');
+    expect(channel.events.p).toBe(point);
+    expect(channel.events.s).toBe(span);
+    expect(point).toEqual(gpioEvent('p', 'lane-a', 2, null));
+    expect(span).toEqual(gpioEvent('s', 'lane-a', 5, 10));
+  });
+
+  // What a drag does after a swap: it writes the object its box holds.
+  it('sends a move made on a held object after a swap to Save', async () => {
+    const store = await loadStore([
+      lane('lane-a', 'gpio-mod', gpioChannel, 'GpioChannel', [gpioEvent('s', 'lane-a', 5, 10)]),
+    ]);
+    const [span] = timelineEvents(store, 0);
+    store.swapChannels('gpio-ch', 'relay-ch', ScriptChannelType.GPIO);
+    // A copy of the body as Save sent it, not the live script.
+    let sent: Script | undefined;
+    apiPut.mockImplementation(async (_url: string, body: Script) => {
+      sent = JSON.parse(JSON.stringify(body)) as Script;
+      return { message: 'success' };
+    });
+
+    span!.time = 4;
+    span!.endTime = 9;
+    await store.saveScript();
+
+    expect(apiPut).toHaveBeenCalledTimes(1);
+    expect(sent!.scriptChannels[0]!.events.s).toMatchObject({
+      time: 4,
+      endTime: 9,
+      moduleSubType: ModuleSubType.MAESTRO,
+    });
   });
 
   it('rewrites the held objects on both lanes when two lanes trade channels', async () => {

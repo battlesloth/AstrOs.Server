@@ -278,7 +278,7 @@ T-022: the servo and GPIO event dialogs gain a Single / Random switch, so a span
 - **Channels.** Have an ESP GPIO channel, a Maestro servo channel, and a Maestro channel set to digital on the Modules page.
 - **Drawing.** Since T-023 a span draws as a bar from its start to its end (Timeline bar). Before T-023 it drew as a point box at its start.
 - **Dragging.** Since T-024 a bar drags (Span drag, cases 28–34). (Before T-023 a span's box could be, and the drag moved only its start, so it could pass the end, and the next save answered 400.)
-- **Swapping.** Since T-025 a lane that holds spans swaps between ESP GPIO and Maestro digital (Channel swap, cases 35–37). Before T-025 the swap threw on a span, left the lane half-swapped, and the page stayed on "Swapping Channels…" until a reload. A swap the converter doesn't support still does that: a Maestro servo lane swapped to a PWM board servo channel, even with only points or no events. The QA copy has no PWM board, so the walk can't reach it (PLAN.md Backlog: a channel swap that throws).
+- **Swapping.** Since T-025 a lane that holds spans swaps between ESP GPIO and Maestro digital (Channel swap, cases 35–37). Before T-025 the swap threw on a span, left the lane half-swapped, and the page stayed on "Swapping Channels…" until a reload. Since T-025 no swap the dialog offers throws on data the scripter saved; only a hand-edited row still can: an event with no payload, or a digital lane's span whose payload says `isServo: true` (PLAN.md Backlog: a channel swap that throws). The walk doesn't cover that.
 - **Save button.** A disabled Save looks the same as an enabled one, because the app's `.btn-primary` style overrides DaisyUI's disabled look. "Save does nothing" below means a click doesn't close the dialog.
 
 ### 16. Create a span of each kind, save, reload and upload
@@ -568,9 +568,9 @@ T-024: a bar drags. Its body moves the whole span, keeping its length; an 8 px z
 
 ## Channel swap
 
-T-025: a lane's swap action converts its spans, as it already converted its points, between ESP GPIO and Maestro digital channels. The times and gaps stay the same. A Maestro digital span keeps only the target's channel number and the gaps, with its other fields at 0 / `null`. The swap converts each event in place, so a drag or an edit right after a swap, without a reload, still reaches Save. Before T-025, the swap threw on a span. A cross-type swap of points also lost any drag or edit made after it on that lane until a reload.
+T-025: a lane's swap action converts its spans, as it already converted its points, between ESP GPIO and Maestro digital channels. The times and gaps stay the same. A Maestro digital span keeps only the target's channel number and the gaps, with its other fields at 0 / `null`. The swap converts each event in place, so a drag or an edit right after a swap, without a reload, still reaches Save. Before T-025, the swap threw on a span. A cross-type swap of points also lost on Save any drag or edit made on that lane after the swap and before a reload: the converter built new events, and the timeline's boxes kept the old ones.
 
-- **Channels.** The QA copy has one of each GPIO kind enabled, both on body: the ESP GPIO channel **QA gpio** and the Maestro digital channel **CH 1 Relay**. Their lanes are named after them. A swap stays within a lane type: these two only swap with each other, and a servo lane only with servo lanes.
+- **Channels.** The QA copy has one of each GPIO kind enabled, both on body: the ESP GPIO channel **QA gpio** and the Maestro digital channel **CH 1 Relay**. Their lanes are named after them. A swap stays within a lane type: these two only swap with each other, and a servo lane only with servo channels.
 - **API.** The built API on the bench (see Upload report): case 35 uploads.
 - **Swap.** The swap icon in a lane's header, next to delete and test, opens "Swap Channel". Pick the channel under "Select a Channel" and Confirm.
 - **Console.** DevTools → Console open with "Preserve log". Any error is a fail.
@@ -590,7 +590,8 @@ T-025: a lane's swap action converts its spans, as it already converted its poin
    - After the reload, the bar is where you left it and the 12 s point opens as High.
    - The rows are all 104. The span reads `{"channel":0,"isServo":false,"minGapMs":20,"maxGapMs":1000,"minPos":0,"maxPos":0,"minMove":0,"maxMove":null,"speed":0,"acceleration":0}`, at the Start and End you noted (× 10).
    - The points read `"position":2500` (2 s) and `"position":2500` (12 s, now High).
-   - With a converter that built new events, as T-025 did before its Contract amendment (and as every cross-type swap of points did before T-025), the move and the edit were both lost on Save: the rows kept the times from step 2, with the 12 s point Low.
+
+   (A converter that built new events, as every cross-type swap of points did before T-025, lost the move and the edit on Save: the rows kept the times from step 2, with the 12 s point Low.)
 9. Upload the script from the Scripts page.
 10. **Pass:** body acks. There's no "random span(s) won't play" warning and no refusal.
 11. Swap CH 1 Relay back to QA gpio. Without reloading, drag the bar about 1 s to the right, open the 2 s point, set it to Low, and save. Save the script and reload.
@@ -609,7 +610,7 @@ T-025: a lane's swap action converts its spans, as it already converted its poin
 
 1. In the case 35 script, add the Right Pan channel. On it, click at about 31 s, set Event Time 30, choose Random and save (End 35, the servo defaults).
 2. Swap Right Pan to Channel 7. Save the script and reload.
-3. **Pass:** no 400. The lane is named Channel 7, and its bar runs 30–35 s and opens with the same fields. (Two Maestro servo channels share a sub-type, so nothing is converted: the swap only re-points the lane, as before T-025.)
+3. **Pass:** no 400. The lane is named Channel 7, and its bar runs 30–35 s and opens with the same fields. The Rows query shows the span as `104|300|350|{"channel":7,"isServo":true,…}`: the save took the channel number from Channel 7. (Two Maestro servo channels share a sub-type, so nothing is converted: the swap only re-points the lane, as before T-025.)
 
 ## Edge cases covered by tests
 
@@ -648,7 +649,9 @@ T-025: a lane's swap action converts its spans, as it already converted its poin
 - The swap (T-025; `useEventConverter.spec.ts`, `scripter.spec.ts`):
   - Each direction keeps a span's times and gaps. GPIO → Maestro writes the target's channel number, `isServo: false` and the other fields at 0 / `null`. Maestro → GPIO keeps only the two gaps, even from a span whose position fields aren't 0. In a mixed lane each event converts by its own kind, and a GPIO span comes back unchanged after a swap there and back.
   - The map and every event object come back rewritten, not copied, so the timeline's boxes see the change. Through the store's `swapChannels` too, to an unused channel and when two lanes trade channels: the objects the timeline was handed are still the lane's, rewritten.
-  - A payload that can't be read (a hand edit) throws before any event is rewritten, so the valid point listed before it is left as it was.
+  - A missing payload (only a hand edit makes one) throws before any event is rewritten, so the valid point listed before it is left as it was. A payload of the wrong shape isn't checked (PLAN.md Backlog).
+  - Through the store (`scripter.spec.ts`): a swap there and back brings the held objects back as they started, a move written to a held object after a swap is what Save sends, and the freed channel is offered again while the taken one isn't.
+  - A servo span on a lane swapped to another Maestro servo channel passes through unchanged, and every span is checked for `isServo`, not only the first. An event with no `endTime` property converts as a point, in both directions.
   - A lane holding a span throws without converting anything when it would reach a Maestro servo channel, or when a Maestro span's payload says `isServo: true`. A point listed before the span is left untouched too. A lane of points still converts to a servo channel, as before.
   - Any other pair (a PWM board, say) still throws: the span error for a lane with a span, "not supported" for points. Swapping within a sub-type passes the lane through as it is.
 - Every validation range in `.docs/protocol.md` § C has a boundary pair (`random_span_validation.test.ts`).
