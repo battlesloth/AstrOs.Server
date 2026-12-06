@@ -54,8 +54,8 @@
 
 - [x] `cd astros_api && npx vitest run` is green, including the new tests.
 - [x] Lint, type-check and prettier are clean, per `CLAUDE.md`.
-- [ ] With the real server, `curl -X POST -H "x-token: <key>" http://<server>/api/panicStop` → 200, the API log shows `panic stop`, and `GET /api/panicState` → `{"inPanicStop":true}`. The same `curl` against `/panicClear` → 200, and the state returns to false.
-- [ ] The web UI's Stop All and Clear Panic still work (JWT path), on mobile and desktop.
+- [x] With the real server, `curl -X POST -H "x-token: <key>" http://<server>/api/panicStop` → 200, the API log shows `panic stop`, and `GET /api/panicState` → `{"inPanicStop":true}`. The same `curl` against `/panicClear` → 200, and the state returns to false.
+- [x] The web UI's Stop All and Clear Panic still work (JWT path), on mobile and desktop.
 - [x] `.docs/qa/panic-state.md` is updated.
 - [ ] **Joint bench (Jeff, with AstrOs.Screen T-005):** the Screen's Panic Stop shows `Panic stop sent`.
 
@@ -117,4 +117,10 @@ Steps:
   - test names, comments, and QA steps 13 and 16.
   Its per-commit review: no Critical or Important findings; the guard now fails closed when a check rejects with a falsy value (`next()` with no error means "authenticated"), plus wording.
   Outside the diff, to the PLAN.md Backlog: `/panicStop` latches before it can fail, the final error handler logs nothing, the `logger.x('msg', err)` sweep, and 401 log context.
-- [ ] By hand: curl both routes against the real server, then the web UI's Stop All and Clear Panic
+- [x] By hand: curl both routes against the real server, then the web UI's Stop All and Clear Panic
+  QA walk with Jeff, 2026-12-06: the built API on the bench (master on `/dev/ttyUSB0`), against a copy of the walk DB. Cases 12–16 of `.docs/qa/panic-state.md` and both edge cases pass:
+  - `/panicStop` and `/panicClear` with the key → 200; `panicState` reads true, then false; mobile and desktop follow live.
+  - A wrong key → the plain-text 401, and no `panic stop` is logged. `/directcommand` with the key → the JWT check's 401. A bad Bearer with a valid key → `jwt malformed`.
+  - The web UI's stops and clears log no key validation: they took the JWT path.
+  - An empty `x-token` → 401 on `panicClear`, `remotecontrol` and `remotecontrolsync`, with the stored key blank and with its row deleted (no lookup-failure log). The restored key works.
+  - The key appears in none of the API logs.
