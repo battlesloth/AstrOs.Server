@@ -2,7 +2,7 @@
 
 Tests for random span events: a script event with an end time, inside which the ESP improvises GPIO toggles or servo moves. Spec: `.docs/specs/20261022-0748-random-span-events-design.md`.
 
-The plan grows with the project. T-007 added the data model, so this file starts with the upgrade path. Until T-022 the scripter couldn't create a span, so the earlier span cases plant rows by hand SQL. T-008 converts a span to command 6 (Maestro) or 7 (GPIO). Without T-008, the converter has no span case. A Maestro span uploads as a point command with `position` `undefined`, which reboots the controller. A script with any GPIO event (span or point) built in the Vue scripter fails to convert at all, so every controller is sent an empty script. Do not upload a script with a hand-coded span on a build without T-008. T-009 refuses a bad span on save with a 400 and the reason (Save validation). T-010 reports the spans an upload skipped, and Vue warns (Upload report). T-026 refuses an upload whose point events can't all be converted, where a throw used to send every controller an empty script (`scripts-page.md` cases 16–20); spans are still skipped and reported. T-022 makes spans in the scripter's servo and GPIO dialogs (Scripter dialog). T-023 draws a span as a bar on the timeline (Timeline bar). The bench cases from the spec (GPIO flicker, servo twitch, panel flap, panic mid-span, padawan span, idle playlist loop, old firmware) arrive with those tasks.
+The plan grows with the project. T-007 added the data model, so this file starts with the upgrade path. Until T-022 the scripter couldn't create a span, so the earlier span cases plant rows by hand SQL. T-008 converts a span to command 6 (Maestro) or 7 (GPIO). Without T-008, the converter has no span case. A Maestro span uploads as a point command with `position` `undefined`, which reboots the controller. A script with any GPIO event (span or point) built in the Vue scripter fails to convert at all, so every controller is sent an empty script. Do not upload a script with a hand-coded span on a build without T-008. T-009 refuses a bad span on save with a 400 and the reason (Save validation). T-010 reports the spans an upload skipped, and Vue warns (Upload report). T-026 refuses an upload whose point events can't all be converted, where a throw used to send every controller an empty script (`scripts-page.md` cases 16–20); spans are still skipped and reported. T-022 makes spans in the scripter's servo and GPIO dialogs (Scripter dialog). T-023 draws a span as a bar on the timeline (Timeline bar). T-024 drags and resizes it (Span drag). T-025 converts spans when a lane swaps between ESP GPIO and Maestro digital (Channel swap). The bench cases from the spec (GPIO flicker, servo twitch, panel flap, panic mid-span, padawan span, idle playlist loop, old firmware) arrive with those tasks.
 
 ## Preconditions
 
@@ -49,7 +49,7 @@ The plan grows with the project. T-007 added the data model, so this file starts
 3. Add a new event to a GPIO or servo channel, save, and reload the page.
 4. **Pass:** the new event reads back at its time, and its row has `end_time` NULL: `sqlite3 $DB "SELECT time, end_time FROM script_events WHERE script_id = '<script id>' AND time = <new time × 10>"` (a save rewrites every row of the script, so the last rowid is not necessarily the new event).
 5. Swap between a generic GPIO channel and a Maestro channel set to digital. A swap stays within a channel type: a Maestro digital channel is a GPIO channel, and a servo channel only swaps with servo channels, so this is the only swap that converts events. The copy needs one of each enabled; if no generic GPIO channel is enabled, enable one with `sqlite3 $DB "UPDATE gpio_channels SET enabled = 1, name = 'QA gpio' WHERE rowid = (SELECT min(rowid) FROM gpio_channels)"` and reload; the controller page also works, but its controller sync fails under `start:tsx`. Add the Maestro digital channel to a script, give it events, use its swap action, pick the GPIO channel, and save.
-6. **Pass:** the events convert to GPIO events at the same times, and their rows have `end_time` NULL (point events only: until T-025 a swap can't convert a span, so don't swap a lane that holds one; see Scripter dialog).
+6. **Pass:** the events convert to GPIO events at the same times, and their rows have `end_time` NULL. (This case swaps points; cases 35–37 swap spans.)
 7. **Fail:** a save error, a non-NULL `end_time`, or a changed duration.
 
 ### 4. Existing scripts and playlists play the same
@@ -278,7 +278,7 @@ T-022: the servo and GPIO event dialogs gain a Single / Random switch, so a span
 - **Channels.** Have an ESP GPIO channel, a Maestro servo channel, and a Maestro channel set to digital on the Modules page.
 - **Drawing.** Since T-023 a span draws as a bar from its start to its end (Timeline bar). Before T-023 it drew as a point box at its start.
 - **Dragging.** Since T-024 a bar drags (Span drag, cases 28–34). (Before T-023 a span's box could be, and the drag moved only its start, so it could pass the end, and the next save answered 400.)
-- **Don't swap a lane that holds a span.** Until T-025 the swap can't convert a span: it throws, leaves the lane half-swapped, and the page stays on "Swapping Channels…" until a reload.
+- **Swapping.** Since T-025 a lane that holds spans swaps between ESP GPIO and Maestro digital (Channel swap, cases 35–37). Before T-025 the swap threw on a span, left the lane half-swapped, and the page stayed on "Swapping Channels…" until a reload. A swap the converter doesn't support still does that: a Maestro servo lane swapped to a PWM board servo channel, even with only points or no events. The QA copy has no PWM board, so the walk can't reach it (PLAN.md Backlog: a channel swap that throws).
 - **Save button.** A disabled Save looks the same as an enabled one, because the app's `.btn-primary` style overrides DaisyUI's disabled look. "Save does nothing" below means a click doesn't close the dialog.
 
 ### 16. Create a span of each kind, save, reload and upload
@@ -566,6 +566,51 @@ T-024: a bar drags. Its body moves the whole span, keeping its length; an 8 px z
 10. **Pass:** the save toast shows (no 400), and every bar and box is where you left it. `sqlite3 $DB "SELECT time, end_time FROM script_events WHERE script_id = '<drag id>' ORDER BY time"` matches what you saw (times in deciseconds), and `sqlite3 $DB "SELECT id FROM script_events WHERE end_time IS NOT NULL AND (end_time <= time OR time < 0 OR end_time > 6000)"` prints nothing.
 11. **Fail:** an event that jumps past another or snaps back on release, a span left overlapping an event or shorter than its max gap, a resize cursor on a greyed-out bar, a dialog that opens after a drag, a first click swallowed after a drop, or a console error.
 
+## Channel swap
+
+T-025: a lane's swap action converts its spans, as it already converted its points, between ESP GPIO and Maestro digital channels. The times and gaps stay the same. A Maestro digital span keeps only the target's channel number and the gaps, with its other fields at 0 / `null`. The swap converts each event in place, so a drag or an edit right after a swap, without a reload, still reaches Save. Before T-025, the swap threw on a span. A cross-type swap of points also lost any drag or edit made after it on that lane until a reload.
+
+- **Channels.** The QA copy has one of each GPIO kind enabled, both on body: the ESP GPIO channel **QA gpio** and the Maestro digital channel **CH 1 Relay**. Their lanes are named after them. A swap stays within a lane type: these two only swap with each other, and a servo lane only with servo lanes.
+- **API.** The built API on the bench (see Upload report): case 35 uploads.
+- **Swap.** The swap icon in a lane's header, next to delete and test, opens "Swap Channel". Pick the channel under "Select a Channel" and Confirm.
+- **Console.** DevTools → Console open with "Preserve log". Any error is a fail.
+- **Rows.** `sqlite3 $DB "SELECT module_sub_type, time, end_time, data FROM script_events WHERE script_id = '<swap id>' ORDER BY time"` lists the script's events. The sub-type is 301 for ESP GPIO and 104 for Maestro, and times are in deciseconds.
+
+### 35. A lane with a span swaps to Maestro digital and back, and uploads each time
+
+1. Create a script and add only the QA gpio channel. Its id, used below as `<swap id>`, is the last part of the scripter's URL.
+2. On QA gpio, add a point at 2 s (Single, High) and a point at 12 s (Single, Low). Then click the lane at about 6 s, set Event Time 5, choose Random and save (End 10, Min 0.02, Max 1). Save the script.
+3. **Pass:** the rows read `301|20||{"setHigh":true}`, `301|50|100|{"minGapMs":20,"maxGapMs":1000}` and `301|120||{"setHigh":false}`.
+4. Swap QA gpio to CH 1 Relay.
+5. **Pass:** "Swapping Channels…" closes, and the lane is named CH 1 Relay. The bar still runs 5–10 s, with the points at 2 s and 12 s. Open the bar: Random, Start 5, End 10, Min 0.02, Max 1, with no errors. Close.
+6. Without reloading, drag the bar's body about 1 s to the left and release it. Open the 12 s point, set it to High and save. Open the bar, note its Start and End, and Close.
+7. Save the script, then reload the page.
+8. **Pass:**
+   - The save toast shows, with no 400.
+   - After the reload, the bar is where you left it and the 12 s point opens as High.
+   - The rows are all 104. The span reads `{"channel":0,"isServo":false,"minGapMs":20,"maxGapMs":1000,"minPos":0,"maxPos":0,"minMove":0,"maxMove":null,"speed":0,"acceleration":0}`, at the Start and End you noted (× 10).
+   - The points read `"position":2500` (2 s) and `"position":2500` (12 s, now High).
+   - With a converter that built new events, as T-025 did before its Contract amendment (and as every cross-type swap of points did before T-025), the move and the edit were both lost on Save: the rows kept the times from step 2, with the 12 s point Low.
+9. Upload the script from the Scripts page.
+10. **Pass:** body acks. There's no "random span(s) won't play" warning and no refusal.
+11. Swap CH 1 Relay back to QA gpio. Without reloading, drag the bar about 1 s to the right, open the 2 s point, set it to Low, and save. Save the script and reload.
+12. **Pass:** no 400. After the reload, the bar and the 2 s point are as you left them. The rows are all 301: the span reads `{"minGapMs":20,"maxGapMs":1000}` at its new times, and the points read `{"setHigh":false}` (2 s) and `{"setHigh":true}` (12 s). Upload again: body acks, with no warning.
+13. **Fail:** a stuck "Swapping Channels…" dialog, a 400, a span-skip warning, an edit or move that doesn't survive the reload, a Maestro span with nonzero position fields, or a console error.
+
+### 36. Swapping two lanes converts both
+
+1. In the case 35 script, add the CH 1 Relay channel. On it, click at about 21 s, set Event Time 20, choose Random, set Max 0.5 and save (End 25, Min 0.02).
+2. Swap QA gpio to CH 1 Relay. It's in use, so the two lanes trade channels.
+3. **Pass:** the two lanes trade names, and each keeps its own events in its own row: the case 35 bar and points on the lane now named CH 1 Relay, and the 20–25 s bar on the lane now named QA gpio. Open the 20–25 s bar: Random, Start 20, End 25, Min 0.02, Max 0.5. Close.
+4. Save the script.
+5. **Pass:** no 400. The case 35 events are now 104, the span with `"channel":0,"isServo":false`. The 20–25 s span is 301 and reads `301|200|250|{"minGapMs":20,"maxGapMs":500}`.
+
+### 37. A servo lane with a span still swaps to another servo channel
+
+1. In the case 35 script, add the Right Pan channel. On it, click at about 31 s, set Event Time 30, choose Random and save (End 35, the servo defaults).
+2. Swap Right Pan to Channel 7. Save the script and reload.
+3. **Pass:** no 400. The lane is named Channel 7, and its bar runs 30–35 s and opens with the same fields. (Two Maestro servo channels share a sub-type, so nothing is converted: the swap only re-points the lane, as before T-025.)
+
 ## Edge cases covered by tests
 
 - The dialogs (T-022; `AstrosServoEventModal.spec.ts`, `AstrosGpioEventModal.spec.ts`, `ScripterView.spans.spec.ts`):
@@ -600,6 +645,12 @@ T-024: a bar drags. Its body moves the whole span, keeping its length; an 8 px z
   - A bar drags on a left press only, so a middle-button press goes on to pan the timeline, and none starts while the timeline pans. The edge zones are 8 px; a span under 40 px on screen, or one whose width isn't a number, is body-drag only, its greyed-out part included, judged on its own width at the current zoom, not the drawn width. The cursor shows grab, or ew-resize over an edge zone, and is left alone while a button is held.
   - The release is judged as one last move, so an event lands where the button is let go even when no move got there (the pointer was below the rows or above the canvas), still stopping at the boundary; a release within 2 px of the press, with no move between, is still a click. After the release, a move changes nothing and a second release does nothing. The stage's `pointerupoutside` passes the release point, checked by hand in case 33 step 7: released below the rows and above the canvas, where no move got there. Over the channel list (case 31 step 3, case 33 step 5) the moves already reach the drag, so those steps can't tell whether `pointerup` passes it.
   - A clamp that throws (a data bug, such as an event time that isn't a number) stops the drag where the last move left it, logs once with the event's and channel's ids, and the release cleans up as usual, without moving it, and still clears the drag flag. On a lane without spans, a point's stored time or pointer that isn't a number does the same, instead of storing NaN.
+- The swap (T-025; `useEventConverter.spec.ts`, `scripter.spec.ts`):
+  - Each direction keeps a span's times and gaps. GPIO → Maestro writes the target's channel number, `isServo: false` and the other fields at 0 / `null`. Maestro → GPIO keeps only the two gaps, even from a span whose position fields aren't 0. In a mixed lane each event converts by its own kind, and a GPIO span comes back unchanged after a swap there and back.
+  - The map and every event object come back rewritten, not copied, so the timeline's boxes see the change. Through the store's `swapChannels` too, to an unused channel and when two lanes trade channels: the objects the timeline was handed are still the lane's, rewritten.
+  - A payload that can't be read (a hand edit) throws before any event is rewritten, so the valid point listed before it is left as it was.
+  - A lane holding a span throws without converting anything when it would reach a Maestro servo channel, or when a Maestro span's payload says `isServo: true`. A point listed before the span is left untouched too. A lane of points still converts to a servo channel, as before.
+  - Any other pair (a PWM board, say) still throws: the span error for a lane with a span, "not supported" for points. Swapping within a sub-type passes the lane through as it is.
 - Every validation range in `.docs/protocol.md` § C has a boundary pair (`random_span_validation.test.ts`).
 - Gaps and span lengths are rounded to whole ms before validation and sending: a 2.01 s gap is sent as `2010`, and a 16.1 → 16.2 s span with a 100 ms min gap is valid (`script_converter.test.ts`).
 - A span is skipped with a warning, and other locations still convert, when (`script_converter.test.ts`; the code each case maps to follows it, and the `skippedSpans` tests pin at least one case per code):

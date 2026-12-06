@@ -31,12 +31,12 @@
 
 ## Acceptance criteria
 
-- [ ] Both directions convert spans as pinned (spec), and a servo span still throws.
-- [ ] Both directions convert in place (spec): the same objects come back, and a throw changes nothing.
-- [ ] Mutation: drop the gap copy, and the spec fails.
+- [x] Both directions convert spans as pinned (spec), and a servo span still throws.
+- [x] Both directions convert in place (spec): the same objects come back, and a throw changes nothing.
+- [x] Mutation: drop the gap copy, and the spec fails.
 - [ ] By hand: swap a lane with a GPIO span to a Maestro digital channel and back, saving and uploading each time. There's no 400 and no span-skip warning.
 - [ ] By hand: after a swap, drag a span and edit a point on the swapped lane, save and reload. Both changes stay.
-- [ ] The QA case is added.
+- [x] The QA case is added.
 
 ## Out of scope
 
@@ -58,14 +58,23 @@ Notes (2026-12-05, at start):
   - Maestro → GPIO: a span whose payload says `isServo: true`. It throws. The payload's copy is the only servo signal the converter has, and the scripter doesn't open a script whose channel switched servo↔digital (1.4.0 repair wizard).
 - Every other pair keeps today's order: a lane with a span throws the span error, and a lane of points throws "not supported".
 - Found while building (traced in code; Jeff chose convert in place, 2026-12-05): the timeline gets the store's event objects (`ScripterView.vue`, `Object.values(sc.events)`), a drag writes `box.scriptEvent.time` (`useEventBoxes.ts`), and Edit only redraws, so both rely on sharing those objects. The swap assigned the converter's new objects (`scripter.ts` `updateChannelValues`), and the timeline only renamed the lane, so its boxes kept the old objects. Contract amended: convert in place.
+- Per-commit review (2026-12-05): no Critical or Important findings. Minors folded in:
+  - every payload is built before the first write (`rewriteInPlace`), so even an unreadable payload leaves the lane as it was;
+  - the shared `isSpanEvent`;
+  - the servo-points test asserts the converted point;
+  - a store spec pins in-place conversion through `swapChannels`, both paths;
+  - QA wording;
+  - the PLAN.md Backlog lines on swap throws.
 
 Steps:
 
-- [ ] RED: spec each direction (times, gaps, payload fields), a mixed lane each way, the round trip, both servo guards, GPIO points to a Maestro servo channel still converting, and a span on another pair still throwing; watch them fail
-- [ ] GREEN: convert spans in `useEventConverter.ts`, guard the servo side, and keep the span throw for other pairs
-- [ ] RED → GREEN: convert in place (Contract, amended 2026-12-05): the same map and objects come back, and a throw leaves them untouched
-- [ ] Mutation: drop the gap copy in each direction, and each servo guard; the spec fails each time
-- [ ] QA: a swap case in `.docs/qa/random-span-events.md`, steps against the lanes configured in the QA DB
-- [ ] Pre-commit: format + lint, `npm run build`, `npx vitest run`, per-commit review
+- [x] RED: spec each direction (times, gaps, payload fields), a mixed lane each way, the round trip, both servo guards, GPIO points to a Maestro servo channel still converting, and a span on another pair still throwing; watch them fail
+- [x] GREEN: convert spans in `useEventConverter.ts`, guard the servo side, and keep the span throw for other pairs
+- [x] RED → GREEN: convert in place (Contract, amended 2026-12-05): the same map and objects come back, and a throw leaves them untouched
+- [x] Mutation: drop the gap copy in each direction, and each servo guard; the spec fails each time
+- [x] QA: a swap case in `.docs/qa/random-span-events.md`, steps against the lanes configured in the QA DB
+- [x] Pre-commit: format + lint, `npm run build`, `npx vitest run`, per-commit review
 - [ ] By hand on a dev-DB copy: swap a GPIO span lane to Maestro digital and back, saving and uploading each time (no 400, no span-skip warning); after a swap, drag a span and edit a point on the swapped lane, save, reload: both changes stay
+  - 2026-12-05, without the upload: headless Chromium against `start:tsx` on a QA-DB copy, through the real swap dialog. QA gpio → CH 1 Relay, then a body drag (5–10 → 4–9 s) and the 12 s point set High, saved (200) and reloaded: the rows are 104 with the span at 40–90 ds and the point at 2500. Back to QA gpio, with a drag (→ 5–10 s) and the 2 s point set Low: the rows are 301, `{"minGapMs":20,"maxGapMs":1000}` at 50–100. No console errors, no failed requests. Contrast: the same run on the copy-based converter (before the amendment) saved the pre-drag times and the unedited points both ways.
+  - Still to do: the uploads, with the built API on the bench (QA case 35 steps 9–12, in the walk)
 - [ ] Pre-push review (`/pr-review-toolkit:review-pr`), then the QA walk with Jeff
