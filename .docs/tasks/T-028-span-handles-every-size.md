@@ -116,3 +116,25 @@
 - `npx vitest run`.
 - Headless probe (as T-024's): at the farthest zoom, a span [10, 12] dragged by its end handle lands at the expected end, and no errors appear in the console.
 - By hand: the QA cases above. After each drag, save and reload: the times are unchanged and the API returns no 400.
+
+## Implementation checklist
+
+<!-- Added when work STARTS, not at authoring time. Check off + commit as work proceeds. -->
+
+- [ ] Tests first (RED):
+  - `spanRules.spec.ts`: `spanDragMode`'s handles at widths 56 and 300 and the bad widths, replacing the "under 40 px is body-drag only" block.
+  - `spanBarLayout.spec.ts`: `SPAN_MIN_WIDTH` 56, the `spanBarParts` table, and the geometry rows that pin the 40 px minimum.
+  - `timelineScroll.spec.ts`: 72 px.
+  - `pixiSpanEvent.spec.ts`: the handles, icons at x 28, the band from 8 to 48, `drawnEndS()`, `dragModeAt` on a widened bar, and the rows that pin 40 px.
+  - `useEventBoxes.spec.ts`: the handle drags at the farthest zoom, the drawn end read at the press, the closest zoom unchanged, and the hand-edited span.
+- [ ] `spanBarLayout.ts`: `SPAN_HANDLE_WIDTH`, `SPAN_MIN_WIDTH` 56 and its comment, and `spanBarParts`.
+- [ ] `spanRules.ts`: `SPAN_EDGE_ZONE_PX = SPAN_HANDLE_WIDTH`, and `spanDragMode`'s new rule and doc comment.
+- [ ] `PixiSpanEvent`: the handles, the icons, band and divider moved in, `dragModeAt` on the drawn width, `drawnEndS()`, and the comments.
+- [ ] `useEventBoxes`: `edgeFrom` set at the press, and used by `moveSpan`'s edge drag.
+- [ ] `timelineScroll.ts`: the overscroll comment (72 px).
+- [ ] The random-span spec's T-028 lines rewritten (§ The bar, § Interaction, § Left to the builder), and the overscroll line.
+- [ ] QA plan: case 32 rewritten, and the handles case added.
+- [ ] Gates (format, lint, prettier check, build, full Vue suite) and the per-commit review.
+- [ ] Headless probe: at the farthest zoom, a span [10, 12] dragged by its end handle lands at the expected end, and no console errors appear.
+- [ ] Pre-push review (`/pr-review-toolkit:review-pr`).
+- [ ] By hand with Jeff: the handles case and case 32, at the farthest and the closest zoom.
