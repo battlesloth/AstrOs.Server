@@ -357,7 +357,7 @@
         "max_gap_below_min_gap": "Max time must be at least the min time.",
         "max_gap_longer_than_span": "Max time can't be longer than the span.",
         "position_range_invalid": "Positions must be whole numbers from 0 to 100, with min below max.",
-        "min_move_invalid": "Min move must be a whole number from 1 to half the position range.",
+        "min_move_invalid": "Min move must be a whole number from 1 to the position range.",
         "max_move_invalid": "Max move must be a whole number from the min move to the position range, or blank.",
         "motion_out_of_range": "Speed and acceleration must be whole numbers from 0 to 255.",
         "overlaps_event": "This overlaps another event on this channel."

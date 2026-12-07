@@ -1,6 +1,6 @@
 # T-027: Allow a min move up to the full position range
 
-<!-- File: .docs/tasks/T-027-min-move-full-range.md. Branch: feature/T-027-min-move-full-range. PR title: "T-027: Allow a min move up to the full position range".
+<!-- File: .docs/tasks/completed/T-027-min-move-full-range.md. Branch: feature/T-027-min-move-full-range. PR title: "T-027: Allow a min move up to the full position range".
      Everything above "Implementation checklist" is written and committed BEFORE implementation code.
      Sizing rules and rationale: .docs/agentic-workflow.md §1. -->
 
@@ -20,7 +20,7 @@
   - AstrOs.ESP **T-013** changes its move rule and bound. This task changes the server side.
 - **Where the bound lives on the server:**
   - `astros_vue/src/utils/spanRules.ts`: `validateSpan`'s `MinMoveInvalid` check (around line 455), and the code list's comment (around line 62).
-  - `astros_api/src/scripting/random_span_validation.ts`: `randomSpanProblems` (around line 84). The converter calls it, and an upload with a span it refuses answers 422 (T-026).
+  - `astros_api/src/scripting/random_span_validation.ts`: `randomSpanProblems` (around line 84). The converter calls it. A span it refuses is skipped: it is sent as a type-0 command with the same delta, logged as a warning, and listed in the 200 reply's `skipped` as `SPAN_PARAMETERS_INVALID` (T-010). A span rule never answers 422: T-026's 422 is for point events, whole-channel problems and conversion failures. (Corrected 2026-12-06 from the pre-push review; this line first said a refused span answers 422.)
   - `astros_vue/src/locales/enUS.json`: the servo dialog's `span_errors.min_move_invalid`, "Min move must be a whole number from 1 to half the position range."
   - Tests that pin it:
     - `spanRules.spec.ts`, the half-range boundary pairs (around lines 625–640);
@@ -74,16 +74,17 @@
 
 ## Acceptance criteria
 
-- [ ] The dialog and the API accept a min move up to the position range, and refuse one past it with the new message. Boundary pairs pin both ends in both projects.
-- [ ] § C and the spec carry the new bound and the pinned Direction text, the same as AstrOs.ESP T-013's.
-- [ ] A span with Min move 70 on 0–100 saves, reloads and uploads with no skip.
-- [ ] QA cases 15 and 18 are updated, and the new case is added.
+- [x] The dialog and the API accept a min move up to the position range, and refuse one past it with the new message. Boundary pairs pin both ends in both projects.
+- [x] § C and the spec carry the new bound and the pinned Direction text, the same as AstrOs.ESP T-013's.
+- [x] A span with Min move 70 on 0–100 saves, reloads and uploads with no skip. (QA walk 2026-12-07, case 38.)
+- [x] QA cases 15 and 18 are updated, and the new case is added.
 
 ## Out of scope
 
 - **The firmware.** AstrOs.ESP T-013 owns it: the move rule, its admission bound, its § C copy, and the bench of a min move above half.
 - **Every other span rule or field,** the hint, and the dialog's defaults (Min move 10).
 - **A firmware-version gate.** Not needed, because both tasks land before v1.3.0 (Jeff).
+  - **The dev-firmware window** (noted 2026-12-06, from the pre-push review). No released firmware plays random spans at all: v1.2.x drops type 6. But a `1.3.0-dev` build without AstrOs.ESP T-013, the bench's included, still refuses a min move past half, and only when the span starts. Until T-013 is flashed, such a span uploads with `skipped: []`, the controller acks, and the servo then holds still for the whole span. The only sign is a line on the ESP console, `Random span skipped (invalid servo fields for Maestro <M> ch <C>)`, which never reaches the server. No server check can see it: uploads aren't version-gated, and the config-sync gate's `meetsMinimum` reads any `1.3.0-dev.N` as 1.3.0.
 
 ## Verification
 
@@ -98,4 +99,20 @@
 
 <!-- Added when work STARTS, not at authoring time. Check off + commit as work proceeds. -->
 
-- [ ]
+- [x] Vue tests first (RED): `spanRules.spec.ts` boundary pairs moved to the range (even and odd range, range 0 still refuses); servo dialog spec: the `MIN_MOVE_INVALID` row past the range, and Min move 70 on 0–100 shows no error and saves
+- [x] API tests first (RED): `random_span_validation.test.ts` boundary pairs moved to the range (even and odd); the converter's invalid-span fixtures (`minMove` 45 → 81) and the problem text
+- [x] `validateSpan` bound and the `MinMoveInvalid` code comment; `enUS.json` `min_move_invalid` text
+- [x] `randomSpanProblems` bound and problem text
+- [x] Protocol § C: the validation bound and the pinned Direction text
+- [x] Spec § "Each move" and § Validation amended (Direction steps, the Clamp paragraph, the bound; dated, Jeff's call), and the anti-goal on moves smaller than the min move (the review: it names both exceptions, the farther-limit move and the first move from outside the range; Size notes the farther-limit move draws no size)
+- [x] QA plan: case 15 step 3 (`minMove` 81), case 18's row (Min move 101), the "at most half the range" note in case 22, and the new dialog case (Min move 70 on 0–100 saves, reloads, uploads with `skipped: []`)
+- [x] Gates in both projects (prettier, lint, build, full test suites) and the per-commit review (Vue 1647 passed, API 1546 passed; review: no Critical, one Important doc claim fixed, doc minors fixed)
+- [x] Pre-push review (`/pr-review-toolkit:review-pr`): no Critical or Important on this branch. Fixed: the API's range-0 and `NaN` min move tests; one `brokenServoSpan` fixture for the converter's broken-span tests, proven broken by the `SPAN_PARAMETERS_INVALID` test; the dialog's refused row on 20–80 (61), so a fixed cap at 100 can't pass (each mutation-verified); this file's 422 claim (a refused span is skipped and reported); the dev-firmware window documented here, in `PLAN.md` and in the QA plan, with the ESP console line; `PLAN.md`'s release wording made consistent; spec and QA wording. Backlog: a shared boundary table for the dialog's and the converter's span checks. Sent to the AstrOs.ESP T-013 session (2026-12-06): three existing firmware tests can't pass unchanged, and its seeded-run test must start inside the range; T-013 amended its task and fixed both (ESP 08c7bc6, 1f2b63f).
+- [x] By hand on a dev-DB copy: the new QA case, with Jeff
+  QA walk with Jeff, 2026-12-07: the built API (this branch) on serial and Vite on the `/tmp/astros-span-upgrade` copy; AstrOs.ESP `develop` `b7806f4` (T-013 merged), `1.3.0-dev.187`, flashed on body and core. Case 38 passes, script `T-027 QA` (`s1796645cpD`):
+  - Steps 1–3: the defaults (0–100, Min move 10, Max move blank), saved and read back as such.
+  - Steps 4–7: no error at 70; at 101 the new message, and Save doesn't close the dialog; 100 clears it.
+  - Steps 8–11: saved with `PUT /api/scripts 200`; the row reads `100|150|` with `"minPos":0,"maxPos":100,"minMove":70,"maxMove":null`; after a reload the bar ends "· move ≥70%" and the dialog shows the saved values.
+  - Steps 12–13: `GET /scripts/upload?id=s1796645cpD 200`, only "Script upload started!", `skipped: []`, no `skipping random span` line; body acked 1.2 s later (`script_deployments`), core with it (it gets an empty script).
+  - From the walk, to the Backlog: a new script's URL stays `/scripter/0` after it's saved (Jeff; the QA plan now says to save and reopen it for its id), and the API never reopens a closed serial port (a USB hub drop at the walk's start left it deaf until a restart).
+- [x] § C diff against AstrOs.ESP once its T-013 lands (record the result). 2026-12-06, against T-013's branch (1f2b63f): prints nothing. After T-013 merged (ESP PR #69, `develop` b7806f4), against ESP `origin/develop`: prints nothing.

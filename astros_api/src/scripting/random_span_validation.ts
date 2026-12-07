@@ -81,8 +81,8 @@ export function randomSpanProblems(
   if (!(minPos >= 0 && minPos < maxPos && maxPos <= 100)) {
     problems.push(`minPos ${minPos} and maxPos ${maxPos} break 0 ≤ minPos < maxPos ≤ 100`);
   }
-  if (!(minMove >= 1 && minMove <= range / 2)) {
-    problems.push(`minMove ${minMove} is not between 1 and half the range (${range / 2})`);
+  if (!(minMove >= 1 && minMove <= range)) {
+    problems.push(`minMove ${minMove} is not between 1 and the range (${range})`);
   }
   if (maxMove != null && !(maxMove >= minMove && maxMove <= range)) {
     problems.push(`maxMove ${maxMove} is not between minMove ${minMove} and the range ${range}`);

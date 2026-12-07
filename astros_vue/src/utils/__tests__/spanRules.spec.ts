@@ -628,20 +628,21 @@ describe('validateSpan', () => {
         [E.PositionRangeInvalid],
       ],
       ['a missing position', { minPos: undefined }, [E.PositionRangeInvalid]],
-      ['a min move of half the range', { minMove: 40 }, []],
-      ['a min move past half the range', { minMove: 41 }, [E.MinMoveInvalid]],
+      ['a min move past half the range', { minMove: 41 }, []],
+      ['a min move of the whole range', { minMove: 80, maxMove: null }, []],
+      ['a min move past the range', { minMove: 81, maxMove: null }, [E.MinMoveInvalid]],
       ['a min move of 1', { minMove: 1 }, []],
       ['a min move of 0', { minMove: 0 }, [E.MinMoveInvalid]],
       ['a fractional min move', { minMove: 1.5 }, [E.MinMoveInvalid]],
       ['a min move that is not a number', { minMove: NaN }, [E.MinMoveInvalid]],
       [
-        'a min move of half an odd range, rounded down',
-        { maxPos: 45, minMove: 12, maxMove: null },
+        'a min move of the whole range, on an odd range',
+        { maxPos: 45, minMove: 25, maxMove: null },
         [],
       ],
       [
-        'a min move past half an odd range',
-        { maxPos: 45, minMove: 13, maxMove: null },
+        'a min move past an odd range',
+        { maxPos: 45, minMove: 26, maxMove: null },
         [E.MinMoveInvalid],
       ],
       ['a blank max move', { maxMove: null }, []],
@@ -670,7 +671,7 @@ describe('validateSpan', () => {
     });
 
     it('checks the moves against the range only when the range is valid', () => {
-      // range 0: half of it would refuse every min move, and every max move
+      // range 0 would refuse every min move, and every max move
       expect(check('servo', { minPos: 50, maxPos: 50 })).toEqual([E.PositionRangeInvalid]);
       // the range-free limits still apply
       expect(check('servo', { minPos: 50, maxPos: 50, minMove: 0 })).toEqual([

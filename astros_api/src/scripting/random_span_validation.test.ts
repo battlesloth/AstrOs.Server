@@ -4,7 +4,8 @@ import { RandomGpioEvent, RandomMaestroEvent } from '../models/index.js';
 
 // Most cases change one field of a valid baseline and expect exactly one
 // problem, naming that field. The position cases move minPos and maxPos
-// together to keep the range valid.
+// together to keep the range valid. The min move cases past the baseline's
+// max move (60) also blank maxMove, so only minMove's problem shows.
 const SPAN_MS = 14000;
 
 function servo(overrides: Partial<RandomMaestroEvent> = {}): RandomMaestroEvent {
@@ -38,9 +39,13 @@ describe('randomSpanProblems', () => {
     expect(randomSpanProblems(SPAN_MS, gpio(), false)).toEqual([]);
   });
 
-  it('minMove at exactly half the range is valid; one more is rejected', () => {
-    expect(randomSpanProblems(SPAN_MS, servo({ minMove: 40 }), true)).toEqual([]);
-    expect(randomSpanProblems(SPAN_MS, servo({ minMove: 41 }), true)).toEqual(
+  it('minMove past half the range is valid', () => {
+    expect(randomSpanProblems(SPAN_MS, servo({ minMove: 41 }), true)).toEqual([]);
+  });
+
+  it('minMove equal to the range is valid; one more is rejected', () => {
+    expect(randomSpanProblems(SPAN_MS, servo({ minMove: 80, maxMove: null }), true)).toEqual([]);
+    expect(randomSpanProblems(SPAN_MS, servo({ minMove: 81, maxMove: null }), true)).toEqual(
       oneProblemNaming('minMove'),
     );
   });
@@ -73,12 +78,14 @@ describe('randomSpanProblems', () => {
     expect(randomSpanProblems(SPAN_MS, missing as RandomMaestroEvent, true)).toEqual([]);
   });
 
-  it('minMove at half an odd range rounded down is valid; one more is rejected', () => {
-    // 19–100 is 81 wide: 40 ≤ 40.5, 41 > 40.5
-    expect(randomSpanProblems(SPAN_MS, servo({ minPos: 19, minMove: 40 }), true)).toEqual([]);
-    expect(randomSpanProblems(SPAN_MS, servo({ minPos: 19, minMove: 41 }), true)).toEqual(
-      oneProblemNaming('minMove'),
-    );
+  it('minMove equal to an odd range is valid; one more is rejected', () => {
+    // 19–100 is 81 wide
+    expect(
+      randomSpanProblems(SPAN_MS, servo({ minPos: 19, minMove: 81, maxMove: null }), true),
+    ).toEqual([]);
+    expect(
+      randomSpanProblems(SPAN_MS, servo({ minPos: 19, minMove: 82, maxMove: null }), true),
+    ).toEqual(oneProblemNaming('minMove'));
   });
 
   it('servo minGapMs 100 valid / 99 rejected', () => {
@@ -114,6 +121,25 @@ describe('randomSpanProblems', () => {
       true,
     );
     expect(problems).toContainEqual(expect.stringMatching(/minPos.*maxPos/));
+  });
+
+  it('a range of 0 refuses every min move, 1 included', () => {
+    expect(
+      randomSpanProblems(
+        SPAN_MS,
+        servo({ minPos: 50, maxPos: 50, minMove: 1, maxMove: null }),
+        true,
+      ),
+    ).toEqual([
+      expect.stringMatching(/^minPos/),
+      expect.stringMatching(/^minMove 1 .*range \(0\)/),
+    ]);
+  });
+
+  it('a NaN minMove breaks the range rule too, not only the integer rule', () => {
+    expect(randomSpanProblems(SPAN_MS, servo({ minMove: NaN }), true)).toContainEqual(
+      expect.stringMatching(/^minMove NaN is not between 1 and the range/),
+    );
   });
 
   it('minPos 0 is valid; -1 is rejected', () => {

@@ -40,7 +40,7 @@ Today this means hand-placing dozens of point events, and they play the same way
 
 - Randomness baked in by the server at deploy time, so the "random" pattern repeats every run.
 - A random span sharing time with another event on the same channel, by any path.
-- A servo that sits stuck at a limit, or that makes moves smaller than the min move.
+- A servo that sits stuck at a limit, or that makes moves smaller than the min move. There are two exceptions. The first move, when the servo starts outside the span's range, ignores the min move (see "Where the current position comes from"). The move to the farther limit, when neither direction has room for the min move, is shorter than it; that can happen only with a min move past half the range (amended 2026-12-06 in T-027, Jeff).
 - A script whose other events shift in time because of a random span. This includes deployment to older firmware.
 
 ## Behavior
@@ -74,22 +74,25 @@ Today this means hand-placing dozens of point events, and they play the same way
 **Parameters**
 
 - **Min position and max position:** 0–100 %, as a percent of the channel's configured µs range. The firmware applies inversion, the same way as for a normal servo event.
-- **Min move % (required):** the smallest allowed move.
+- **Min move % (required):** the smallest allowed move, except the two moves "Each move" exempts: the first move from outside the range, and the move to the farther limit (amended 2026-12-06 in T-027).
 - **Max move % (optional):** the largest allowed move.
 - **Speed and acceleration:** 0–255 in Maestro units, fixed for the whole span. These are the same fields as the servo event.
 
 **Each move**, where `p` is the current position, `lo`/`hi` are the span's min/max position, and `m`/`M` are the min/max move:
 
-1. **Direction.**
-   - If `p ≤ lo + m`, the move goes **up** **(Jeff)**.
-   - If `p ≥ hi − m`, the move goes **down** **(Jeff)**.
+1. **Direction.** Room up is `hi − p` and room down is `p − lo`. (Amended 2026-12-06 in T-027, Jeff's call of 2026-12-03: a min move may now be up to the whole range, so the first two bullets are new. With `m ≤ (hi − lo) / 2` the rule picks the same direction as before at every position.)
+   - If neither direction has room for `m` (possible only when `m > (hi − lo) / 2`), the move goes to the **farther** limit, `hi` or `lo`, and a tie picks at random **(Jeff)**. That move is shorter than `m`, and the next one starts from the limit, where the whole range is room.
+   - Otherwise, if only one direction has room for `m`, the move takes it.
+   - Otherwise, if `p ≤ lo + m`, the move goes **up** **(Jeff)**.
+   - Otherwise, if `p ≥ hi − m`, the move goes **down** **(Jeff)**.
    - Otherwise the direction is random.
 2. **Size.**
    - The size is a random value between `m` and `M`. If max move is blank, the upper bound is the room left in the chosen direction (my call).
    - Sizes are drawn evenly over that range. Small draws are not rounded up to `m`, so moves don't pile up at exactly the min. The result is the same as Jeff's "push it out to the min" description (my call).
+   - The move to the farther limit (step 1) draws no size: it goes to the limit (amended 2026-12-06 in T-027).
 3. **Clamp.** If `p ± size` passes `lo` or `hi`, the move stops at that limit **(Jeff)**.
 
-   The validation rule below guarantees that the chosen direction always has at least `m` of room. Clamping therefore only trims the part of a move above the min, and every move is at least `m`.
+   Step 1 picks a direction with at least `m` of room whenever either direction has it. Clamping therefore only trims the part of a move above the min, and every move is at least `m`, with two exceptions: the move to the farther limit when neither direction has room, and the first move when `p` starts outside `[lo, hi]` (see "Where the current position comes from"). (Amended 2026-12-06 in T-027: before it, the validation rule kept `m` to half the range, so the chosen direction always had room.)
 4. **Gap.** The wait before the next move is the **larger of** two values **(Jeff: option A)**:
    - the random gap draw (between min time and max time)
    - the estimated travel time for this move
@@ -113,7 +116,7 @@ These rules keep the random behavior well defined. They are enforced in the dial
 - `min time ≥ floor` (0.02 s GPIO / 0.1 s servo). `max time ≥ min time`, and `max time ≤ end − start` (amended 2026-12-03, Jeff).
 - **Servo only:**
   - `0 ≤ min position < max position ≤ 100`.
-  - `1 ≤ min move ≤ (max position − min position) / 2`. This is what lets the direction rule always find room **(Jeff: "sane validations")**.
+  - `1 ≤ min move ≤ max position − min position` **(Jeff: "sane validations")**. (Amended 2026-12-06 in T-027, Jeff's call of 2026-12-03: the bound was half the range, the largest min move that always leaves the direction rule room. Past half, the move to the farther limit covers a position with no room either way.)
   - `min move ≤ max move ≤ max position − min position` when max move is set.
   - Speed and acceleration are each `0–255`.
 - The span must not contain another event on the channel (see Overlap rule).
@@ -329,7 +332,7 @@ These are two new command types, mirroring the existing `1` (Maestro) / `5` (GPI
 - **Vue (manual QA):** Pixi bar rendering, zoom and drag. This is the CLAUDE.md TDD exception.
 - **Firmware (native tests):**
   - the 6/7 parsers, including rejects
-  - move math: both forced-direction zones, the clamp, a blank max move, outside-range first move, gap bounds, and travel-stretched gaps
+  - move math: both forced-direction zones, the clamp, a blank max move, outside-range first move, gap bounds, and travel-stretched gaps; added with T-027 (2026-12-06): the move to the farther limit (either side, and a tie) and the boundaries past half the range, which AstrOs.ESP T-013 writes
 - **Bench QA:** a new `.docs/qa/random-span-events.md` covering:
   - a GPIO flicker
   - a servo twitch

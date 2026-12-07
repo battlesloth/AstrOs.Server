@@ -2,7 +2,7 @@
 
 Tests for random span events: a script event with an end time, inside which the ESP improvises GPIO toggles or servo moves. Spec: `.docs/specs/20261022-0748-random-span-events-design.md`.
 
-The plan grows with the project. T-007 added the data model, so this file starts with the upgrade path. Until T-022 the scripter couldn't create a span, so the earlier span cases plant rows by hand SQL. T-008 converts a span to command 6 (Maestro) or 7 (GPIO). Without T-008, the converter has no span case. A Maestro span uploads as a point command with `position` `undefined`, which reboots the controller. A script with any GPIO event (span or point) built in the Vue scripter fails to convert at all, so every controller is sent an empty script. Do not upload a script with a hand-coded span on a build without T-008. T-009 refuses a bad span on save with a 400 and the reason (Save validation). T-010 reports the spans an upload skipped, and Vue warns (Upload report). T-026 refuses an upload whose point events can't all be converted, where a throw used to send every controller an empty script (`scripts-page.md` cases 16–20); spans are still skipped and reported. T-022 makes spans in the scripter's servo and GPIO dialogs (Scripter dialog). T-023 draws a span as a bar on the timeline (Timeline bar). T-024 drags and resizes it (Span drag). T-025 converts spans when a lane swaps between ESP GPIO and Maestro digital (Channel swap). The bench cases from the spec (GPIO flicker, servo twitch, panel flap, panic mid-span, padawan span, idle playlist loop, old firmware) arrive with those tasks.
+The plan grows with the project. T-007 added the data model, so this file starts with the upgrade path. Until T-022 the scripter couldn't create a span, so the earlier span cases plant rows by hand SQL. T-008 converts a span to command 6 (Maestro) or 7 (GPIO). Without T-008, the converter has no span case. A Maestro span uploads as a point command with `position` `undefined`, which reboots the controller. A script with any GPIO event (span or point) built in the Vue scripter fails to convert at all, so every controller is sent an empty script. Do not upload a script with a hand-coded span on a build without T-008. T-009 refuses a bad span on save with a 400 and the reason (Save validation). T-010 reports the spans an upload skipped, and Vue warns (Upload report). T-026 refuses an upload whose point events can't all be converted, where a throw used to send every controller an empty script (`scripts-page.md` cases 16–20); spans are still skipped and reported. T-022 makes spans in the scripter's servo and GPIO dialogs (Scripter dialog). T-023 draws a span as a bar on the timeline (Timeline bar). T-024 drags and resizes it (Span drag). T-025 converts spans when a lane swaps between ESP GPIO and Maestro digital (Channel swap). T-027 lets a servo span's min move go up to the whole position range, where it was half (Min move up to the full range). The bench cases from the spec (GPIO flicker, servo twitch, panel flap, panic mid-span, padawan span, idle playlist loop, old firmware) arrive with those tasks.
 
 ## Preconditions
 
@@ -23,6 +23,7 @@ The plan grows with the project. T-007 added the data model, so this file starts
   ```
 - Vue app running: `cd astros_vue && npm run dev`. Browser at `http://localhost:5173`, signed in.
 - The cases run `sqlite3 $DB …` from a third shell. Set `DB=/tmp/astros-span-upgrade/database.sqlite3` there; the variable from the copy step does not carry over to other terminals.
+- **A new script's id.** A new script's URL stays `/scripter/0` after it's saved (Backlog, 2026-12-07). To get the id, save the script, go back to the Scripts page and open it again: the id is then the last part of the scripter's URL. Steps that need the id say "save and reopen it". Until you reopen it, a reload on `/scripter/0` starts a new blank script.
 
 ## Data / upgrade
 
@@ -247,8 +248,8 @@ Continues on case 9's script. Cases 10–14 leave it as case 9 did: `qa-t008-bad
    - "Script upload started!", then a warning toast: "1 random span(s) won't play: open the script to fix them". It stays up about 10 s.
    - The reply is `{"message":"success","skipped":[{"eventId":"qa-t008-bad-span","scriptChannelId":"<GPIO script channel id>","reason":"SPAN_PARAMETERS_INVALID"}]}`, and the API log has case 9's `skipping random span qa-t008-bad-span …` line.
    - The upload still goes out: on the bench, each location's status turns to uploaded as its controller acks.
-3. Break the Maestro span too (`minMove` 45 on a 20–100 range breaks minMove ≤ half the range), and upload again:
-   `sqlite3 $DB "UPDATE script_events SET data = json_set(data, '$.minMove', 45) WHERE id = 'qa-t008-maestro-span'"`
+3. Break the Maestro span too (`minMove` 81 on a 20–100 range breaks minMove ≤ the range, and with the span's max move of 60 also maxMove ≥ minMove, so the API log lists both; before T-027 this step used 45, which broke the old half-range bound), and upload again:
+   `sqlite3 $DB "UPDATE script_events SET data = json_set(data, '$.minMove', 81) WHERE id = 'qa-t008-maestro-span'"`
 4. **Pass:** "2 random span(s) won't play: …", and the reply lists both spans, each with `SPAN_PARAMETERS_INVALID`.
 5. Open the script in the scripter and press Test (it saves the script first).
 6. **Pass:** the same two-span warning shows while the test modal is open, drawn above the modal's dimmed backdrop, and its ✕ closes it. The modal's statuses and Run work as before. Both span rows survive the save: `sqlite3 $DB "SELECT id FROM script_events WHERE id IN ('qa-t008-bad-span', 'qa-t008-maestro-span')"` prints both. Then shrink the viewport to a phone (DevTools device toolbar, 390 × 844) and press Test again: the warning may sit over Run/Cancel, but its ✕ closes it and it is gone after about 10 s.
@@ -285,7 +286,7 @@ T-022: the servo and GPIO event dialogs gain a Single / Random switch, so a span
 
 A lane click lands on the nearest 0.1 s, so each step types the time before choosing Random.
 
-1. Create a script and add the three channels. Its id, used in the queries below as `<script id>`, is the last part of the scripter's URL.
+1. Create a script and add the three channels. Save and reopen it (Preconditions, A new script's id): its id, used in the queries below as `<script id>`, is the last part of the scripter's URL.
 2. Click the GPIO lane in empty space.
 3. **Pass:** the dialog opens in Single, as before, with Single and Random at the top.
 4. Set Event Time to 10 and choose Random.
@@ -345,7 +346,7 @@ A lane click lands on the nearest 0.1 s, so each step types the time before choo
 | Max 6 | Max | Max time can't be longer than the span. |
 | Min 0.5, Max 0.5, End 21.3 | Min, and Max | Min time can't be longer than the span. / Max time can't be longer than the span. |
 | Position Min 80, Max 20 | the position row | Positions must be whole numbers from 0 to 100, with min below max. |
-| Min move 51 | Min move | Min move must be a whole number from 1 to half the position range. |
+| Min move 101 | Min move | Min move must be a whole number from 1 to the position range. |
 | Max move 5 | Max move | Max move must be a whole number from the min move to the position range, or blank. |
 | Speed 256 | the speed row | Speed and acceleration must be whole numbers from 0 to 255. |
 
@@ -405,7 +406,7 @@ T-023: a span draws as a bar from its start to its end, with the random glyph, t
    - GPIO: "Random · toggle every 0.05–0.40 s";
    - digital: "Random · toggle every …", with its own gaps, written like the GPIO one.
 7. **Pass:** the servo bar has a pale blue band with darker top and bottom lines, in the icon zone behind the die and the servo icon; the summary is clear of it. Its top is just inside the bar's top edge (100 %) and its bottom about three quarters of the way down (20 %). The GPIO and digital bars have no band.
-8. Open the servo span, empty Max move, set Position 40 to 60 and Min move 10 (at most half the range), and save.
+8. Open the servo span, empty Max move, set Position 40 to 60 and Min move 10, and save.
 9. **Pass:** the summary ends "· move ≥10%", and the band narrows to the middle fifth of the bar's height.
 10. **Fail:** a raw key such as `scripter_view.span_summary.servo`, a bar centred on its start, a band under the summary, or a band on a GPIO bar.
 
@@ -484,7 +485,7 @@ T-023: a span draws as a bar from its start to its end, with the random glyph, t
 
 T-024: a bar drags. Its body moves the whole span, keeping its length; an 8 px zone at either end resizes it, under a left-right resize cursor. A span shorter than 40 px on screen, whose bar is drawn widened and greyed out past its true end, only moves: resize it in its dialog, or zoom in. Every drag stops at the boundary: on the next event or one step (0.1 s) short of it, at the span's shortest length (its larger gap, normally its max gap), and at 0 and 600 s. A point on a lane with spans stops at them too. Nothing snaps back: what you see at release is what's in the script. The event lands where the button is let go, also below the rows or above the canvas, where nothing is under the pointer and it doesn't follow along the way (over the channel list it does).
 
-- **Script.** A new script with four channels: an ESP GPIO channel, a Maestro servo channel, a Maestro channel set to digital, and a fourth channel of any kind, the "points lane", which keeps no spans (the drag only asks whether a lane holds spans, so a second servo does as well as a second GPIO). Its id, used below as `<drag id>`, is the last part of the scripter's URL.
+- **Script.** A new script with four channels: an ESP GPIO channel, a Maestro servo channel, a Maestro channel set to digital, and a fourth channel of any kind, the "points lane", which keeps no spans (the drag only asks whether a lane holds spans, so a second servo does as well as a second GPIO). Save and reopen it (Preconditions, A new script's id): its id, used below as `<drag id>`, is the last part of the scripter's URL.
 - **Zoom.** The closest zoom, as the scripter opens, unless a step says otherwise: 1 s is 60 px, and a 0.1 s step 6 px.
 - **Times.** Read a time by opening the event (then Close). "As far as you can" means drag well past the stop, come back a little and go again: the event stays at the stop and never jumps past it.
 - **Console.** DevTools → Console open with "Preserve log". Any error is a fail.
@@ -578,7 +579,7 @@ T-025: a lane's swap action converts its spans, as it already converted its poin
 
 ### 35. A lane with a span swaps to Maestro digital and back, and uploads each time
 
-1. Create a script and add only the QA gpio channel. Its id, used below as `<swap id>`, is the last part of the scripter's URL.
+1. Create a script and add only the QA gpio channel. Save and reopen it (Preconditions, A new script's id): its id, used below as `<swap id>`, is the last part of the scripter's URL.
 2. On QA gpio, add a point at 2 s (Single, High) and a point at 12 s (Single, Low). Then click the lane at about 6 s, set Event Time 5, choose Random and save (End 10, Min 0.02, Max 1). Save the script.
 3. **Pass:** the rows read `301|20||{"setHigh":true}`, `301|50|100|{"minGapMs":20,"maxGapMs":1000}` and `301|120||{"setHigh":false}`.
 4. Swap QA gpio to CH 1 Relay.
@@ -612,6 +613,32 @@ T-025: a lane's swap action converts its spans, as it already converted its poin
 2. Swap Right Pan to Channel 7. Save the script and reload.
 3. **Pass:** no 400. The lane is named Channel 7, and its bar runs 30–35 s and opens with the same fields. The Rows query shows the span as `104|300|350|{"channel":7,"isServo":true,…}`: the save took the channel number from Channel 7. (Two Maestro servo channels share a sub-type, so nothing is converted: the swap only re-points the lane, as before T-025.)
 
+## Min move up to the full range
+
+T-027: a servo span's min move may be anything from 1 to the position range (max position − min position); it was capped at half. Past half, the servo can sit where neither direction has room for the min move: at the span's start (its home, or where the last event left it), or after a first move from outside the range. Firmware with AstrOs.ESP T-013 then moves it to the farther limit (`.docs/protocol.md` § C). A normal move never lands there, since it leaves at least the min move of room behind it.
+
+- **Database.** The Preconditions copy (`$DB`). Right Pan is an enabled Maestro servo channel on body.
+- **API.** The built API on the bench (see Upload report): case 38 uploads.
+- **Save button.** As in the Scripter dialog section, a disabled Save looks the same as an enabled one: "Save does nothing" means a click doesn't close the dialog.
+- **Firmware.** Don't Run the script here. Firmware without AstrOs.ESP T-013 refuses a min move past half the range when the span starts, not on upload, so the upload still acks and then the span plays nothing. The server and the UI report nothing about it. The only sign is the ESP console line `Random span skipped (invalid servo fields for Maestro <M> ch <C>): 6|…`. The run belongs to the release regression's random-span bench. AstrOs.ESP T-013 merged 2026-12-06 (ESP `develop` `b7806f4`), so a `1.3.0-dev` build from that commit on carries it; check the controllers' firmware version before you count on the run.
+
+### 38. A min move past half the range saves, reloads and uploads
+
+1. Create a script and add the Right Pan channel. Save and reopen it (Preconditions, A new script's id): its id, used below as `<case 38 script id>`, is the last part of the scripter's URL.
+2. Click the Right Pan lane in empty space, set Event Time 10, and choose Random.
+3. **Pass:** the servo defaults: Position 0 to 100, Min move 10, Max move blank.
+4. Set Min move 70.
+5. **Pass:** no error under Min move. (Before T-027: "Min move must be a whole number from 1 to half the position range.")
+6. Set Min move 101.
+7. **Pass:** "Min move must be a whole number from 1 to the position range." under Min move, and Save does nothing. Set Min move 100: the error clears.
+8. Set Min move 70 and save. Then save the script.
+9. **Pass:** the save toast shows, with no 400. `sqlite3 $DB "SELECT time, end_time, data FROM script_events WHERE script_id = '<case 38 script id>'"` prints `100|150|` with `"minPos":0,"maxPos":100,"minMove":70,"maxMove":null`.
+10. Reload the page and click the bar.
+11. **Pass:** the bar's summary ends "· move ≥70%". The dialog opens in Random with Start 10, End 15, Position 0 to 100, Min move 70 and Max move blank, and no errors. Close.
+12. Upload the script from the Scripts page.
+13. **Pass:** only "Script upload started!": the reply's `skipped` is `[]` (DevTools → Network, the `upload?id=…` request), the API log has no `skipping random span` line, and body acks.
+14. **Fail:** an error at Min move 70 or 100, no error at 101, a 400 on save, a min move that doesn't survive the reload, or a span-skip warning on upload.
+
 ## Edge cases covered by tests
 
 - The dialogs (T-022; `AstrosServoEventModal.spec.ts`, `AstrosGpioEventModal.spec.ts`, `ScripterView.spans.spec.ts`):
@@ -627,7 +654,7 @@ T-025: a lane's swap action converts its spans, as it already converted its poin
   - A span saved with no payload (a hand edit) opens in Random with errors to fix, rather than failing to open. A stored servo value that is missing or not a number opens blank with its error, not as a 0 that Save would write. A missing max move is no maximum. One that isn't a number is an error, though its field shows blank next to a message that says blank is fine: type a number, or type one and delete it, to clear it.
   - Close in edit mode leaves the span as it was, in the dialog and through the scripter's store. An unchanged servo or ESP GPIO span saves with the payload it was loaded with, max move included, and Save is disabled exactly when it would write nothing.
   - A typed Event Time past 600 s is refused as before, judged before it is snapped: 600.04 gets "Event time cannot be larger…", not a save at 600.
-  - The hint hides for an emptied start, end or max gap, a max gap of 0, an end past 600 s and a max gap longer than the span. It stays for a position, max move, speed or overlap error, which the count doesn't use, and reads in the singular for one move.
+  - The hint hides for an emptied start, end or max gap, a max gap of 0, an end past 600 s and a max gap longer than the span. It stays for a position, min move, max move, speed or overlap error, which the count doesn't use, and reads in the singular for one move.
   - The GPIO dialog writes nothing, and logs, for a sub-type with no span payload.
   - Every code a kind can report has a message in its dialog's group (`spanMessages.spec.ts`).
 - The bar (T-023; `spanSummary.spec.ts`, `spanBarLayout.spec.ts`):
@@ -654,6 +681,7 @@ T-025: a lane's swap action converts its spans, as it already converted its poin
   - A servo span on a lane swapped to another Maestro servo channel passes through unchanged, and every span is checked for `isServo`, not only the first. An event with no `endTime` property converts as a point, in both directions.
   - A lane holding a span throws without converting anything when it would reach a Maestro servo channel, or when a Maestro span's payload says `isServo: true`. A point listed before the span is left untouched too. A lane of points still converts to a servo channel, as before.
   - Any other pair (a PWM board, say) still throws: the span error for a lane with a span, "not supported" for points. Swapping within a sub-type passes the lane through as it is.
+- The min move bound (T-027; `spanRules.spec.ts`, `AstrosServoEventModal.spec.ts`, `random_span_validation.test.ts`, `script_converter.test.ts`): a min move up to the whole position range is valid, past half included, and one more is refused, on an even and an odd range, in the dialog and in the converter. In the converter, a range of 0 refuses every min move, 1 included (the dialog refuses it as a position error), and a `NaN` min move breaks the range rule as well as the integer rule. The dialog saves Min move 70 on 0–100 with no error and refuses 61 on 20–80, which is under the inputs' 100. The converter's broken servo-span tests share one fixture (`brokenServoSpan`), and the `SPAN_PARAMETERS_INVALID` test proves it is still broken.
 - Every validation range in `.docs/protocol.md` § C has a boundary pair (`random_span_validation.test.ts`).
 - Gaps and span lengths are rounded to whole ms before validation and sending: a 2.01 s gap is sent as `2010`, and a 16.1 → 16.2 s span with a 100 ms min gap is valid (`script_converter.test.ts`).
 - A span is skipped with a warning, and other locations still convert, when (`script_converter.test.ts`; the code each case maps to follows it, and the `skippedSpans` tests pin at least one case per code):
