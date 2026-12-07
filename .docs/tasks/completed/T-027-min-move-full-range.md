@@ -1,6 +1,6 @@
 # T-027: Allow a min move up to the full position range
 
-<!-- File: .docs/tasks/T-027-min-move-full-range.md. Branch: feature/T-027-min-move-full-range. PR title: "T-027: Allow a min move up to the full position range".
+<!-- File: .docs/tasks/completed/T-027-min-move-full-range.md. Branch: feature/T-027-min-move-full-range. PR title: "T-027: Allow a min move up to the full position range".
      Everything above "Implementation checklist" is written and committed BEFORE implementation code.
      Sizing rules and rationale: .docs/agentic-workflow.md §1. -->
 
@@ -74,10 +74,10 @@
 
 ## Acceptance criteria
 
-- [ ] The dialog and the API accept a min move up to the position range, and refuse one past it with the new message. Boundary pairs pin both ends in both projects.
-- [ ] § C and the spec carry the new bound and the pinned Direction text, the same as AstrOs.ESP T-013's.
-- [ ] A span with Min move 70 on 0–100 saves, reloads and uploads with no skip.
-- [ ] QA cases 15 and 18 are updated, and the new case is added.
+- [x] The dialog and the API accept a min move up to the position range, and refuse one past it with the new message. Boundary pairs pin both ends in both projects.
+- [x] § C and the spec carry the new bound and the pinned Direction text, the same as AstrOs.ESP T-013's.
+- [x] A span with Min move 70 on 0–100 saves, reloads and uploads with no skip. (QA walk 2026-12-07, case 38.)
+- [x] QA cases 15 and 18 are updated, and the new case is added.
 
 ## Out of scope
 
@@ -108,5 +108,11 @@
 - [x] QA plan: case 15 step 3 (`minMove` 81), case 18's row (Min move 101), the "at most half the range" note in case 22, and the new dialog case (Min move 70 on 0–100 saves, reloads, uploads with `skipped: []`)
 - [x] Gates in both projects (prettier, lint, build, full test suites) and the per-commit review (Vue 1647 passed, API 1546 passed; review: no Critical, one Important doc claim fixed, doc minors fixed)
 - [x] Pre-push review (`/pr-review-toolkit:review-pr`): no Critical or Important on this branch. Fixed: the API's range-0 and `NaN` min move tests; one `brokenServoSpan` fixture for the converter's broken-span tests, proven broken by the `SPAN_PARAMETERS_INVALID` test; the dialog's refused row on 20–80 (61), so a fixed cap at 100 can't pass (each mutation-verified); this file's 422 claim (a refused span is skipped and reported); the dev-firmware window documented here, in `PLAN.md` and in the QA plan, with the ESP console line; `PLAN.md`'s release wording made consistent; spec and QA wording. Backlog: a shared boundary table for the dialog's and the converter's span checks. Sent to the AstrOs.ESP T-013 session (2026-12-06): three existing firmware tests can't pass unchanged, and its seeded-run test must start inside the range; T-013 amended its task and fixed both (ESP 08c7bc6, 1f2b63f).
-- [ ] By hand on a dev-DB copy: the new QA case, with Jeff
+- [x] By hand on a dev-DB copy: the new QA case, with Jeff
+  QA walk with Jeff, 2026-12-07: the built API (this branch) on serial and Vite on the `/tmp/astros-span-upgrade` copy; AstrOs.ESP `develop` `b7806f4` (T-013 merged), `1.3.0-dev.187`, flashed on body and core. Case 38 passes, script `T-027 QA` (`s1796645cpD`):
+  - Steps 1–3: the defaults (0–100, Min move 10, Max move blank), saved and read back as such.
+  - Steps 4–7: no error at 70; at 101 the new message, and Save doesn't close the dialog; 100 clears it.
+  - Steps 8–11: saved with `PUT /api/scripts 200`; the row reads `100|150|` with `"minPos":0,"maxPos":100,"minMove":70,"maxMove":null`; after a reload the bar ends "· move ≥70%" and the dialog shows the saved values.
+  - Steps 12–13: `GET /scripts/upload?id=s1796645cpD 200`, only "Script upload started!", `skipped: []`, no `skipping random span` line; body acked 1.2 s later (`script_deployments`), core with it (it gets an empty script).
+  - From the walk, to the Backlog: a new script's URL stays `/scripter/0` after it's saved (Jeff; the QA plan now says to save and reopen it for its id), and the API never reopens a closed serial port (a USB hub drop at the walk's start left it deaf until a restart).
 - [x] § C diff against AstrOs.ESP once its T-013 lands (record the result). 2026-12-06, against T-013's branch (1f2b63f): prints nothing. After T-013 merged (ESP PR #69, `develop` b7806f4), against ESP `origin/develop`: prints nothing.

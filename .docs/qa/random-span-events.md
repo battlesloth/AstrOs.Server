@@ -620,7 +620,7 @@ T-027: a servo span's min move may be anything from 1 to the position range (max
 - **Database.** The Preconditions copy (`$DB`). Right Pan is an enabled Maestro servo channel on body.
 - **API.** The built API on the bench (see Upload report): case 38 uploads.
 - **Save button.** As in the Scripter dialog section, a disabled Save looks the same as an enabled one: "Save does nothing" means a click doesn't close the dialog.
-- **Firmware.** Don't Run the script here. Firmware without AstrOs.ESP T-013 refuses a min move past half the range when the span starts, not on upload, so the upload still acks and then the span plays nothing. The server and the UI report nothing about it. The only sign is the ESP console line `Random span skipped (invalid servo fields for Maestro <M> ch <C>): 6|…`. The run belongs to the release regression's random-span bench, once T-013 is flashed.
+- **Firmware.** Don't Run the script here. Firmware without AstrOs.ESP T-013 refuses a min move past half the range when the span starts, not on upload, so the upload still acks and then the span plays nothing. The server and the UI report nothing about it. The only sign is the ESP console line `Random span skipped (invalid servo fields for Maestro <M> ch <C>): 6|…`. The run belongs to the release regression's random-span bench. AstrOs.ESP T-013 merged 2026-12-06 (ESP `develop` `b7806f4`), so a `1.3.0-dev` build from that commit on carries it; check the controllers' firmware version before you count on the run.
 
 ### 38. A min move past half the range saves, reloads and uploads
 
