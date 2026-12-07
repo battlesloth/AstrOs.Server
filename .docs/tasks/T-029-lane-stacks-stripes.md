@@ -148,3 +148,28 @@ In `useEventBoxes.spec.ts` (the composable with real boxes, as the T-024 tests u
 - `npx vitest run`.
 - Headless probe: the stripes' bounds on a lane with points at 8.0 and 8.5 s, at the closest and the farthest zoom; no console errors.
 - By hand: the Stacks QA cases. After a drag, save and reload: the times are unchanged and the API returns no 400.
+
+## Implementation checklist
+
+<!-- Added when work STARTS, not at authoring time. Check off + commit as work proceeds. -->
+
+- [x] Baseline before any T-029 code: the frame-time probe on `develop` `1ea27e34` (200 GPIO points 3 s apart on one lane, script `sT029PROBE` on a `/tmp` copy of the QA DB; zoom all the way out and in, then a 240 px point drag at the farthest zoom; headless Chromium, six runs). Mean frame interval 23.7–31.9 ms zooming and 28.5–42.4 ms dragging; long tasks 0–1 zooming and 2–13 (115–692 ms in all) dragging. Headless frame times are noisy, so the after-run is the same six runs.
+- [ ] Tests first (RED):
+  - `utils/__tests__/laneLayers.spec.ts`: the helper's cases above.
+  - `composables/__tests__/useEventBoxes.layers.spec.ts`: the composable cases above, with real boxes. The task names `useEventBoxes.spec.ts`, but its boxes are stand-ins with no drawn extent; as in `useEventBoxes.realBar.spec.ts`, only text measuring and icon loads are stubbed.
+  - `useEventBoxes.spec.ts`: the order tests updated for the default order and the stripes graphic (the row's second child).
+- [ ] `utils/laneLayers.ts`: the types, `overlapStretches` (one sort of the extents' ends, then a sweep), `overlapStripes`, `stretchAt` and `compareDefaultLayer`.
+- [ ] `useEventBoxes`:
+  - the box extents;
+  - `addToRow`'s default order, also for a replacement box in `rebuildEventBox` (taken off the row before the new one is placed, so the old box doesn't decide its place);
+  - the stripes graphic per lane, destroyed with the lane;
+  - `refreshLaneLayers` after an add, a remove, a rebuild, a position update and each drag move;
+  - `raiseEventBox`, and the raise on a drag's first move past the threshold;
+  - `laneStretches`, `laneLayerOrder` and `raiseEventBox` in the return.
+- [ ] `AstrosPixiView.vue`: `addEvent` raises the new box after `doAddEvent`; `addChannel`'s load loop calls `doAddEvent` instead (today it calls `addEvent`), so a loaded script keeps the default order; `updateEvent` raises the box after the rebuild.
+- [ ] Specs: the random-span spec's T-029 part of the "wholly hidden" note (§ The bar) as built, leaving ▲▼ to T-030; the layers spec's status line (§ 2–3 built).
+- [ ] QA plan: the "Stacks" section.
+- [ ] Gates (format, lint, prettier check, build, full Vue suite) and the per-commit review.
+- [ ] Headless probe: the stripes' bounds on a lane with points at 8.0 and 8.5 s, at the closest and the farthest zoom; the frame-time probe's six runs against the baseline; no console errors.
+- [ ] Pre-push review (`/pr-review-toolkit:review-pr`).
+- [ ] By hand with Jeff: the Stacks cases at the closest and the farthest zoom; after a drag, save and reload (times unchanged, no 400).
