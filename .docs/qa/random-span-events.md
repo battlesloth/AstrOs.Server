@@ -737,12 +737,12 @@ T-029: wherever boxes on a lane overlap at the current zoom, an amber stripe run
 
 ### 48. A point on a span's end: ▲ brings the bar up, and its end handle works
 
-1. On QA gpio, hover the overlap at the 320 s span's end, where case 42 left the point (case 42 moved the end earlier than 325 s and put the point on it).
+1. On QA gpio, hover the overlap at the 320 s span's end, where case 42's point sits on it (on the QA copy the span ends at 325 s, with the point at 325 s). Note the span's end and the point's time first (open each, read it, Close), or from the query.
 2. **Pass:** "2 of 2", the point on top.
 3. Press ▲.
 4. **Pass:** the bar comes on top, its end handle over the point's left half, and the control reads "1 of 2".
 5. Move down off the control onto the bar's end handle (a resize cursor), drag it a little left and release.
-6. **Pass:** only the span's end moves, earlier; the point stays where it was, and the bar stays on top. Save and check, against case 45's rows (plus case 46's two spans, `4500|4520` and `4600|4700`): the 320 s span's `end_time` is smaller, and the point's row is unchanged.
+6. **Pass:** only the span's end moves, earlier; the point stays where it was, and the bar stays on top. Save and check: the 320 s span's `end_time` is smaller than the end you noted, and the point's row is unchanged.
 
 ### 49. A chain at the farthest zoom: the control acts only on the boxes under the pointer
 
