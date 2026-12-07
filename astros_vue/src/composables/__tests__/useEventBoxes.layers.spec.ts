@@ -733,4 +733,115 @@ describe('useEventBoxes: the layers on a lane', () => {
       expect(boxes.hasEventBoxDragged.value).toBe(false);
     });
   });
+
+  // What the ▲▼ control reads (T-030): whether a drag is in progress, and a
+  // call after anything that can change a lane's stretches or order.
+  describe('for the ▲▼ control', () => {
+    // The composable again, with the layers callback.
+    function withLayersCallback() {
+      const onLayersChanged = vi.fn<(channelId: string) => void>();
+      boxes = useEventBoxes(width, 600, 96, vi.fn(), ref(false), () => 'summary', onLayersChanged);
+      return onLayersChanged;
+    }
+
+    it('says a drag is in progress from the press to the release', () => {
+      add(point('p8', 8));
+      expect(boxes.isDraggingEventBox()).toBe(false);
+
+      press('p8', 480);
+      expect(boxes.isDraggingEventBox()).toBe(true);
+
+      boxes.handleEventBoxDrag(490);
+      expect(boxes.isDraggingEventBox()).toBe(true);
+
+      boxes.endEventBoxDrag(490);
+      expect(boxes.isDraggingEventBox()).toBe(false);
+    });
+
+    it('says so from a click’s press to its release, before any move', () => {
+      add(point('p8', 8));
+
+      press('p8', 480);
+      expect(boxes.isDraggingEventBox()).toBe(true);
+
+      boxes.endEventBoxDrag(480);
+      expect(boxes.isDraggingEventBox()).toBe(false);
+    });
+
+    it('says no drag for a middle-button press on a bar, which pans the timeline instead', () => {
+      add(span('s', 5, 8));
+
+      press('s', 400, 1);
+
+      expect(boxes.isDraggingEventBox()).toBe(false);
+    });
+
+    it('calls the layers callback at the end of each add, with the lane’s new stretches', () => {
+      const onLayersChanged = withLayersCallback();
+      const seen: unknown[] = [];
+      onLayersChanged.mockImplementation((channelId) => seen.push([channelId, stretches()]));
+
+      add(point('p8', 8));
+      add(point('p85', 8.5));
+
+      expect(seen).toEqual([
+        [CHANNEL, []],
+        [CHANNEL, [{ left: 480, right: 510, ids: ['p8', 'p85'] }]],
+      ]);
+    });
+
+    it.each([
+      ['a remove', () => boxes.removeEventBox(CHANNEL, 'p85')],
+      ['a rebuild in place', () => boxes.rebuildEventBox(CHANNEL, 'p85')],
+      ['a position update that changes no stripe', () => boxes.updateEventBoxPositions(CHANNEL)],
+      ['a zoom', () => ((width.value = FARTHEST), boxes.updateAllEventBoxPositions())],
+    ])('calls it once after %s', (_name, act) => {
+      const onLayersChanged = withLayersCallback();
+      add(point('p8', 8));
+      add(point('p85', 8.5));
+      onLayersChanged.mockClear();
+
+      act();
+
+      expect(onLayersChanged.mock.calls).toEqual([[CHANNEL]]);
+    });
+
+    it('calls it once for a drag’s first move, after the raise and the move', () => {
+      const onLayersChanged = withLayersCallback();
+      add(point('p8', 8));
+      add(point('p85', 8.5));
+      const seen: unknown[] = [];
+      onLayersChanged.mockImplementation(() => seen.push([order(), stretches()]));
+
+      press('p8', 480);
+      boxes.handleEventBoxDrag(492); // 12 px is 0.2 s: p8 to 8.2 s
+
+      expect(seen).toEqual([[['p85', 'p8'], [{ left: 480, right: 522, ids: ['p8', 'p85'] }]]]);
+    });
+
+    it('calls it after raiseEventBox, with the box already on top', () => {
+      const onLayersChanged = withLayersCallback();
+      add(point('p8', 8));
+      add(point('p85', 8.5));
+      const seen: unknown[] = [];
+      onLayersChanged.mockImplementation((channelId) => seen.push([channelId, order()]));
+
+      boxes.raiseEventBox(CHANNEL, 'p8');
+
+      expect(seen).toEqual([[CHANNEL, ['p85', 'p8']]]);
+    });
+
+    it('doesn’t call it for a raise of an unknown event, or of a box off its row', () => {
+      const onLayersChanged = withLayersCallback();
+      add(point('p8', 8));
+      add(point('p85', 8.5));
+      row.removeChild(boxFor('p8'));
+      onLayersChanged.mockClear();
+
+      boxes.raiseEventBox(CHANNEL, 'nope');
+      boxes.raiseEventBox(CHANNEL, 'p8');
+
+      expect(onLayersChanged).not.toHaveBeenCalled();
+    });
+  });
 });

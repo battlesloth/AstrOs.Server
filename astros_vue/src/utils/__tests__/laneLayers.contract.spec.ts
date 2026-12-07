@@ -28,7 +28,9 @@ describe('AstrosPixiView’s layer raises', () => {
     expect(addChannel).not.toContain('raiseEventBox');
   });
 
-  it('raises in two places only, the dialog’s add and edit, so doAddEvent itself raises nothing', () => {
+  // The ▲▼ control (T-030) raises too, through the raiseEventBox it is
+  // handed, which is no call here.
+  it('calls raiseEventBox in two places only, the dialog’s add and edit, so doAddEvent itself raises nothing', () => {
     expect(view.match(/\braiseEventBox\(/g)).toHaveLength(2);
   });
 
@@ -42,5 +44,39 @@ describe('AstrosPixiView’s layer raises', () => {
     expect(body('updateEvent')).toMatch(
       /rebuildEventBox\(chlId, eventId\);.*raiseEventBox\(chlId, eventId\);/,
     );
+  });
+});
+
+// The ▲▼ control (T-030) lives in a lane's row while it shows, and destroying
+// a row destroys its children: it must leave every row before one goes.
+describe('AstrosPixiView’s ▲▼ control and its rows', () => {
+  it('hides the control before removing a channel destroys its row', () => {
+    const remove = view.match(/function doRemoveChannel\([^)]*\) \{(.*?)\} function /)?.[1];
+    if (!remove) throw new Error('no doRemoveChannel in AstrosPixiView.vue');
+
+    const hide = remove.indexOf('layerControl.hide();');
+    expect(hide).toBeGreaterThan(-1);
+    expect(hide).toBeLessThan(remove.indexOf('removeAllEventBoxesForChannel(chId);'));
+    expect(hide).toBeLessThan(remove.indexOf('rowContainer.destroy('));
+  });
+
+  // Pixi sends a release's tap to the nearest container holding both ends,
+  // so a press on the control let go on its lane taps the row.
+  it('adds no event for a row’s tap from a press that began on the control', () => {
+    expect(view).not.toContain('onClick: emitAddEvent');
+    expect(view).toMatch(
+      /onClick: \(channelId, time\) => \{ if \(!layerControlPixi\.ownsPress\) emitAddEvent\(channelId, time\); \}/,
+    );
+  });
+
+  it('hides the control before unmounting destroys the rows, then destroys it', () => {
+    // to the function after it: its body holds `});` of its own
+    const unmount = view.match(/onUnmounted\(\(\) => \{(.*?)\}\); function /)?.[1];
+    if (!unmount) throw new Error('no onUnmounted in AstrosPixiView.vue');
+
+    const hide = unmount.indexOf('layerControl.hide();');
+    expect(hide).toBeGreaterThan(-1);
+    expect(hide).toBeLessThan(unmount.indexOf('layerControlPixi.destroy('));
+    expect(hide).toBeLessThan(unmount.indexOf('rowContainer.destroy('));
   });
 });

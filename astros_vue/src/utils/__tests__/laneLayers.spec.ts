@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   compareDefaultLayer,
+  cycleLayer,
+  layerControlX,
+  layerPosition,
   overlapStretches,
   overlapStripes,
   stretchAt,
@@ -265,5 +268,81 @@ describe('compareDefaultLayer', () => {
   it('gives 0 for the same kind at the same time, for the caller to put the newer box above', () => {
     expect(compareDefaultLayer(point(10), point(10))).toBe(0);
     expect(compareDefaultLayer(span(10), span(10))).toBe(0);
+  });
+});
+
+// The ▲▼ control (T-030): n of m, counted in time order, and which box ▲ or ▼
+// brings up. The time order is a stretch's ids; the layer order is the lane's
+// ids bottom to top, and may hold ids from outside the stretch.
+describe('layerPosition', () => {
+  it('counts the top box’s place in time order, ignoring ids outside the stretch: [a, b] under [x, a, b] → 2', () => {
+    expect(layerPosition(['a', 'b'], ['x', 'a', 'b'])).toBe(2);
+  });
+
+  it('finds the top box wherever it is in time order: [a, b, c] under [b, c, a] → 1', () => {
+    expect(layerPosition(['a', 'b', 'c'], ['b', 'c', 'a'])).toBe(1);
+  });
+
+  it('reads the top box from the end of the layer order, past ids outside the stretch: [a, b] under [b, a, x] → 1', () => {
+    expect(layerPosition(['a', 'b'], ['b', 'a', 'x'])).toBe(1);
+  });
+
+  it('throws when the layer order holds none of the ids', () => {
+    expect(() => layerPosition(['a', 'b'], ['x', 'y'])).toThrow();
+  });
+});
+
+describe('cycleLayer', () => {
+  it.each([
+    ['[a, b] with b on top, up', 'a', ['a', 'b'], ['a', 'b'], 'up'],
+    ['[a, b] with b on top, down', 'a', ['a', 'b'], ['a', 'b'], 'down'],
+    ['[a, b, c] with c on top, up (wrapping)', 'a', ['a', 'b', 'c'], ['a', 'b', 'c'], 'up'],
+    ['[a, b, c] with c on top, down', 'b', ['a', 'b', 'c'], ['a', 'b', 'c'], 'down'],
+    ['[a, b, c] under [b, c, a], up', 'b', ['a', 'b', 'c'], ['b', 'c', 'a'], 'up'],
+    ['[a, b, c] under [b, c, a], down (wrapping)', 'c', ['a', 'b', 'c'], ['b', 'c', 'a'], 'down'],
+    [
+      '[a, b, c] with b on top and ids outside, up',
+      'c',
+      ['a', 'b', 'c'],
+      ['x', 'a', 'c', 'b', 'y'],
+      'up',
+    ],
+  ] as const)('%s → %s', (_name, raised, timeOrder, layerOrder, direction) => {
+    expect(cycleLayer(timeOrder, layerOrder, direction)).toBe(raised);
+  });
+
+  it('throws when the layer order holds none of the ids', () => {
+    expect(() => cycleLayer(['a', 'b'], ['x'], 'up')).toThrow();
+  });
+});
+
+describe('layerControlX', () => {
+  it.each([
+    ['centred on the stretch', { left: 480, right: 510 }, { left: 0, right: 1000 }, 453],
+    ['kept inside the lane’s left end', { left: 0, right: 30 }, { left: 0, right: 1000 }, 0],
+    [
+      'centred on the visible part, kept inside the right end',
+      { left: 980, right: 1100 },
+      { left: 0, right: 1000 },
+      916,
+    ],
+    [
+      'centred on the visible part of a stretch scrolled half out of view, kept inside',
+      { left: 450, right: 520 },
+      { left: 500, right: 1500 },
+      500,
+    ],
+    [
+      'centred on the visible part of a stretch past the right end, not on the whole stretch',
+      { left: 900, right: 1300 },
+      { left: 0, right: 1000 },
+      908,
+    ],
+  ])('%s', (_name, stretch, visible, x) => {
+    expect(layerControlX(stretch, 84, visible)).toBe(x);
+  });
+
+  it('keeps the control’s left end in view when the lane is narrower than the control', () => {
+    expect(layerControlX({ left: 100, right: 120 }, 84, { left: 100, right: 150 })).toBe(100);
   });
 });

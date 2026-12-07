@@ -116,3 +116,63 @@ export function compareDefaultLayer(
   if (a.kind !== b.kind) return a.kind === 'span' ? -1 : 1;
   return a.time < b.time ? -1 : a.time > b.time ? 1 : 0;
 }
+
+// The ▲▼ control on a stretch (the timeline event layers spec, § 4; T-030).
+// A stretch's ids are its boxes in time order; a lane's layer order is its
+// ids bottom to top (laneLayerOrder), which may hold boxes outside the
+// stretch.
+
+// The place, in timeOrderIds, of the one highest in layerOrder, from 0.
+function topIndex(timeOrderIds: readonly string[], layerOrder: readonly string[]): number {
+  for (let i = layerOrder.length - 1; i >= 0; i--) {
+    const place = timeOrderIds.indexOf(layerOrder[i]!);
+    if (place !== -1) return place;
+  }
+  throw new Error(
+    `None of [${timeOrderIds.join(', ')}] is in the lane's layer order [${layerOrder.join(', ')}]`,
+  );
+}
+
+/**
+ * n in "n of m": the place, counted from 1 in timeOrderIds, of the one
+ * highest in layerOrder. Ids in layerOrder that aren't in timeOrderIds are
+ * ignored. Throws if none of timeOrderIds is in layerOrder (a caller bug:
+ * the stretch is out of date).
+ */
+export function layerPosition(
+  timeOrderIds: readonly string[],
+  layerOrder: readonly string[],
+): number {
+  return topIndex(timeOrderIds, layerOrder) + 1;
+}
+
+/**
+ * The id to bring to the top: the next (up) or the previous (down) after the
+ * one on top, in time order, wrapping at either end. Throws as
+ * layerPosition does.
+ */
+export function cycleLayer(
+  timeOrderIds: readonly string[],
+  layerOrder: readonly string[],
+  direction: 'up' | 'down',
+): string {
+  const count = timeOrderIds.length;
+  const step = direction === 'up' ? 1 : count - 1;
+  return timeOrderIds[(topIndex(timeOrderIds, layerOrder) + step) % count]!;
+}
+
+/**
+ * The control's left x, in row px: centred on the part of the stretch inside
+ * the visible lane, then moved to stay inside it. A lane narrower than the
+ * control keeps the control's left end in view.
+ */
+export function layerControlX(
+  stretch: LaneStripe,
+  controlWidth: number,
+  visible: LaneStripe,
+): number {
+  const left = Math.max(stretch.left, visible.left);
+  const right = Math.min(stretch.right, visible.right);
+  const centred = (left + right) / 2 - controlWidth / 2;
+  return Math.max(visible.left, Math.min(centred, visible.right - controlWidth));
+}

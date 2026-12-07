@@ -135,6 +135,10 @@ export function useEventBoxes(
   isDraggingTimeline: Readonly<Ref<boolean>>,
   // A bar's text: spanSummary with the app's t, for the span's lane.
   summarizeSpan: (event: ScriptEvent, channelType: ScriptChannelType) => string,
+  // Called after anything that can change a lane's overlap stretches or its
+  // order: at the end of every refresh of its overlaps, and after a raise
+  // by raiseEventBox. The ▲▼ control reads the lane again (T-030).
+  onLayersChanged: (channelId: string) => void = () => {},
 ) {
   // shallowRef (not ref): this map holds Pixi instances (point boxes and span
   // bars). A deep reactive proxy from ref() wraps every property access, so
@@ -306,8 +310,9 @@ export function useEventBoxes(
   // The graphic is redrawn only when a stripe changed: a redraw makes Pixi
   // rebuild the whole scene's draw instructions, and this runs on every drag
   // move, where usually nothing changes. Only this function draws into the
-  // stripes graphic. Its end is reached on every call, a skipped redraw
-  // included: a remove can change a stretch's ids and not its stripe.
+  // stripes graphic. Its end, which tells onLayersChanged, is reached on
+  // every call, a skipped redraw included: a remove can change a stretch's
+  // ids and not its stripe.
   function refreshLaneLayers(channelId: string) {
     const lane = lanes.get(channelId);
     if (!lane) return;
@@ -321,6 +326,7 @@ export function useEventBoxes(
       }
       lane.drawn = stripes;
     }
+    onLayersChanged(channelId);
   }
 
   // Moves a box directly above the topmost other box on its row: not to the
@@ -345,8 +351,10 @@ export function useEventBoxes(
   /**
    * Brings an event's box to the top of its lane: directly above the
    * topmost other box, under anything placed above the boxes (not to the
-   * row's last index). Nothing happens for an event or a lane with no box;
-   * a tracked box that isn't on its row is logged.
+   * row's last index), then tells onLayersChanged. Nothing happens for an
+   * event or a lane with no box; a tracked box that isn't on its row is
+   * logged. (A drag's raise goes through raiseBox, and the move's refresh
+   * that follows it tells onLayersChanged.)
    */
   function raiseEventBox(channelId: string, eventId: string) {
     const box = channelEventBoxes.value.get(channelId)?.find((b) => b.scriptEvent.id === eventId);
@@ -358,10 +366,13 @@ export function useEventBoxes(
       return;
     }
     raiseBox(box);
+    onLayersChanged(channelId);
   }
 
-  // stretchAt (utils/laneLayers), laneStretches and laneLayerOrder are read
-  // by T-030's ▲▼ control; until it lands, only tests read them.
+  /** A box drag is in progress: from its press, a click's included, to its release. */
+  function isDraggingEventBox(): boolean {
+    return drag !== null;
+  }
 
   /**
    * The lane's overlap stretches, as last worked out ([] for an unknown
@@ -668,6 +679,7 @@ export function useEventBoxes(
     handleEventBoxDrag,
     endEventBoxDrag,
     raiseEventBox,
+    isDraggingEventBox,
     laneStretches,
     laneLayerOrder,
   };

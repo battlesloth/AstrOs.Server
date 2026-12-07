@@ -2,7 +2,7 @@
 
 Status: approved by Jeff (2026-12-05). Mockup: the "Stacked events: cue options" canvas (claude.ai artifact `FXKK2oDc7582oqioAEDq98`), option C picked.
 
-Amends `.docs/specs/20261022-0748-random-span-events-design.md` § The bar (the 40 px minimum) and § Interaction (the 8 px edge zones, and "a widened bar is body-drag only"). Those lines were marked there as to be superseded in T-028 to T-030. § 1 is built (T-028), and § 2 and § 3 apart from ▲▼ (T-029); the random-span spec states them as built. Its ▲▼ note stands until T-030: until then a box hidden under another is reached by dragging the top one away.
+Amends `.docs/specs/20261022-0748-random-span-events-design.md` § The bar (the 40 px minimum) and § Interaction (the 8 px edge zones, and "a widened bar is body-drag only"). Those lines were marked there as to be superseded in T-028 to T-030. § 1 is built (T-028), § 2 and § 3 (T-029), and § 4, the ▲▼ control (T-030); the random-span spec states them as built.
 
 ## Why
 
@@ -86,7 +86,8 @@ Jeff's direction (2026-12-05): "The spans should have handles at all sizes and t
 - **▲ brings up the next one in time order, ▼ the previous one**, wrapping at either end (my call). The one brought up comes to the top as in § 3.
 - **A press on ▲ or ▼ only changes the order**: it starts no drag, opens no dialog and adds no event, on any button. The control hides while a drag or a timeline pan is in progress, and when the pointer leaves the overlap.
 - The control stays inside the visible lane when the overlap is near the lane's left or right edge, or partly scrolled out of view.
-- Its text comes from `enUS.json` (for example `scripter.layers.position`: "{n} of {m}").
+- Its text comes from `enUS.json` (as built, `scripter_view.layer_position`: "{n} of {m}").
+- As built (T-030): the lane directly under the control also keeps it, so the way from a narrow overlap up to ▲ or ▼ doesn't hide it (a stretch under the pointer there still takes over). After a wheel zoom or scroll that moves the lanes under a still pointer, the control hides and is placed again from the wheel's position once the lanes are drawn where they went; a wheel at a zoom or scroll limit leaves it as it is. A press on the control is the control's wherever it is let go: Pixi sends the release's tap to the nearest container holding both ends, the row when it is let go on its lane, and the row adds no event for it.
 
 ### 5. Superseded rules
 

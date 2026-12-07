@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Application, Container, Graphics } from 'pixi.js';
+import { Application, Container, Graphics, Point, UPDATE_PRIORITY, type PointData } from 'pixi.js';
 import { onUnmounted, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -8,6 +8,7 @@ import { useZoomState, ZOOM_LEVELS } from '@/composables/useZoomState';
 import { useScrollState } from '@/composables/useScrollState';
 import { useDragState } from '@/composables/useDragState';
 import { useEventBoxes } from '@/composables/useEventBoxes';
+import { useLayerControl } from '@/composables/useLayerControl';
 
 import {
   ROW_HEIGHT,
@@ -52,6 +53,7 @@ import {
 } from '@/pixiComponents/pixiChannelEventRow';
 import { PixiTimeline, type PixiTimelineOptions } from '@/pixiComponents/pixiTimeline';
 import { PixiChannelList } from '@/pixiComponents/pixiChannelList';
+import { PixiLayerControl } from '@/pixiComponents/pixiLayerControl';
 import { ScriptChannelType } from '@/enums';
 import type { ScriptEvent } from '@/models';
 import { spanSummary } from '@/utils/spanSummary';
@@ -238,6 +240,9 @@ const {
   handleEventBoxDrag,
   endEventBoxDrag,
   raiseEventBox,
+  isDraggingEventBox,
+  laneStretches,
+  laneLayerOrder,
 } = useEventBoxes(
   TIMELINE_WIDTH,
   TIMELINE_DURATION_SECONDS,
@@ -247,7 +252,47 @@ const {
   },
   isDraggingTimeline,
   (event, channelType) => spanSummary(event, channelType, t),
+  // layerControl is made below; the boxes only change once rows exist.
+  (channelId) => layerControl.layersChanged(channelId),
 );
+
+// The ▲▼ control over an overlap (T-030): one for the view, put into the row
+// of the lane under the pointer, and out of every row while hidden. A plain
+// const, not a ref: it is a Pixi object.
+const layerControlPixi = new PixiLayerControl({
+  onUp: () => layerControl.cycle('up'),
+  onDown: () => layerControl.cycle('down'),
+  label: (n, m) => t('scripter_view.layer_position', { n, m }),
+});
+
+const layerControl = useLayerControl({
+  laneStretches,
+  laneLayerOrder,
+  raiseEventBox,
+  // The rows' own x runs along the timeline, so the visible part of a lane
+  // starts at the scroll position and is as wide as the canvas between the
+  // channel list and the vertical scrollbar.
+  visibleLaneRange: () => {
+    const left = currentWorldX.value;
+    const width = (app.value?.screen.width ?? 0) - CHANNEL_LIST_WIDTH - VERTICAL_SCROLL_BAR_WIDTH;
+    return { left, right: left + width };
+  },
+  // A scrollbar thumb dragged across the lanes counts too.
+  isBusy: () =>
+    isDraggingTimeline.value ||
+    isDraggingEventBox() ||
+    !!horizontalScrollBar.value?.isDragging() ||
+    !!verticalScrollBar.value?.isDragging(),
+  view: {
+    width: layerControlPixi.controlWidth,
+    showAt: (channelId, x, n, m) => {
+      const row = channelRowContainers.value.get(channelId);
+      if (row) layerControlPixi.showIn(row, x, n, m);
+      else layerControlPixi.hide();
+    },
+    hide: () => layerControlPixi.hide(),
+  },
+});
 
 // Other
 let resizeObserver: ResizeObserver | null = null;
@@ -433,6 +478,10 @@ onUnmounted(() => {
     pixiContainer.value.removeEventListener('wheel', handleWheel);
   }
 
+  // Out of its row before the rows go, then destroyed on its own.
+  layerControl.hide();
+  layerControlPixi.destroy({ children: true });
+
   // Destroy each channel row (PixiChannelEventRow) before the Pixi app tears
   // down. Its children cascade runs the custom destroy() of every
   // PixiChannelEvent box and PixiSpanEvent bar on it, which removes listeners
@@ -484,6 +533,11 @@ function addAppStageListeners() {
 
       // Handle event box dragging
       handleEventBoxDrag(event.global.x);
+
+      // The ▲▼ control follows the pointer; it hides while a box drags. A
+      // re-hover still waiting for a wheel's render goes where this move is.
+      if (rehoverAt) rehoverAt = { clientX: event.clientX, clientY: event.clientY };
+      trackLayerHover(event.target instanceof Container ? event.target : null, event.global);
     });
 
     // Global pointer up to catch mouse release anywhere
@@ -643,10 +697,16 @@ function createChannelRowContainer(
     resetDraggedFlag: () => {
       hasEventBoxDragged.value = false;
     },
-    onClick: emitAddEvent,
+    // A tap from a press that began on the ▲▼ control isn't the lane's: Pixi
+    // sends it to the row when the press is let go there.
+    onClick: (channelId, time) => {
+      if (!layerControlPixi.ownsPress) emitAddEvent(channelId, time);
+    },
   };
 
   const eventRow = new PixiChannelEventRow(options);
+  // Also off the canvas, or onto empty canvas, where no pointermove comes.
+  eventRow.on('pointerleave', () => layerControl.pointerLeftLane(channelId));
 
   scrollableContentContainer.value.addChild(eventRow as unknown as Container);
 
@@ -697,6 +757,10 @@ function doRemoveChannel(chId: string) {
   }
 
   channels.value.splice(channelIndex, 1);
+
+  // Out of every row before this one goes: the ▲▼ control is never
+  // destroyed with a row.
+  layerControl.hide();
 
   // Destroy all of this channel's event boxes and span bars before tearing
   // down the row container. This short-circuits any in-flight Assets.load
@@ -1164,6 +1228,7 @@ function handleWheel(event: WheelEvent) {
     }
 
     // Check if we've accumulated required scroll events
+    const fromZoom = zoomLevel.value;
     if (zoomScrollAccumulator.value <= -ZOOM_SCROLL_TICKS_REQUIRED) {
       zoom('in');
       zoomScrollAccumulator.value = 0;
@@ -1171,6 +1236,7 @@ function handleWheel(event: WheelEvent) {
       zoom('out');
       zoomScrollAccumulator.value = 0;
     }
+    if (zoomLevel.value !== fromZoom) rehoverLayerControl(event);
     return;
   }
 
@@ -1181,6 +1247,7 @@ function handleWheel(event: WheelEvent) {
   const totalContentHeight = channels.value.length * ROW_HEIGHT;
 
   // Use scroll state manager to handle wheel scrolling
+  const fromWorldY = currentWorldY.value;
   const didScroll = updateVerticalScrollByWheel(
     event.deltaY,
     {
@@ -1196,6 +1263,60 @@ function handleWheel(event: WheelEvent) {
     verticalScrollOffset.value * (canvasHeight - ADD_CHANNEL_BUTTON_HEIGHT),
   );
   verticalScrollBar.value.endDrag();
+  if (currentWorldY.value !== fromWorldY) rehoverLayerControl(event);
+}
+
+// The ▲▼ control follows the pointer (T-030): over a lane (a box or the row
+// itself) it shows on the overlap there, on the control it keeps its boxes,
+// and anywhere else it hides. Walks up from the pointer's target.
+function trackLayerHover(target: Container | null, global: PointData) {
+  for (let node = target; node; node = node.parent) {
+    if (node instanceof PixiLayerControl) {
+      layerControl.pointerOverControl();
+      return;
+    }
+    if (node instanceof PixiChannelEventRow) {
+      layerControl.pointerOverLane(node.channelId, node.toLocal(global).x);
+      return;
+    }
+  }
+  layerControl.hide();
+}
+
+// A wheel zoom or scroll that moved the lanes under a still pointer, where
+// no pointermove follows. The control's remembered x is in row px, which a
+// zoom changes, so it hides, and the wheel's position is hit-tested again
+// once the lanes are drawn where they went: a vertical scroll moves the rows
+// in a watcher, and Pixi's hit test reads transforms that a render updates.
+// The handler calls it only when the wheel moved something, so a wheel at a
+// zoom or scroll limit leaves the control where it is.
+let rehoverAt: { clientX: number; clientY: number } | null = null;
+function rehoverLayerControl(event: WheelEvent) {
+  if (!app.value) return;
+  layerControl.hide();
+  const scheduled = rehoverAt !== null;
+  rehoverAt = { clientX: event.clientX, clientY: event.clientY };
+  if (scheduled) return;
+  // UTILITY runs after the app's render (LOW) in the same tick.
+  app.value.ticker.addOnce(
+    () => {
+      const at = rehoverAt;
+      rehoverAt = null;
+      if (!app.value || !at) return;
+      // A throw here would stop the ticker asking for the next frame, and
+      // with it every render: log it instead.
+      try {
+        const events = app.value.renderer.events;
+        const global = new Point();
+        events.mapPositionToPoint(global, at.clientX, at.clientY);
+        trackLayerHover(events.rootBoundary.hitTest(global.x, global.y), global);
+      } catch (error) {
+        console.error('The ▲▼ control could not follow the wheel:', error);
+      }
+    },
+    undefined,
+    UPDATE_PRIORITY.UTILITY,
+  );
 }
 
 // ============================================================================

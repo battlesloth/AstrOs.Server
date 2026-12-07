@@ -1,0 +1,213 @@
+import {
+  Container,
+  Graphics,
+  Rectangle,
+  Text,
+  TextStyle,
+  type DestroyOptions,
+  type FederatedPointerEvent,
+} from 'pixi.js';
+
+// The ▲ n of m ▼ control over an overlap on a lane (the timeline event layers
+// spec, § 4; T-030), as the mockup draws it: a dark pill with an amber
+// border at the top of the lane, n in amber. useLayerControl decides where
+// it goes and what its buttons do; this draws it and takes the presses.
+
+const HEIGHT = 20;
+// Its top in the row: over the stripe (0–5) and the boxes' top edge (5).
+const TOP = 2;
+const PADDING = 4;
+const BUTTON_WIDTH = 22;
+// Room between the buttons for "99 of 99" at 11 px, with 2 px either side;
+// a longer label is scaled down to fit.
+const LABEL_SLOT = 44;
+const LABEL_MAX_WIDTH = LABEL_SLOT - 4;
+// Fixed, so the hover can place the control before its label is set.
+const CONTROL_WIDTH = PADDING + BUTTON_WIDTH + LABEL_SLOT + BUTTON_WIDTH + PADDING;
+
+const FILL = 0x111111;
+const AMBER = 0xf59e0b;
+const WHITE = 0xffffff;
+const TEXT_SIZE = 11;
+
+// The text with NaN, which no real n is, in n's place, split around it, so
+// a translation can put n anywhere. A label that doesn't show the marker is
+// drawn whole, with no n of its own.
+function labelParts(
+  label: (n: number, m: number) => string,
+  n: number,
+  m: number,
+): [before: string, n: string, after: string] {
+  const marked = label(NaN, m);
+  const at = marked.indexOf('NaN');
+  if (at === -1) return [label(n, m), '', ''];
+  return [marked.slice(0, at), String(n), marked.slice(at + 'NaN'.length)];
+}
+
+function triangle(points: number[]): Graphics {
+  const g = new Graphics().poly(points).fill(WHITE);
+  g.eventMode = 'none';
+  return g;
+}
+
+function text(label: string, fill: number, bold = false): Text {
+  const t = new Text({
+    label,
+    text: '',
+    style: new TextStyle({
+      fontFamily: 'Arial',
+      fontSize: TEXT_SIZE,
+      fill,
+      fontWeight: bold ? 'bold' : 'normal',
+    }),
+  });
+  t.anchor.y = 0.5;
+  t.y = HEIGHT / 2;
+  return t;
+}
+
+export class PixiLayerControl extends Container {
+  readonly controlWidth = CONTROL_WIDTH;
+
+  private readonly labelFor: (n: number, m: number) => string;
+  private readonly labelBox: Container;
+  private readonly before: Text;
+  private readonly n: Text;
+  private readonly after: Text;
+  // The press the control holds, from its pointerdown until just after the
+  // browser's pointerup (or pointercancel) is dispatched; aborting it takes
+  // the window listeners away.
+  private heldPress: AbortController | null = null;
+
+  constructor(options: {
+    onUp: () => void;
+    onDown: () => void;
+    label: (n: number, m: number) => string;
+  }) {
+    super({ label: 'layer-control' });
+    this.labelFor = options.label;
+
+    // Every press stops at the control, on any button, so it starts no box
+    // drag or timeline pan. So does the release's tap: Pixi sends it to the
+    // nearest container holding both the press and the release, so a press
+    // on ▲ let go on ▼ taps the control itself, which must not pass it on to
+    // the row. A press let go off the control taps the row (or a container
+    // above it); ownsPress tells the row's add path to leave that one.
+    this.eventMode = 'static';
+    this.on('pointerdown', (event: FederatedPointerEvent) => {
+      event.stopPropagation();
+      this.holdPress();
+    });
+    this.on('pointertap', (event: FederatedPointerEvent) => event.stopPropagation());
+
+    // The parts take the pointer, so a press on them lands on the control.
+    const background = new Graphics({ label: 'background' })
+      .roundRect(0, 0, CONTROL_WIDTH, HEIGHT, HEIGHT / 2)
+      .fill(FILL)
+      .stroke({ width: 1, color: AMBER });
+    background.eventMode = 'static';
+    // No 'pointer' from the row: a click here adds nothing.
+    background.cursor = 'default';
+
+    const centreY = HEIGHT / 2;
+    const half = BUTTON_WIDTH / 2;
+    const up = new Container({ label: 'up', x: PADDING });
+    up.addChild(triangle([half - 4, centreY + 3, half + 4, centreY + 3, half, centreY - 3]));
+    const down = new Container({ label: 'down', x: CONTROL_WIDTH - PADDING - BUTTON_WIDTH });
+    down.addChild(triangle([half - 4, centreY - 3, half + 4, centreY - 3, half, centreY + 3]));
+    // The buttons act on a left tap only: the tap of a press let go on the
+    // same button.
+    for (const [button, onLeftTap] of [
+      [up, options.onUp],
+      [down, options.onDown],
+    ] as const) {
+      button.eventMode = 'static';
+      button.hitArea = new Rectangle(0, 0, BUTTON_WIDTH, HEIGHT);
+      button.cursor = 'pointer';
+      button.on('pointertap', (event: FederatedPointerEvent) => {
+        if (event.button === 0) onLeftTap();
+      });
+    }
+
+    this.before = text('label-before', WHITE);
+    this.n = text('label-n', AMBER, true);
+    this.after = text('label-after', WHITE);
+    this.labelBox = new Container({ label: 'label', x: CONTROL_WIDTH / 2 });
+    this.labelBox.eventMode = 'none';
+    this.labelBox.addChild(this.before, this.n, this.after);
+
+    this.addChild(background, this.labelBox, up, down);
+  }
+
+  /**
+   * Shows "n of m" at x (its left, in row px) along the row's top, as the
+   * row's last child, so it is over every box; moved there if it is already
+   * in that row.
+   */
+  showIn(row: Container, x: number, n: number, m: number) {
+    if (this.parent === row) row.setChildIndex(this, row.children.length - 1);
+    else row.addChild(this);
+    this.x = x;
+    this.y = TOP;
+    this.layOutLabel(n, m);
+  }
+
+  /** Takes the control out of its row, so a row destroyed later can't destroy it. */
+  hide() {
+    this.removeFromParent();
+  }
+
+  /**
+   * A press began on the control and its release is still to come, or is
+   * being dispatched: wherever it is let go, even with the control hidden
+   * meanwhile, its tap adds no event.
+   */
+  get ownsPress(): boolean {
+    return this.heldPress !== null;
+  }
+
+  override destroy(options?: DestroyOptions) {
+    this.heldPress?.abort();
+    this.heldPress = null;
+    super.destroy(options);
+  }
+
+  // Held until the browser's release has been dispatched in full. Pixi maps
+  // it, and sends its tap, in its own window listener, registered when the
+  // app starts and so run before these; the press is let go a task later
+  // all the same, whatever the order. A release the page never sees (a
+  // right press opens the browser's menu on Linux and macOS, and the menu
+  // takes the release) ends with the next press anywhere: a window listener
+  // hears it before Pixi's canvas listener does, so that press's own tap is
+  // the lane's, or the control holds it afresh.
+  private holdPress() {
+    this.heldPress?.abort();
+    const press = new AbortController();
+    this.heldPress = press;
+    const release = (letGoNow: boolean) => () => {
+      press.abort();
+      if (letGoNow) {
+        if (this.heldPress === press) this.heldPress = null;
+        return;
+      }
+      setTimeout(() => {
+        if (this.heldPress === press) this.heldPress = null;
+      }, 0);
+    };
+    const options = { capture: true, signal: press.signal };
+    globalThis.addEventListener('pointerup', release(false), options);
+    globalThis.addEventListener('pointercancel', release(false), options);
+    globalThis.addEventListener('pointerdown', release(true), options);
+  }
+
+  // The three texts side by side, centred between the buttons, and scaled
+  // down if they are wider than the room there.
+  private layOutLabel(n: number, m: number) {
+    [this.before.text, this.n.text, this.after.text] = labelParts(this.labelFor, n, m);
+    this.n.x = this.before.width;
+    this.after.x = this.n.x + this.n.width;
+    const width = this.after.x + this.after.width;
+    this.labelBox.pivot.x = width / 2;
+    this.labelBox.scale.set(width > LABEL_MAX_WIDTH ? LABEL_MAX_WIDTH / width : 1);
+  }
+}
