@@ -154,22 +154,26 @@ In `useEventBoxes.spec.ts` (the composable with real boxes, as the T-024 tests u
 <!-- Added when work STARTS, not at authoring time. Check off + commit as work proceeds. -->
 
 - [x] Baseline before any T-029 code: the frame-time probe on `develop` `1ea27e34` (200 GPIO points 3 s apart on one lane, script `sT029PROBE` on a `/tmp` copy of the QA DB; zoom all the way out and in, then a 240 px point drag at the farthest zoom; headless Chromium, six runs). Mean frame interval 23.7–31.9 ms zooming and 28.5–42.4 ms dragging; long tasks 0–1 zooming and 2–13 (115–692 ms in all) dragging. Headless frame times are noisy, so the after-run is the same six runs.
-- [ ] Tests first (RED):
-  - `utils/__tests__/laneLayers.spec.ts`: the helper's cases above.
+- [x] Tests first (RED): the helper's spec failed on its assertions against a stub with the real signatures (20 of 33), and the composable's on the missing functions (28 of 28), before the code.
+  - `utils/__tests__/laneLayers.spec.ts`: the helper's cases above, plus ids in time order rather than left order, any input order, touching boxes given in either order (and one ending where another starts under a third), and boxes with no width, a right before the left, or a non-finite end, which cover nothing.
   - `composables/__tests__/useEventBoxes.layers.spec.ts`: the composable cases above, with real boxes. The task names `useEventBoxes.spec.ts`, but its boxes are stand-ins with no drawn extent; as in `useEventBoxes.realBar.spec.ts`, only text measuring and icon loads are stubbed.
   - `useEventBoxes.spec.ts`: the order tests updated for the default order and the stripes graphic (the row's second child).
-- [ ] `utils/laneLayers.ts`: the types, `overlapStretches` (one sort of the extents' ends, then a sweep), `overlapStripes`, `stretchAt` and `compareDefaultLayer`.
-- [ ] `useEventBoxes`:
+  - `utils/__tests__/laneLayers.contract.spec.ts` (from the per-commit review): reads `AstrosPixiView.vue`, which can't be mounted here, for the raises on add and edit and none on load.
+- [x] `utils/laneLayers.ts`: the types, `overlapStretches` (one sort of the extents' ends, then a sweep), `overlapStripes`, `stretchAt` and `compareDefaultLayer`.
+- [x] `useEventBoxes`:
   - the box extents;
   - `addToRow`'s default order, also for a replacement box in `rebuildEventBox` (taken off the row before the new one is placed, so the old box doesn't decide its place);
   - the stripes graphic per lane, destroyed with the lane;
   - `refreshLaneLayers` after an add, a remove, a rebuild, a position update and each drag move;
   - `raiseEventBox`, and the raise on a drag's first move past the threshold;
-  - `laneStretches`, `laneLayerOrder` and `raiseEventBox` in the return.
-- [ ] `AstrosPixiView.vue`: `addEvent` raises the new box after `doAddEvent`; `addChannel`'s load loop calls `doAddEvent` instead (today it calls `addEvent`), so a loaded script keeps the default order; `updateEvent` raises the box after the rebuild.
-- [ ] Specs: the random-span spec's T-029 part of the "wholly hidden" note (§ The bar) as built, leaving ▲▼ to T-030; the layers spec's status line (§ 2–3 built).
-- [ ] QA plan: the "Stacks" section.
-- [ ] Gates (format, lint, prettier check, build, full Vue suite) and the per-commit review.
-- [ ] Headless probe: the stripes' bounds on a lane with points at 8.0 and 8.5 s, at the closest and the farthest zoom; the frame-time probe's six runs against the baseline; no console errors.
+  - `laneStretches`, `laneLayerOrder` and `raiseEventBox` in the return;
+  - the stripes redrawn only when a stripe changes (from the per-commit review: a redraw makes Pixi rebuild the whole scene's draw instructions, on every drag move).
+- [x] `AstrosPixiView.vue`: `addEvent` raises the new box after `doAddEvent`; `addChannel`'s load loop calls `doAddEvent` instead (today it calls `addEvent`), so a loaded script keeps the default order; `updateEvent` raises the box after the rebuild.
+- [x] Specs: the random-span spec's T-029 part of the "wholly hidden" note (§ The bar) as built, leaving ▲▼ to T-030, and its widened-bar clause (the later bar is now on top); the layers spec's status line (§ 2–3 built) and its "today" order line; T-030's pointer to the note.
+- [x] QA plan: the "Stacks" section (cases 40–47, on the drag script's Right Pan and QA gpio lanes at 300–480 s), the intro line, and the layers in "Edge cases covered by tests".
+- [x] Gates (format, lint, prettier check, build, full Vue suite: 89 files, 1,761 tests) and the per-commit review: no Critical or Important. Its Minors fixed: a test of a bar rebuilt in place (I had wrongly called that refresh unobservable: a bar's `rebuild()` lays it out again), a test of `addToRow`'s scan from the top, the redraw guard, the view contract spec, the QA plan's add steps (click beside a box), its query and its case 45 wording, a test comment, three docstrings, and T-030's pointer. Mutation-checked: the helper 9 of 9, the composable 26 of 26, the view wiring 6 of 6.
+- [x] Headless probe: the stripes' bounds on a lane with points at 8.0 and 8.5 s, at the closest and the farthest zoom; the frame-time probe's six runs against the baseline; no console errors.
+  - Stripes, read from the rendered canvas: at the closest zoom the amber run is x 736–765, the boxes' overlap (the boxes run 706–766 and 736–796); at the farthest, inside the boxes' 265–329 and ending where the 8.0 s box ends. Each box's 2 px border, above the stripe, covers its last pixel at either end and its bottom row, so 4 of its 5 px show. No console or HTTP errors.
+  - Frame times: sequential batches drifted more than the change (the guarded build, doing strictly less, measured worse than the unguarded one), so the comparison is an interleaved A/B, `develop` and this branch served side by side and run alternately, six pairs. Zooming: the same (mean frame interval median 31.3 ms `develop`, 31.7 ms here; long tasks 1 and 0). Dragging: p95 50.1 ms and frames over 50 ms (median 52.5) the same, the mean frame interval 0.7 ms higher (median 40.4 → 41.1 ms, ranges 40.1–40.9 and 40.7–41.3), long tasks median 139 → 192 ms with the ranges overlapping (105–387 and 109–289). That fits the measured cost: a lane refresh is 0.07 ms on 200 overlapping boxes (`overlapStretches` and `overlapStripes`, timed alone), and the probe moves the pointer about five times a frame. No stall.
 - [ ] Pre-push review (`/pr-review-toolkit:review-pr`).
 - [ ] By hand with Jeff: the Stacks cases at the closest and the farthest zoom; after a drag, save and reload (times unchanged, no 400).

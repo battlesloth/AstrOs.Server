@@ -2,7 +2,7 @@
 
 Status: approved by Jeff (2026-12-05). Mockup: the "Stacked events: cue options" canvas (claude.ai artifact `FXKK2oDc7582oqioAEDq98`), option C picked.
 
-Amends `.docs/specs/20261022-0748-random-span-events-design.md` § The bar (the 40 px minimum) and § Interaction (the 8 px edge zones, and "a widened bar is body-drag only"). Those lines were marked there as to be superseded in T-028 to T-030. § 1 is built (T-028), and the random-span spec states it as built; the T-029/T-030 note there still stands, and until those tasks the code follows it.
+Amends `.docs/specs/20261022-0748-random-span-events-design.md` § The bar (the 40 px minimum) and § Interaction (the 8 px edge zones, and "a widened bar is body-drag only"). Those lines were marked there as to be superseded in T-028 to T-030. § 1 is built (T-028), and § 2 and § 3 (T-029); the random-span spec states them as built. Its ▲▼ note stands until T-030: until then a box hidden under another is reached by dragging the top one away.
 
 ## Why
 
@@ -41,7 +41,7 @@ Jeff's direction (2026-12-05): "The spans should have handles at all sizes and t
 - PixiJS 8 timeline. Vue refs holding Pixi objects are `shallowRef` (a deep proxy breaks Pixi's identity checks).
 - Zoom: 60 px per second at the closest level, 2.5 px per second at the farthest (12 levels). Timeline 0–600 s, scrolling `TIMELINE_END_OVERSCROLL` past its end, which is `SPAN_MIN_WIDTH + 1 + VERTICAL_SCROLL_BAR_WIDTH` and so follows the new minimum.
 - Point box: 60 px wide, the row's height less 10 px, centred on its time (`PixiChannelEvent`). Bar: `PixiSpanEvent`, laid out by `spanBarLayout.ts` (icon zone 40 px; a divider from 48 px; the summary from 80 px, before this design).
-- Drags (T-024, `useEventBoxes.ts`): nothing moves until the pointer is past 2 px; every move is judged from the press; the release is judged as one last move; the clamps are T-021's `spanRules.ts`. A lane orders its boxes today only by the order they were added: bars go in under the first point (`addToRow`).
+- Drags (T-024, `useEventBoxes.ts`): nothing moves until the pointer is past 2 px; every move is judged from the press; the release is judged as one last move; the clamps are T-021's `spanRules.ts`. Before T-029 a lane ordered its boxes only by the order they were added: bars went in under the first point (`addToRow`).
 - User-facing text goes through vue-i18n (`enUS.json` is the source); Pixi text gets it through the app's `t`, as the bar's summary does.
 - Tests: pure logic is written test-first. Pixi drawing is checked by hand and with the headless probe (the project's TDD exception for Pixi rendering).
 
