@@ -2,7 +2,7 @@
 
 Status: approved by Jeff (2026-12-05). Mockup: the "Stacked events: cue options" canvas (claude.ai artifact `FXKK2oDc7582oqioAEDq98`), option C picked.
 
-Amends `.docs/specs/20261022-0748-random-span-events-design.md` § The bar (the 40 px minimum) and § Interaction (the 8 px edge zones, and "a widened bar is body-drag only"). Those lines are marked there as to be superseded in T-028 to T-030; until then, the code follows them.
+Amends `.docs/specs/20261022-0748-random-span-events-design.md` § The bar (the 40 px minimum) and § Interaction (the 8 px edge zones, and "a widened bar is body-drag only"). Those lines were marked there as to be superseded in T-028 to T-030. § 1 is built (T-028), and the random-span spec states it as built; the T-029/T-030 note there still stands, and until those tasks the code follows it.
 
 ## Why
 

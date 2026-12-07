@@ -373,9 +373,9 @@ export type SpanDragMode = 'body' | 'start' | 'end';
  * bar's left edge) and the bar's drawn width: the start edge on the handle
  * in its first SPAN_EDGE_ZONE_PX, the end edge on the handle in its last, and
  * the whole span between, at every size (T-028; Jeff, 2026-12-05). On a
- * widened bar the end handle is at the drawn end, past the true end, and the
- * greyed-out part is body. A width that isn't a finite number above 0 is
- * all body.
+ * widened bar the end handle is at the drawn end, past the true end, and
+ * everything between the handles, the greyed-out part included, is body. A
+ * width that isn't a finite number above 0 is all body.
  */
 export function spanDragMode(localX: number, widthPx: number): SpanDragMode {
   if (!(Number.isFinite(widthPx) && widthPx > 0)) return 'body';

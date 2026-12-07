@@ -47,8 +47,10 @@ vi.mock('@/pixiComponents/pixiSpanEvent', async () => {
     // Where a press lands: the real bar asks spanDragMode.
     dragModeAt = vi.fn((): SpanDragMode => 'body');
     // The time at the drawn right edge. The stand-in is never widened: it
-    // gives the span's end, as the real bar does when not widened. Tests of a
-    // widened bar set the drawn end (pixiSpanEvent.spec.ts pins the real one).
+    // gives the span's end, as the real bar does when not widened (a null end
+    // gives NaN here, where the real bar draws it widened). Tests of a
+    // widened bar set the drawn end (pixiSpanEvent.spec.ts pins the real
+    // one; useEventBoxes.realBar.spec.ts runs it through this composable).
     drawnEndS = vi.fn((): number => (this.scriptEvent as ScriptEvent).endTime ?? NaN);
     wasDestroyed = false;
     constructor(options: PixiSpanEvent['options']) {
@@ -530,6 +532,7 @@ describe('useEventBoxes', () => {
     describe('a span', () => {
       function bar(id: string) {
         return boxFor(id) as Fake & {
+          updatePosition: ReturnType<typeof vi.fn>;
           dragModeAt: Mock<() => SpanDragMode>;
           drawnEndS: Mock<() => number>;
         };
@@ -675,11 +678,89 @@ describe('useEventBoxes', () => {
           bar('s').drawnEndS.mockReturnValueOnce(32.4).mockReturnValue(99);
 
           press('s');
+          expect(bar('s').drawnEndS).toHaveBeenCalledOnce();
           move(1003);
           move(1006);
 
           expect(endTime('s')).toBe(34.8);
           expect(bar('s').drawnEndS).toHaveBeenCalledOnce();
+        });
+
+        it.each(['start', 'end'] as const)(
+          'lays the bar out again after a %s-handle move',
+          (mode) => {
+            add(span('s', 10, 12));
+            widened('s', mode);
+
+            press('s');
+            bar('s').updatePosition.mockClear();
+            move(1003);
+
+            expect(bar('s').updatePosition).toHaveBeenCalledOnce();
+            expect(bar('s').updatePosition).toHaveBeenLastCalledWith(1500);
+          },
+        );
+
+        it('lands an end-handle drag at the release, with no move between, and opens no dialog', () => {
+          add(span('s', 10, 12));
+          widened('s', 'end');
+
+          press('s');
+          release(1003);
+          tap('s');
+
+          expect([time('s'), endTime('s')]).toEqual([10, 33.6]);
+          expect(onEditEvent).not.toHaveBeenCalled();
+        });
+
+        it('lands an end-handle drag past its last move, at the release', () => {
+          add(span('s', 10, 12));
+          widened('s', 'end');
+
+          press('s');
+          move(1003);
+          release(1010);
+
+          expect(endTime('s')).toBe(36.4);
+        });
+
+        // [590, 591] is drawn 56 px wide, to 612.4 s, past the end of the
+        // timeline: the end goes to 600 s, even dragged left, until the
+        // pointer is more than 31 px left of the press (clampSpanEdge; the
+        // layers spec, § 1).
+        it('near 600 s, takes the end to 600 from a drawn end past it, even dragged left', () => {
+          add(span('s', 590, 591));
+          bar('s').dragModeAt.mockReturnValue('end');
+          bar('s').drawnEndS.mockReturnValue(612.4);
+
+          press('s');
+          move(997);
+          expect([time('s'), endTime('s')]).toEqual([590, 600]);
+          move(969);
+          expect(endTime('s')).toBe(600);
+          move(968);
+          expect(endTime('s')).toBe(599.6);
+        });
+
+        // The real bar gives NaN for a drawn end that isn't a finite number
+        // (pixiSpanEvent.spec.ts): the clamp's target check stops the drag.
+        it('stops an end-handle drag whose drawn end is not a number, and logs it', () => {
+          add(span('s', 10, 12));
+          bar('s').dragModeAt.mockReturnValue('end');
+          bar('s').drawnEndS.mockReturnValue(NaN);
+
+          press('s');
+          move(1003);
+          move(1006);
+          release();
+
+          expect([time('s'), endTime('s')]).toEqual([10, 12]);
+          expect(boxFor('s').cursor).toBe('grab');
+          expect(error).toHaveBeenCalledOnce();
+          expect(error).toHaveBeenCalledWith(
+            expect.stringMatching(/'s'.*'ch1'/),
+            expect.objectContaining({ message: expect.stringMatching(/toTime NaN/) }),
+          );
         });
 
         it('leaves the end alone on a 2 px press and release', () => {

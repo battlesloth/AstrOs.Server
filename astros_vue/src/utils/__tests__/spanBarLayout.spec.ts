@@ -75,9 +75,9 @@ describe('spanBarGeometry', () => {
   });
 });
 
-// The contents sit between the handles (T-028): the divider at x 48, 8 px
-// clear of the end handle, and the summary from x 56, 8 px clear of the
-// divider and of the end handle.
+// The contents sit between the handles (T-028): the divider at x 48, shown
+// from 64 px, where it is 8 px clear of the end handle; the summary from x
+// 56, 8 px clear of the divider, ending 8 px clear of the end handle.
 describe('spanBarParts', () => {
   it.each([
     // width, divider, summary width (0: none)

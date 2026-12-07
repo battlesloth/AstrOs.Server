@@ -17,7 +17,8 @@ export const SPAN_ICON_ZONE_END = SPAN_HANDLE_WIDTH + SPAN_ICON_ZONE_WIDTH;
 // run past the greyed-out true end; spanBarParts shows neither at the
 // minimum.
 export const SPAN_MIN_WIDTH = SPAN_HANDLE_WIDTH + SPAN_ICON_ZONE_WIDTH + SPAN_HANDLE_WIDTH;
-// Space between the summary and the divider, and the end handle.
+// Space between the summary and the divider, and the end handle; also the
+// divider's clearance from the end handle, which sets its 64 px threshold.
 const SPAN_TEXT_PADDING_X = 8;
 // Narrower than this, the summary is hidden rather than cut to "...".
 const SPAN_MIN_TEXT_WIDTH = 24;

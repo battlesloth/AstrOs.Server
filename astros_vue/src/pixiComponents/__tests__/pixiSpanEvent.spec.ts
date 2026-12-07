@@ -158,7 +158,7 @@ describe('PixiSpanEvent', () => {
 
   describe('what fits', () => {
     it.each([
-      // 5 s at 2.5 px/s, 12 px/s and 60 px/s.
+      // 5 s at 2.5 px/s, 15 px/s and 60 px/s.
       [
         '12.5 px, drawn 56 px: the icons (and a servo’s band), no divider or summary, past its end greyed out',
         1500,
@@ -178,6 +178,17 @@ describe('PixiSpanEvent', () => {
       expect(parts.divider.visible).toBe(divider);
       expect(parts.text.visible).toBe(text);
       expect(parts.extension.visible).toBe(extension);
+      expect(parts.band!.context.instructions.length).toBeGreaterThan(0);
+    });
+
+    // T-028 moved it in by the start handle, from x 40: there it would cut
+    // through the servo icon and the band.
+    it('draws the divider at x 48, between the icon zone and the summary', () => {
+      const parts = partsOf(makeBar());
+
+      expect(parts.divider.bounds.minX).toBeCloseTo(47.5);
+      expect(parts.divider.bounds.maxX).toBeCloseTo(48.5);
+      expect(parts.divider.bounds.maxX).toBeLessThan(parts.text.x);
     });
 
     it('greys out the part past the span’s true end', () => {
@@ -189,7 +200,7 @@ describe('PixiSpanEvent', () => {
     });
 
     // What the background drew, its fills' right edges, and each line's left
-    // and right edges: the border, then the true-end line when there is one,
+    // and right edges: the border, then the true-end line when it shows,
     // which has its own layer over the handles (T-028).
     function backgroundDrawing(bar: PixiSpanEvent) {
       const { background, trueEnd } = partsOf(bar);
@@ -201,7 +212,7 @@ describe('PixiSpanEvent', () => {
         fillRight: background.context.instructions.flatMap((i) =>
           i.action === 'fill' ? [i.data.path.bounds.maxX] : [],
         ),
-        lines: [...lines(background), ...lines(trueEnd)],
+        lines: [...lines(background), ...(trueEnd.visible ? lines(trueEnd) : [])],
       };
     }
 
@@ -349,6 +360,7 @@ describe('PixiSpanEvent', () => {
       expect(bar.boxWidth).toBe(56);
       expect(parts.extension.visible).toBe(true);
       expect(parts.extension.bounds.minX).toBeCloseTo(12.5);
+      expect(parts.trueEnd.visible).toBe(true);
       expect(backgroundDrawing(bar)).toEqual({
         fillRight: [12.5],
         lines: [
@@ -359,6 +371,7 @@ describe('PixiSpanEvent', () => {
       expect(parts.divider.visible).toBe(false);
       expect(parts.text.visible).toBe(false);
       expect(parts.endHandle.x).toBe(48);
+      expect(parts.band!.bounds.maxX).toBeCloseTo(48.5);
     });
 
     it('zoomed in past the minimum: drops the greyed-out part and the true-end line', () => {
@@ -374,6 +387,7 @@ describe('PixiSpanEvent', () => {
       expect(parts.divider.visible).toBe(true);
       expect(parts.text.visible).toBe(true);
       expect(parts.endHandle.x).toBe(292);
+      expect(parts.band!.bounds.maxX).toBeCloseTo(48.5);
     });
 
     it('ends, border included, inside the room the timeline scrolls past its end', () => {
@@ -447,7 +461,8 @@ describe('PixiSpanEvent', () => {
       expect(band.bounds.maxX).toBeLessThan(parts.text.x);
     });
 
-    // What the band drew: each fill's x range and alpha, and how many strokes\n    // (its top and bottom lines are one).
+    // What the band drew: each fill's x range and alpha, and how many strokes
+    // (its top and bottom lines are one).
     function bandDrawing(bar: PixiSpanEvent) {
       const instructions = partsOf(bar).band!.context.instructions;
       return {
@@ -555,7 +570,7 @@ describe('PixiSpanEvent', () => {
       ['start', 1, 8],
       ['end', 0, 7],
     ] as const)(
-      'fills the %s handle in the grip colour, the bar’s full height inside the border',
+      'fills the %s handle in the handle colour, the bar’s full height inside the border',
       (which, left, right) => {
         const parts = partsOf(makeBar());
         const { fills } = handleDrawing(which === 'start' ? parts.startHandle : parts.endHandle);
@@ -724,8 +739,9 @@ describe('PixiSpanEvent', () => {
     });
   });
 
-  // A press drags the span's body, or an edge by its handle (T-024), judged
-  // on the drawn width, so a widened bar's handles work too (T-028).
+  // A press drags the span's body, or resizes it from an edge (T-024) by its
+  // handle, judged on the drawn width, so a widened bar's handles work too
+  // (T-028).
   describe('a press and the cursor', () => {
     // 6000 px over 600 s is 10 px/s: [10, 20) is 100 px long from x 100.
     function barAt(time: number, endTime: number, timelineWidth = 6000) {
@@ -847,6 +863,21 @@ describe('PixiSpanEvent', () => {
         endTime: 9,
       } as PixiSpanEventOptions['scriptEvent'];
       expect(makeBar({ scriptEvent, timelineWidth: 1500 }).drawnEndS()).toBeCloseTo(32.4, 9);
+    });
+
+    // NaN stops the drag and logs it (clampSpanEdge's target check), where an
+    // Infinity would throw the end to the next event or 600 s with no log.
+    // A string is already refused by the clamp's checks, so for it this is
+    // defence in depth. Neither can be reached today.
+    it.each([
+      ['a timeline width of 0 (a drawn end at Infinity)', { time: 10, endTime: 12 }, 0],
+      ['a start stored as text (a drawn end of "1022.4")', { time: '10', endTime: 12 }, 1500],
+    ])('is NaN, not Infinity or text, on %s', (_case, times, timelineWidth) => {
+      const scriptEvent = {
+        ...servoSpan(),
+        ...times,
+      } as unknown as PixiSpanEventOptions['scriptEvent'];
+      expect(makeBar({ scriptEvent, timelineWidth }).drawnEndS()).toBeNaN();
     });
   });
 

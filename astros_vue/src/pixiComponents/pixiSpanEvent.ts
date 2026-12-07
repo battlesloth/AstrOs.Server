@@ -157,7 +157,8 @@ export class PixiSpanEvent extends Container {
    * What a press at `global` would drag: the start edge on the start handle,
    * the end edge on the end handle, or the body between them. Judged on the
    * drawn width as last laid out (spanDragMode), so a widened bar's end
-   * handle is at its drawn end, and its greyed-out part is body (T-028).
+   * handle is at its drawn end, and everything between the handles, the
+   * greyed-out part included, is body (T-028).
    */
   dragModeAt(global: PointData): SpanDragMode {
     return spanDragMode(this.toLocal(global).x, this.laidOutWidth);
@@ -168,13 +169,15 @@ export class PixiSpanEvent extends Container {
    * unless the bar is drawn widened past it, when it's the start plus the
    * drawn width at the current scale. Where a widened bar's end handle takes
    * the span's end when dragged (useEventBoxes; T-028, Jeff's option A).
+   * NaN when that isn't a finite number (bad stored data, a timeline width
+   * of 0), so the drag's clamp stops the drag and logs it.
    */
   drawnEndS(): number {
     const { time, endTime } = this.scriptEvent;
     const widened = this.laidOutSpanWidth < this.laidOutWidth;
-    if (!widened && endTime != null) return endTime;
     const pxPerS = this.timelineWidth / this.options.timelineDurationSeconds;
-    return time + this.laidOutWidth / pxPerS;
+    const end = !widened && endTime != null ? endTime : time + this.laidOutWidth / pxPerS;
+    return Number.isFinite(end) ? end : NaN;
   }
 
   /**
@@ -384,9 +387,11 @@ export class PixiSpanEvent extends Container {
 
   // An 8 px handle inside one end of the bar (T-028): filled the bar's full
   // height inside the border, with a grip of two 1 px lines centred on the
-  // fill. The start handle's fill starts inside the left border; the end
-  // handle's ends inside the right border, which sits on the bar's edge, so
-  // at SPAN_HANDLE_WIDTH in the handle. layout() places the end handle.
+  // fill. The start handle's fill starts at BORDER_INSIDE, inside the left
+  // border; the end handle's ends at SPAN_HANDLE_WIDTH - BORDER_INSIDE,
+  // inside the right border, which is centred on the bar's edge at x
+  // SPAN_HANDLE_WIDTH in the handle's own space. layout() places the end
+  // handle.
   private makeHandle(label: 'start-handle' | 'end-handle'): Graphics {
     const handle = new Graphics({ label });
     const left = label === 'start-handle' ? BORDER_INSIDE : 0;
