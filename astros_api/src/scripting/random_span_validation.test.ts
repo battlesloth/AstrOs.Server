@@ -38,9 +38,13 @@ describe('randomSpanProblems', () => {
     expect(randomSpanProblems(SPAN_MS, gpio(), false)).toEqual([]);
   });
 
-  it('minMove at exactly half the range is valid; one more is rejected', () => {
-    expect(randomSpanProblems(SPAN_MS, servo({ minMove: 40 }), true)).toEqual([]);
-    expect(randomSpanProblems(SPAN_MS, servo({ minMove: 41 }), true)).toEqual(
+  it('minMove past half the range is valid', () => {
+    expect(randomSpanProblems(SPAN_MS, servo({ minMove: 41 }), true)).toEqual([]);
+  });
+
+  it('minMove equal to the range is valid; one more is rejected', () => {
+    expect(randomSpanProblems(SPAN_MS, servo({ minMove: 80, maxMove: null }), true)).toEqual([]);
+    expect(randomSpanProblems(SPAN_MS, servo({ minMove: 81, maxMove: null }), true)).toEqual(
       oneProblemNaming('minMove'),
     );
   });
@@ -73,12 +77,14 @@ describe('randomSpanProblems', () => {
     expect(randomSpanProblems(SPAN_MS, missing as RandomMaestroEvent, true)).toEqual([]);
   });
 
-  it('minMove at half an odd range rounded down is valid; one more is rejected', () => {
-    // 19–100 is 81 wide: 40 ≤ 40.5, 41 > 40.5
-    expect(randomSpanProblems(SPAN_MS, servo({ minPos: 19, minMove: 40 }), true)).toEqual([]);
-    expect(randomSpanProblems(SPAN_MS, servo({ minPos: 19, minMove: 41 }), true)).toEqual(
-      oneProblemNaming('minMove'),
-    );
+  it('minMove equal to an odd range is valid; one more is rejected', () => {
+    // 19–100 is 81 wide
+    expect(
+      randomSpanProblems(SPAN_MS, servo({ minPos: 19, minMove: 81, maxMove: null }), true),
+    ).toEqual([]);
+    expect(
+      randomSpanProblems(SPAN_MS, servo({ minPos: 19, minMove: 82, maxMove: null }), true),
+    ).toEqual(oneProblemNaming('minMove'));
   });
 
   it('servo minGapMs 100 valid / 99 rejected', () => {

@@ -501,7 +501,7 @@ describe('AstrosServoEventModal — Random validation', () => {
     },
     {
       code: 'MIN_MOVE_INVALID',
-      set: { '#span-min-move': '51' },
+      set: { '#span-min-move': '101' },
       container: 'span-min-move-errors',
     },
     { code: 'MAX_MOVE_INVALID', set: { '#span-max-move': '5' }, container: 'span-max-move-errors' },
@@ -845,6 +845,19 @@ describe('AstrosServoEventModal — Save in Random mode', () => {
       speed: 10,
       acceleration: 3,
     });
+    expect(w.emitted('save')).toEqual([[12]]);
+  });
+
+  it('saves a min move past half the position range with no error', async () => {
+    const scriptEvent = servoPoint(12);
+    const w = mountServo(scriptEvent);
+    await chooseRandom(w);
+    await w.find('#span-min-move').setValue('70');
+
+    expect(allCodes(w)).toEqual([]);
+    await saveButton(w).trigger('click');
+
+    expect(scriptEvent.event).toMatchObject({ minPos: 0, maxPos: 100, minMove: 70, maxMove: null });
     expect(w.emitted('save')).toEqual([[12]]);
   });
 

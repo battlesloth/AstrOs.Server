@@ -98,14 +98,14 @@
 
 <!-- Added when work STARTS, not at authoring time. Check off + commit as work proceeds. -->
 
-- [ ] Vue tests first (RED): `spanRules.spec.ts` boundary pairs moved to the range (even and odd range, range 0 still refuses); servo dialog spec: the `MIN_MOVE_INVALID` row past the range, and Min move 70 on 0–100 shows no error and saves
-- [ ] API tests first (RED): `random_span_validation.test.ts` boundary pairs moved to the range (even and odd); the converter's invalid-span fixtures (`minMove` 45 → 81) and the problem text
-- [ ] `validateSpan` bound and the `MinMoveInvalid` code comment; `enUS.json` `min_move_invalid` text
-- [ ] `randomSpanProblems` bound and problem text
-- [ ] Protocol § C: the validation bound and the pinned Direction text
-- [ ] Spec § "Each move" and § Validation amended (Direction steps, the Clamp paragraph, the bound; dated, Jeff's call), and the anti-goal on moves smaller than the min move
-- [ ] QA plan: case 15 step 3 (`minMove` 81), case 18's row (Min move 101), the "at most half the range" note in case 22, and the new dialog case (Min move 70 on 0–100 saves, reloads, uploads with `skipped: []`)
-- [ ] Gates in both projects (prettier, lint, build, full test suites) and the per-commit review
+- [x] Vue tests first (RED): `spanRules.spec.ts` boundary pairs moved to the range (even and odd range, range 0 still refuses); servo dialog spec: the `MIN_MOVE_INVALID` row past the range, and Min move 70 on 0–100 shows no error and saves
+- [x] API tests first (RED): `random_span_validation.test.ts` boundary pairs moved to the range (even and odd); the converter's invalid-span fixtures (`minMove` 45 → 81) and the problem text
+- [x] `validateSpan` bound and the `MinMoveInvalid` code comment; `enUS.json` `min_move_invalid` text
+- [x] `randomSpanProblems` bound and problem text
+- [x] Protocol § C: the validation bound and the pinned Direction text
+- [x] Spec § "Each move" and § Validation amended (Direction steps, the Clamp paragraph, the bound; dated, Jeff's call), and the anti-goal on moves smaller than the min move (the review: it names both exceptions, the farther-limit move and the first move from outside the range; Size notes the farther-limit move draws no size)
+- [x] QA plan: case 15 step 3 (`minMove` 81), case 18's row (Min move 101), the "at most half the range" note in case 22, and the new dialog case (Min move 70 on 0–100 saves, reloads, uploads with `skipped: []`)
+- [x] Gates in both projects (prettier, lint, build, full test suites) and the per-commit review (Vue 1647 passed, API 1546 passed; review: no Critical, one Important doc claim fixed, doc minors fixed)
 - [ ] Pre-push review (`/pr-review-toolkit:review-pr`)
 - [ ] By hand on a dev-DB copy: the new QA case, with Jeff
 - [ ] § C diff against AstrOs.ESP once its T-013 lands (record the result)

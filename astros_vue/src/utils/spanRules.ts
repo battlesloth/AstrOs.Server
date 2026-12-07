@@ -68,7 +68,7 @@ export enum SpanFieldError {
   MaxGapLongerThanSpan = 'MAX_GAP_LONGER_THAN_SPAN',
   // not 0 ≤ minPos < maxPos ≤ 100, in whole percent
   PositionRangeInvalid = 'POSITION_RANGE_INVALID',
-  // not 1 ≤ minMove ≤ range / 2, in whole percent
+  // not 1 ≤ minMove ≤ range, in whole percent
   MinMoveInvalid = 'MIN_MOVE_INVALID',
   // set, and not minMove ≤ maxMove ≤ range, in whole percent
   MaxMoveInvalid = 'MAX_MOVE_INVALID',
@@ -505,7 +505,7 @@ function servoErrors(fields: SpanFields): SpanFieldError[] {
       : null;
 
   if (range === null) errors.push(SpanFieldError.PositionRangeInvalid);
-  if (!isWhole(minMove) || minMove < 1 || (range !== null && minMove > range / 2)) {
+  if (!isWhole(minMove) || minMove < 1 || (range !== null && minMove > range)) {
     errors.push(SpanFieldError.MinMoveInvalid);
   }
   if (
