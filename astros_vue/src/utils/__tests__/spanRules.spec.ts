@@ -18,6 +18,7 @@ import {
   type SpanKind,
   type TimedEvent,
 } from '@/utils/spanRules';
+import { SPAN_HANDLE_WIDTH } from '@/utils/spanBarLayout';
 
 function point(id: string, time: number): TimedEvent {
   return { id, time, endTime: null };
@@ -903,48 +904,33 @@ describe('isSpanEvent', () => {
 });
 
 describe('spanDragMode', () => {
-  it('has 8 px edge zones', () => {
+  it('has 8 px edge zones, the drawn handles’ width', () => {
     expect(SPAN_EDGE_ZONE_PX).toBe(8);
+    expect(SPAN_EDGE_ZONE_PX).toBe(SPAN_HANDLE_WIDTH);
   });
 
-  describe('a span at least 40 px wide on screen', () => {
-    it.each([
-      // a 40 px span: 8 px zones, 24 px of body between them
-      [40, -1, 'start'],
-      [40, 0, 'start'],
-      [40, 7.9, 'start'],
-      [40, 8, 'body'],
-      [40, 31.9, 'body'],
-      [40, 32, 'end'],
-      [40, 40, 'end'],
-      [40, 41, 'end'],
-      [300, 7.9, 'start'],
-      [300, 8, 'body'],
-      [300, 291.9, 'body'],
-      [300, 292, 'end'],
-    ] as const)('a %f px span pressed at %f px drags by its %s', (spanWidth, localX, mode) => {
-      expect(spanDragMode(localX, spanWidth)).toBe(mode);
-    });
+  // Judged on the drawn width (T-028): every bar has a handle inside each
+  // end, the widened ones included, and the body between them.
+  it.each([
+    // the 56 px minimum: an 8 px handle, the 40 px icon zone, an 8 px handle
+    [56, -1, 'start'],
+    [56, 0, 'start'],
+    [56, 7.9, 'start'],
+    [56, 8, 'body'],
+    [56, 47.9, 'body'],
+    [56, 48, 'end'],
+    [56, 55.9, 'end'],
+    [56, 57, 'end'],
+    [300, 7.9, 'start'],
+    [300, 8, 'body'],
+    [300, 291.9, 'body'],
+    [300, 292, 'end'],
+  ] as const)('a %f px bar pressed at %f px drags by its %s', (widthPx, localX, mode) => {
+    expect(spanDragMode(localX, widthPx)).toBe(mode);
   });
 
-  // A widened bar (drawn at 40 px, greyed out past the span's true end) is
-  // body-drag only, its greyed-out part included (Jeff, 2026-12-05).
-  describe('a span under 40 px on screen', () => {
-    it.each([
-      [39.9, 0],
-      [39.9, 35],
-      [10, 0],
-      [10, 9],
-      [10, 30],
-      [0, 0],
-      [0, 39],
-    ])('a %f px span pressed at %f px is a body drag', (spanWidth, localX) => {
-      expect(spanDragMode(localX, spanWidth)).toBe('body');
-    });
-
-    it('is a body drag for a width that isn’t a number', () => {
-      expect(spanDragMode(0, NaN)).toBe('body');
-    });
+  it.each([NaN, 0, -5, Infinity])('is a body drag on a bar whose width is %f', (widthPx) => {
+    expect(spanDragMode(0, widthPx)).toBe('body');
   });
 });
 

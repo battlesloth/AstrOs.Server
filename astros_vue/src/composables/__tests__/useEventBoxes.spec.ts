@@ -46,6 +46,10 @@ vi.mock('@/pixiComponents/pixiSpanEvent', async () => {
     updatePosition = vi.fn();
     // Where a press lands: the real bar asks spanDragMode.
     dragModeAt = vi.fn((): SpanDragMode => 'body');
+    // The time at the drawn right edge. The stand-in is never widened: it
+    // gives the span's end, as the real bar does when not widened. Tests of a
+    // widened bar set the drawn end (pixiSpanEvent.spec.ts pins the real one).
+    drawnEndS = vi.fn((): number => (this.scriptEvent as ScriptEvent).endTime ?? NaN);
     wasDestroyed = false;
     constructor(options: PixiSpanEvent['options']) {
       super();
@@ -72,6 +76,7 @@ type Fake = Container & {
   rebuild: ReturnType<typeof vi.fn>;
   updatePosition?: ReturnType<typeof vi.fn>;
   dragModeAt?: Mock<() => SpanDragMode>;
+  drawnEndS?: Mock<() => number>;
   wasDestroyed: boolean;
 };
 
@@ -524,7 +529,10 @@ describe('useEventBoxes', () => {
 
     describe('a span', () => {
       function bar(id: string) {
-        return boxFor(id) as Fake & { dragModeAt: Mock<() => SpanDragMode> };
+        return boxFor(id) as Fake & {
+          dragModeAt: Mock<() => SpanDragMode>;
+          drawnEndS: Mock<() => number>;
+        };
       }
 
       it('asks the bar what the press drags, from where it landed', () => {
@@ -625,6 +633,152 @@ describe('useEventBoxes', () => {
         expect(endTime('s')).toBe(11.2);
         move(990);
         expect(endTime('s')).toBe(10.2);
+      });
+
+      // T-028: both handles work at every size. A widened bar's end handle
+      // sits at its drawn end, and the span's end jumps there with the first
+      // move past 2 px, then follows the pointer.
+      describe('by a handle on a widened bar, at the farthest zoom', () => {
+        let error: ReturnType<typeof vi.spyOn>;
+
+        // 2.5 px per second: 1 px is 0.4 s. A span [10, 12] is 5 px long,
+        // drawn 56 px wide: its drawn end is 32.4 s (pixiSpanEvent.spec.ts).
+        beforeEach(() => {
+          width.value = 1500;
+          error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        });
+
+        afterEach(() => {
+          error.mockRestore();
+        });
+
+        function widened(id: string, mode: SpanDragMode) {
+          bar(id).dragModeAt.mockReturnValue(mode);
+          bar(id).drawnEndS.mockReturnValue(32.4);
+        }
+
+        it('by the end handle, takes the end from the handle, and follows the pointer back', () => {
+          add(span('s', 10, 12));
+          widened('s', 'end');
+
+          press('s');
+          move(1003);
+          expect([time('s'), endTime('s')]).toEqual([10, 33.6]);
+          move(997);
+          expect([time('s'), endTime('s')]).toEqual([10, 31.2]);
+          expect(error).not.toHaveBeenCalled();
+        });
+
+        it('reads the drawn end once, at the press', () => {
+          add(span('s', 10, 12));
+          bar('s').dragModeAt.mockReturnValue('end');
+          bar('s').drawnEndS.mockReturnValueOnce(32.4).mockReturnValue(99);
+
+          press('s');
+          move(1003);
+          move(1006);
+
+          expect(endTime('s')).toBe(34.8);
+          expect(bar('s').drawnEndS).toHaveBeenCalledOnce();
+        });
+
+        it('leaves the end alone on a 2 px press and release', () => {
+          add(span('s', 10, 12));
+          widened('s', 'end');
+
+          press('s');
+          move(1002);
+          release();
+
+          expect([time('s'), endTime('s')]).toEqual([10, 12]);
+        });
+
+        it('by the end handle, stops at the next event', () => {
+          add(span('s', 10, 12));
+          add(point('p', 30));
+          widened('s', 'end');
+
+          press('s');
+          move(1003);
+
+          expect([time('s'), endTime('s')]).toEqual([10, 30]);
+        });
+
+        it('by the end handle, shrinks the span to its max gap and no further', () => {
+          add({ ...span('s', 10, 12), event: { minGapMs: 50, maxGapMs: 1500 } });
+          widened('s', 'end');
+
+          press('s');
+          move(-100000);
+
+          expect([time('s'), endTime('s')]).toEqual([10, 11.5]);
+        });
+
+        // clampSpanEdge judges the span as it was at the press, its true end
+        // included, not the drawn end the handle starts from: a span stored
+        // shorter than its gaps can still go back to its own length.
+        it('by the end handle, takes a span stored shorter than its gaps back to its own length, and no shorter', () => {
+          add({ ...span('s', 10, 11), event: { minGapMs: 3000, maxGapMs: 3000 } });
+          widened('s', 'end');
+
+          press('s');
+          move(1003);
+          expect(endTime('s')).toBe(33.6);
+          move(-100000);
+          expect([time('s'), endTime('s')]).toEqual([10, 11]);
+        });
+
+        it('by the start handle, moves the start from where it was, and leaves the end', () => {
+          add(span('s', 10, 12));
+          widened('s', 'start');
+
+          press('s');
+          move(997);
+
+          expect([time('s'), endTime('s')]).toEqual([8.8, 12]);
+        });
+
+        it('pressed between the handles, greyed-out part included, moves the span whole', () => {
+          add(span('s', 10, 12));
+          widened('s', 'body');
+
+          press('s');
+          move(1003);
+
+          expect([time('s'), endTime('s')]).toEqual([11.2, 13.2]);
+        });
+
+        it('stops the drag of a span stored ending before it starts (a hand edit), and logs it', () => {
+          add(span('s', 10, 9));
+          widened('s', 'end');
+
+          press('s');
+          move(1003);
+          move(1006);
+          release();
+
+          expect([time('s'), endTime('s')]).toEqual([10, 9]);
+          expect(boxFor('s').cursor).toBe('grab');
+          expect(error).toHaveBeenCalledOnce();
+          expect(error).toHaveBeenCalledWith(
+            expect.stringMatching(/'s'.*'ch1'/),
+            expect.any(Error),
+          );
+        });
+      });
+
+      // A bar that isn't widened has its end handle at its true end, so an
+      // end-handle drag moves the end by the distance dragged, as in T-024.
+      it('by the end handle at the closest zoom, moves the end by the distance dragged, from the drawn end the bar gives', () => {
+        width.value = 36000;
+        add(span('s', 10, 15));
+        bar('s').dragModeAt.mockReturnValue('end');
+
+        press('s');
+        move(1030);
+
+        expect([time('s'), endTime('s')]).toEqual([10, 15.5]);
+        expect(bar('s').drawnEndS).toHaveBeenCalledOnce();
       });
 
       it.each([

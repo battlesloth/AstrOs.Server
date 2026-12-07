@@ -5,12 +5,12 @@ import { VERTICAL_SCROLL_BAR_WIDTH } from '@/composables/timelineConstants';
 import { SPAN_MIN_WIDTH } from '@/utils/spanBarLayout';
 
 // How far the timeline scrolls past its end (600 s), so the last events can
-// be seen whole. A span's bar is drawn at least SPAN_MIN_WIDTH wide from its
-// start, so a short span near the end reaches up to SPAN_MIN_WIDTH past 600 s
-// (a longer one ends at its own end), with the outer 1 px of its 2 px border
-// stroke (PixiSpanEvent) past that; and the vertical scrollbar is drawn over
-// the canvas's right edge. A point box at 600 s reaches 31 px past, so it
-// fits too. The rows and the ruler still end at 600 s.
+// be seen whole: 72 px. A span's bar is drawn at least SPAN_MIN_WIDTH (56 px)
+// wide from its start, so a short span near the end reaches up to 56 px past
+// 600 s (a longer one ends at its own end), with the outer 1 px of its 2 px
+// border stroke (PixiSpanEvent) past that; and the vertical scrollbar (15 px)
+// is drawn over the canvas's right edge. A point box at 600 s reaches 31 px
+// past, so it fits too. The rows and the ruler still end at 600 s.
 export const TIMELINE_END_OVERSCROLL = SPAN_MIN_WIDTH + 1 + VERTICAL_SCROLL_BAR_WIDTH;
 
 /**

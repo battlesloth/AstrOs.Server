@@ -121,20 +121,20 @@
 
 <!-- Added when work STARTS, not at authoring time. Check off + commit as work proceeds. -->
 
-- [ ] Tests first (RED):
+- [x] Tests first (RED):
   - `spanRules.spec.ts`: `spanDragMode`'s handles at widths 56 and 300 and the bad widths, replacing the "under 40 px is body-drag only" block.
   - `spanBarLayout.spec.ts`: `SPAN_MIN_WIDTH` 56, the `spanBarParts` table, and the geometry rows that pin the 40 px minimum.
   - `timelineScroll.spec.ts`: 72 px.
   - `pixiSpanEvent.spec.ts`: the handles, icons at x 28, the band from 8 to 48, `drawnEndS()`, `dragModeAt` on a widened bar, and the rows that pin 40 px.
   - `useEventBoxes.spec.ts`: the handle drags at the farthest zoom, the drawn end read at the press, the closest zoom unchanged, and the hand-edited span.
-- [ ] `spanBarLayout.ts`: `SPAN_HANDLE_WIDTH`, `SPAN_MIN_WIDTH` 56 and its comment, and `spanBarParts`.
-- [ ] `spanRules.ts`: `SPAN_EDGE_ZONE_PX = SPAN_HANDLE_WIDTH`, and `spanDragMode`'s new rule and doc comment.
-- [ ] `PixiSpanEvent`: the handles, the icons, band and divider moved in, `dragModeAt` on the drawn width, `drawnEndS()`, and the comments.
-- [ ] `useEventBoxes`: `edgeFrom` set at the press, and used by `moveSpan`'s edge drag.
-- [ ] `timelineScroll.ts`: the overscroll comment (72 px).
-- [ ] The random-span spec's T-028 lines rewritten (§ The bar, § Interaction, § Left to the builder), and the overscroll line.
-- [ ] QA plan: case 32 rewritten, and the handles case added.
-- [ ] Gates (format, lint, prettier check, build, full Vue suite) and the per-commit review.
-- [ ] Headless probe: at the farthest zoom, a span [10, 12] dragged by its end handle lands at the expected end, and no console errors appear.
+- [x] `spanBarLayout.ts`: `SPAN_HANDLE_WIDTH`, `SPAN_MIN_WIDTH` 56 and its comment, and `spanBarParts`. Also exports `SPAN_ICON_ZONE_END` (48), where the divider and the band's end are, so the bar draws them where `spanBarParts` counts them.
+- [x] `spanRules.ts`: `SPAN_EDGE_ZONE_PX = SPAN_HANDLE_WIDTH`, and `spanDragMode`'s new rule and doc comment (a width that isn't a finite number above 0 is all body, `Infinity` included).
+- [x] `PixiSpanEvent`: the handles, the icons, band and divider moved in, `dragModeAt` on the drawn width, `drawnEndS()`, and the comments. Each handle's fill sits inside the 2 px border, with the grip's two lines centred on the fill. From the per-commit review: the opaque handles hid the true-end line on a span under 8 px on screen (under the start handle) or 48–55 px (under the end handle, with all the greyed-out part), so the line now has its own layer (`'true-end'`) over the handles and under the icons, keeping T-023's true-end mark. It is drawn as before, but it now crosses the servo band, which used to cover it. My call within the spec's "exact look of the handles"; for Jeff to judge in the walk.
+- [x] `useEventBoxes`: `edgeFrom` set at the press, and used by `moveSpan`'s edge drag.
+- [x] `timelineScroll.ts`: the overscroll comment (72 px).
+- [x] The random-span spec's T-028 lines rewritten (§ The bar, § Interaction, § Left to the builder), and the overscroll line. Swept beyond the diff: `PLAN.md`'s Backlog numbers (56 → 72 px, 616 → 622 s, 40 → 56 px) and T-030's quote of the accepted note.
+- [x] QA plan: case 32 rewritten, and the handles case added (case 39, under a new "Span handles" section). Swept: case 22 (the handles), case 23 (the widths, the 64/96 px thresholds, which bars a point box hides at each zoom level, recomputed for 56 px bars), cases 31 and 34 (press between the handles), case 34's fail list, the T-023 and T-024 intros, and the edge-case notes.
+- [x] Gates (format, lint, prettier check, build, full Vue suite) and the per-commit review. Vue suite: 85 files, 1,675 tests. Mutation-checked: 16 mutations, all caught. Review: no Critical. Important, fixed: the handles hid the true-end line (above); two coverage counts in case 23 step 6 were a zoom level early; cases 31 and 34 still pressed "the bar" where a handle now resizes. Minor, fixed: a stale "dragging back undoes it" comment, `Infinity` as a width, a test that a span stored shorter than its gaps goes back to its own length by the end handle, the closest-zoom test moved out of the farthest-zoom group and made to check the drawn end is asked, the stand-in's comment, a write-only field, and two QA nits.
+- [x] Headless probe: at the farthest zoom, a span [10, 12] dragged by its end handle lands at the expected end, and no console errors appear. 2026-12-07, Playwright against the dev server and the built API (T-027's QA script, its 10–15 s servo span, whose drawn end at 2.5 px/s is 32.4 s, as [10, 12]'s; nothing saved). The cursor shows 8 px resize zones at both ends of the 300 px bar at the closest zoom and of the 56 px bar at the farthest, the end one at the drawn end. A 2 px drag changes nothing; 3 px puts the end at 33.6 s, kept on release. No console errors, no HTTP errors. Screenshots at both zooms show the handles and grips. Re-run after the review fixes: the same.
 - [ ] Pre-push review (`/pr-review-toolkit:review-pr`).
 - [ ] By hand with Jeff: the handles case and case 32, at the farthest and the closest zoom.

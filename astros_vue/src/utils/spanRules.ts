@@ -1,6 +1,6 @@
 import { TIMELINE_DURATION_SECONDS } from '@/composables/timelineConstants';
 import { assertNever } from '@/utils/assertNever';
-import { SPAN_MIN_WIDTH } from '@/utils/spanBarLayout';
+import { SPAN_HANDLE_WIDTH } from '@/utils/spanBarLayout';
 
 // The scripter's rules for random spans (T-021; spec
 // .docs/specs/20261022-0748-random-span-events-design.md § Behavior,
@@ -362,24 +362,25 @@ export function clampSpanEdge(
   }
 }
 
-// A bar's edge zones, where a press resizes its span instead of moving it.
-export const SPAN_EDGE_ZONE_PX = 8;
+// A bar's edge zones, where a press resizes its span instead of moving it:
+// its handles, so the drawn handle and its hit zone can't drift apart.
+export const SPAN_EDGE_ZONE_PX = SPAN_HANDLE_WIDTH;
 
 export type SpanDragMode = 'body' | 'start' | 'end';
 
 /**
  * What a press on a span's bar drags, from where it lands (`localX`, from the
- * span's start) and the span's own width on screen, not the drawn width: the
- * start edge in its first SPAN_EDGE_ZONE_PX, the end edge in its last, and
- * the whole span between. A span under SPAN_MIN_WIDTH, drawn widened and
- * greyed out past its true end, moves whole from anywhere on the bar, and is
- * resized in its dialog or after zooming in (Jeff, 2026-12-05). So does one
- * whose width isn't a number.
+ * bar's left edge) and the bar's drawn width: the start edge on the handle
+ * in its first SPAN_EDGE_ZONE_PX, the end edge on the handle in its last, and
+ * the whole span between, at every size (T-028; Jeff, 2026-12-05). On a
+ * widened bar the end handle is at the drawn end, past the true end, and the
+ * greyed-out part is body. A width that isn't a finite number above 0 is
+ * all body.
  */
-export function spanDragMode(localX: number, spanWidthPx: number): SpanDragMode {
-  if (!(spanWidthPx >= SPAN_MIN_WIDTH)) return 'body';
+export function spanDragMode(localX: number, widthPx: number): SpanDragMode {
+  if (!(Number.isFinite(widthPx) && widthPx > 0)) return 'body';
   if (localX < SPAN_EDGE_ZONE_PX) return 'start';
-  if (localX >= spanWidthPx - SPAN_EDGE_ZONE_PX) return 'end';
+  if (localX >= widthPx - SPAN_EDGE_ZONE_PX) return 'end';
   return 'body';
 }
 
