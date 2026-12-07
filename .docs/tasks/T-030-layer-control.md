@@ -122,9 +122,9 @@ export class PixiLayerControl extends Container {
   - reaching a `PixiChannelEventRow` calls `pointerOverLane(row.channelId, row.toLocal(event.global).x)`;
   - reaching neither calls `hide()`.
 - **Each row's `pointerleave`** calls `pointerLeftLane(channelId)`. This covers moves to the empty canvas and off it, where no `pointermove` arrives.
-- **`useEventBoxes` calls `layersChanged(channelId)`** at the end of `refreshLaneLayers` and after `raiseEventBox`, through a callback option.
+- **`useEventBoxes` calls `layersChanged(channelId)`** at the end of `refreshLaneLayers` and after `raiseEventBox`, through a callback option. (T-029: the end of `refreshLaneLayers` is reached on every call, a skipped redraw included, since a delete can change a stretch's ids and not its stripe. A drag's raise goes through the internal `raiseBox`, and the same move's refresh follows it, unless the raise or that move throws.)
 - **Hide before any row is destroyed or rebuilt:** a channel's removal, and any path that recreates rows. The control must never be a child of a destroyed row.
-- **The random-span spec:** rewrite the accepted note marked "to be replaced in T-029 and T-030" (§ The bar: "a bar under 56 px (40 px before T-028) can be wholly hidden by a point box…") to the rule as built, citing T-029 and this task.
+- **The random-span spec:** finish the accepted note in § The bar ("a bar under 56 px (40 px before T-028) can be wholly hidden by a point box…"). T-029 rewrote its order and stripe as built and left the ▲▼ control marked for this task; rewrite that part as built, citing this task.
 - **QA:** `.docs/qa/random-span-events.md`'s Stacks section gains the control cases:
   - **The mockup's case:** hover the 8 s stack (points at 8.0 and 8.5 s) → "▲ 2 of 2 ▼" over the overlap.
     - ▲ → the 8.0 s point on top, "1 of 2". ▲ again → back, "2 of 2".

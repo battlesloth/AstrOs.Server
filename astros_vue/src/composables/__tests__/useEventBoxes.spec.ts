@@ -187,10 +187,15 @@ function tap(id: string, button = 0) {
   box.options.onPointerTap(tapEvent(button), box.scriptEvent);
 }
 
+// The row's children, bottom to top: the background, the lane's overlap
+// stripes (T-029; useEventBoxes.layers.spec.ts tests them with real boxes),
+// then the boxes by event id.
 function rowOrder(): string[] {
-  return row.children.map((child) =>
-    child === background ? 'background' : (child as unknown as Fake).scriptEvent.id,
-  );
+  return row.children.map((child) => {
+    if (child === background) return 'background';
+    if (child.label === 'overlap-stripes') return 'stripes';
+    return (child as unknown as Fake).scriptEvent.id;
+  });
 }
 
 describe('useEventBoxes', () => {
@@ -207,13 +212,14 @@ describe('useEventBoxes', () => {
       expect(boxFor('old')).toBeInstanceOf(PixiChannelEvent);
     });
 
-    it('puts a bar under the row’s point boxes, so a point on its end stays on top', () => {
-      add(point('p1', 15));
-      add(span('s1', 10, 15));
+    it('puts bars under the row’s point boxes, each kind in time order, so a point on a span’s end is on top', () => {
+      // each kind added later-first, so the order is the default's, not the adds'
       add(point('p2', 40));
       add(span('s2', 20, 30));
+      add(point('p1', 15));
+      add(span('s1', 10, 15));
 
-      expect(rowOrder()).toEqual(['background', 's1', 's2', 'p1', 'p2']);
+      expect(rowOrder()).toEqual(['background', 'stripes', 's1', 's2', 'p1', 'p2']);
     });
 
     it('builds a bar for the current width, the lane type and the summary', () => {
@@ -235,7 +241,7 @@ describe('useEventBoxes', () => {
 
     it('puts a bar on top of a row with no point boxes', () => {
       add(span('s', 10, 15));
-      expect(rowOrder()).toEqual(['background', 's']);
+      expect(rowOrder()).toEqual(['background', 'stripes', 's']);
     });
   });
 
@@ -261,8 +267,8 @@ describe('useEventBoxes', () => {
       const bar = tracked()[0]!;
       expect(bar).toBeInstanceOf(PixiSpanEvent);
       expect(bar.scriptEvent).toBe(old.scriptEvent);
-      expect(rowOrder()).toEqual(['background', 'a', 'b']);
-      expect(row.children[1]).toBe(bar);
+      expect(rowOrder()).toEqual(['background', 'stripes', 'a', 'b']);
+      expect(row.children[2]).toBe(bar);
       expect(old.wasDestroyed).toBe(true);
       expect(old.parent).toBeNull();
       expect(old.rebuild).not.toHaveBeenCalled();
@@ -277,7 +283,9 @@ describe('useEventBoxes', () => {
       expect(boxFor('a').options.scriptChannelType).toBe(ScriptChannelType.SERVO);
     });
 
-    it('replaces a span that became a point with a box, on top, in the same slot', () => {
+    // In the default order, as a new box: the view raises an edited box after
+    // the rebuild (T-029).
+    it('replaces a span that became a point with a box, in the default order, in the same slot', () => {
       add(span('s', 10, 15));
       add(point('p', 20));
       const old = boxFor('s');
@@ -288,7 +296,7 @@ describe('useEventBoxes', () => {
       const box = tracked()[0]!;
       expect(box).toBeInstanceOf(PixiChannelEvent);
       expect(box.scriptEvent).toBe(old.scriptEvent);
-      expect(rowOrder()).toEqual(['background', 'p', 's']);
+      expect(rowOrder()).toEqual(['background', 'stripes', 's', 'p']);
       expect(old.wasDestroyed).toBe(true);
       expect(old.parent).toBeNull();
     });
@@ -364,7 +372,7 @@ describe('useEventBoxes', () => {
       boxes.removeEventBox(CHANNEL, 's2');
 
       expect(tracked().map((b) => b.scriptEvent.id)).toEqual(['s1', 'p']);
-      expect(rowOrder()).toEqual(['background', 's1', 'p']);
+      expect(rowOrder()).toEqual(['background', 'stripes', 's1', 'p']);
       expect(s1.wasDestroyed || p.wasDestroyed).toBe(false);
     });
 

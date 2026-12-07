@@ -103,9 +103,11 @@ const addChannel = (channel: Channel) => {
   if (isDestroyed) return;
   console.log('adding channel', channel);
   doAddChannel(channel);
+  // Not addEvent, which raises the event it adds: a loaded lane keeps the
+  // default order (T-029).
   if (channel.events.length > 0) {
     for (const event of channel.events) {
-      addEvent(event, channel.channelType);
+      doAddEvent(event, channel.channelType);
     }
   }
 };
@@ -118,9 +120,11 @@ const swapChannel = (chA: Channel, chB: Channel) => {
   doSwapChannel(chA, chB);
 };
 
+// An event added in the dialog comes to the top of its lane (T-029).
 const addEvent = (event: ScriptEvent, scriptChannelType: ScriptChannelType) => {
   if (isDestroyed) return;
   doAddEvent(event, scriptChannelType);
+  raiseEventBox(event.scriptChannel, event.id);
 };
 
 const removeEvent = (chlId: string, eventId: string) => {
@@ -135,6 +139,9 @@ const updateEvent = (chlId: string, eventId: string) => {
 
   // Also update positions in case time changed
   updateEventBoxPositions(chlId);
+
+  // An event edited in the dialog comes to the top of its lane (T-029).
+  raiseEventBox(chlId, eventId);
 };
 
 defineExpose({
@@ -230,6 +237,7 @@ const {
   updateAllEventBoxPositions,
   handleEventBoxDrag,
   endEventBoxDrag,
+  raiseEventBox,
 } = useEventBoxes(
   TIMELINE_WIDTH,
   TIMELINE_DURATION_SECONDS,
