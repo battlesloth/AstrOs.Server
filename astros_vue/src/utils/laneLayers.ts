@@ -31,7 +31,8 @@ export interface LaneStripe {
  * The maximal stretches, left to right, where the same two or more boxes
  * cover every x. Boxes that only touch don't overlap, and a box whose extent
  * isn't a finite, positive width covers nothing. One sort of the extents'
- * ends, then a sweep: n log n, not a check of every pair.
+ * ends, then a sweep: n log n for the sort, plus sorting each stretch's
+ * ids, not a check of every pair.
  */
 export function overlapStretches(boxes: readonly LaneBox[]): OverlapStretch[] {
   // +1 where a box starts, −1 where it ends; i is the box's index in boxes.
@@ -80,7 +81,8 @@ export function overlapStripes(stretches: readonly OverlapStretch[]): LaneStripe
 
 /**
  * The stretch under x, its left end included and its right end not, or null.
- * The stretches are overlapStretches' result: left to right, apart.
+ * The stretches are overlapStretches' result: left to right, not
+ * overlapping (neighbours may share an end).
  */
 export function stretchAt(stretches: readonly OverlapStretch[], x: number): OverlapStretch | null {
   // The last stretch starting at or left of x.

@@ -103,8 +103,8 @@ const addChannel = (channel: Channel) => {
   if (isDestroyed) return;
   console.log('adding channel', channel);
   doAddChannel(channel);
-  // Not addEvent: a loaded lane keeps the default order, and only an event
-  // added in the dialog comes to the top (T-029).
+  // Not addEvent, which raises the event it adds: a loaded lane keeps the
+  // default order (T-029).
   if (channel.events.length > 0) {
     for (const event of channel.events) {
       doAddEvent(event, channel.channelType);

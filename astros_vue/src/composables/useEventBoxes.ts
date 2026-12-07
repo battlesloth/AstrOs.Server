@@ -44,11 +44,13 @@ const STRIPE_HEIGHT = 5;
 const STRIPE_COLOR = 0xf59e0b;
 
 // A lane's stripes graphic, the overlap stretches last worked out, and the
-// stripes last drawn from them.
-interface LaneLayers {
-  stripes: Graphics;
-  stretches: OverlapStretch[];
-  drawn: LaneStripe[];
+// stripes last drawn from them. Not the layer order, which is the row's
+// child order. Each refresh replaces the arrays, never changes them, so one
+// handed out (laneStretches) stays as it was.
+interface LaneOverlaps {
+  readonly stripes: Graphics;
+  stretches: readonly OverlapStretch[];
+  drawn: readonly LaneStripe[];
 }
 
 function sameStripes(a: readonly LaneStripe[], b: readonly LaneStripe[]): boolean {
@@ -65,6 +67,12 @@ function kindOf(box: EventBox): LaneBox['kind'] {
   return box instanceof PixiSpanEvent ? 'span' : 'point';
 }
 
+// Pixels from seconds carry rounding: of two boxes that only touch, one can
+// end 1e-14 px past the other's start, an overlap no one can see. Each edge
+// is snapped to 1/1024 px (exact in binary), which joins them and leaves
+// every real overlap (at least 0.25 px: 0.1 s at the farthest zoom) as it is.
+const snapPx = (x: number) => Math.round(x * 1024) / 1024;
+
 // A box as drawn: a point's box is centred on its time by its pivot, and a
 // bar's pivot is 0, so both run from x − pivot.x for their drawn width.
 function laneBox(box: EventBox): LaneBox {
@@ -73,8 +81,8 @@ function laneBox(box: EventBox): LaneBox {
     id: box.scriptEvent.id,
     kind: kindOf(box),
     time: box.scriptEvent.time,
-    left,
-    right: left + box.boxWidth,
+    left: snapPx(left),
+    right: snapPx(left + box.boxWidth),
   };
 }
 
@@ -137,6 +145,8 @@ export function useEventBoxes(
   // never picks up the change, so an edited event vanishes until an
   // unrelated transform (zoom) forces a full re-render. Keeping it shallow
   // stores the raw instances. See AstrosPixiView.vue's shallowRef note.
+  // Each lane's array is in the order its boxes were added (a replacement
+  // keeps its slot): the tie order in a stretch's ids, not the layer order.
   const channelEventBoxes = shallowRef<Map<string, EventBox[]>>(new Map());
   // Set once a drag moves past the threshold, so the release's tap neither
   // opens the box nor adds an event on the row it lands on. Cleared by that
@@ -148,7 +158,7 @@ export function useEventBoxes(
   // Each lane's stripes graphic and overlap stretches, by channel. Not
   // reactive: it holds Pixi objects, and nothing renders from it in Vue. The
   // layer order isn't kept here: the row's child order is the order.
-  const lanes = new Map<string, LaneLayers>();
+  const lanes = new Map<string, LaneOverlaps>();
 
   const onEventPointerTap = (event: FederatedPointerEvent, scriptEvent: ScriptEvent) => {
     event.stopPropagation(); // Always stop propagation to prevent row click
@@ -260,7 +270,7 @@ export function useEventBoxes(
 
   // A lane's stripes graphic, made with its first box, directly above the
   // row's background (its first child), under every box.
-  function laneFor(rowContainer: Container, channelId: string): LaneLayers {
+  function laneFor(rowContainer: Container, channelId: string): LaneOverlaps {
     let lane = lanes.get(channelId);
     if (!lane) {
       const stripes = new Graphics({ label: STRIPES_LABEL });
@@ -274,8 +284,9 @@ export function useEventBoxes(
 
   // The default order (compareDefaultLayer): a new box goes directly above
   // the topmost box it doesn't go below, ties included, so of two the same,
-  // the newer is on top; a box raised over the others keeps its place. Below
-  // every box, it goes directly above the stripes graphic.
+  // the newer is on top. A raised box isn't moved back to its default place,
+  // though a new box may still go above it. Below every box, a new one goes
+  // directly above the stripes graphic.
   function addToRow(rowContainer: Container, eventBox: EventBox, stripes: Graphics) {
     const placed = { kind: kindOf(eventBox), time: eventBox.scriptEvent.time };
     const children = rowContainer.children;
@@ -294,18 +305,21 @@ export function useEventBoxes(
   // anything that can change a box's drawn extent, and draws each stripe.
   // The graphic is redrawn only when a stripe changed: a redraw makes Pixi
   // rebuild the whole scene's draw instructions, and this runs on every drag
-  // move, where usually nothing changes.
+  // move, where usually nothing changes. Only this function draws into the
+  // stripes graphic. Its end is reached on every call, a skipped redraw
+  // included: a remove can change a stretch's ids and not its stripe.
   function refreshLaneLayers(channelId: string) {
     const lane = lanes.get(channelId);
     if (!lane) return;
     const onLane = channelEventBoxes.value.get(channelId) ?? [];
     lane.stretches = overlapStretches(onLane.map(laneBox));
     const stripes = overlapStripes(lane.stretches);
-    if (sameStripes(stripes, lane.drawn)) return;
-    lane.drawn = stripes;
-    lane.stripes.clear();
-    for (const { left, right } of stripes) {
-      lane.stripes.rect(left, 0, right - left, STRIPE_HEIGHT).fill(STRIPE_COLOR);
+    if (!sameStripes(stripes, lane.drawn)) {
+      lane.stripes.clear();
+      for (const { left, right } of stripes) {
+        lane.stripes.rect(left, 0, right - left, STRIPE_HEIGHT).fill(STRIPE_COLOR);
+      }
+      lane.drawn = stripes;
     }
   }
 
@@ -330,15 +344,30 @@ export function useEventBoxes(
 
   /**
    * Brings an event's box to the top of its lane: directly above the
-   * topmost other box, under anything else on the row. Nothing happens for
-   * an event or a lane with no box.
+   * topmost other box, under anything placed above the boxes (not to the
+   * row's last index). Nothing happens for an event or a lane with no box;
+   * a tracked box that isn't on its row is logged.
    */
   function raiseEventBox(channelId: string, eventId: string) {
     const box = channelEventBoxes.value.get(channelId)?.find((b) => b.scriptEvent.id === eventId);
-    if (box) raiseBox(box);
+    if (!box) return;
+    if (!box.parent) {
+      console.error(
+        `Can't raise event box ${eventId} in channel ${channelId}: it is not on a row.`,
+      );
+      return;
+    }
+    raiseBox(box);
   }
 
-  /** The lane's overlap stretches, as last worked out ([] for a lane with no boxes). */
+  // stretchAt (utils/laneLayers), laneStretches and laneLayerOrder are read
+  // by T-030's ▲▼ control; until it lands, only tests read them.
+
+  /**
+   * The lane's overlap stretches, as last worked out ([] for an unknown
+   * lane, or one with no overlaps). The next refresh replaces the array
+   * rather than changing it; don't change it, or its ids, yourself.
+   */
   function laneStretches(channelId: string): readonly OverlapStretch[] {
     return lanes.get(channelId)?.stretches ?? [];
   }
@@ -362,7 +391,8 @@ export function useEventBoxes(
   /**
    * Creates a span's bar or a point's box for scriptEvent, adds it to the
    * row in the default order and tracks it. The lane's first box also makes
-   * its stripes graphic; every add redraws the stripes.
+   * its stripes graphic; every add works the overlaps out again (the
+   * graphic is redrawn only if a stripe changed).
    */
   function addEventBox(
     rowContainer: Container,
@@ -407,10 +437,9 @@ export function useEventBoxes(
    * back later gets a new stripes graphic.
    */
   function removeAllEventBoxesForChannel(channelId: string) {
-    const eventBoxes = channelEventBoxes.value.get(channelId);
-    if (!eventBoxes) return;
-
-    for (const box of eventBoxes) {
+    // No early return: an add that threw after making the lane's stripes
+    // leaves a lane with no tracked boxes, and it must still go.
+    for (const box of channelEventBoxes.value.get(channelId) ?? []) {
       destroyEventBox(box);
     }
     channelEventBoxes.value.delete(channelId);
@@ -458,8 +487,8 @@ export function useEventBoxes(
   }
 
   /**
-   * Updates positions of event boxes for a specific channel, and redraws its
-   * stripes for them
+   * Updates positions of event boxes for a specific channel, and works its
+   * overlaps out again (redrawing the stripes only if one changed)
    */
   function updateEventBoxPositions(channelId: string) {
     const events = channelEventBoxes.value.get(channelId) || [];
@@ -503,8 +532,9 @@ export function useEventBoxes(
    * store (the box holds the store's event) on every move. Nothing changes
    * until the pointer is past DRAG_THRESHOLD_PX, so a click never moves an
    * event. Every drag stops at the boundary T-021's clamps set, and at 0 and
-   * 600 s. A clamp that throws (a caller or data bug) stops the drag where
-   * the last move left it, and is logged; the release cleans up as usual.
+   * 600 s. A move that throws in the clamps, the free point path or the
+   * stripe refresh (a caller or data bug) stops the drag where the last move
+   * left it, and is logged; the release cleans up as usual.
    */
   function handleEventBoxDrag(globalX: number) {
     if (!drag || drag.stopped) return;
@@ -602,18 +632,24 @@ export function useEventBoxes(
    * and one on a row doesn't add an event. A release that reaches no tap
    * handler (over another lane, the channel list or off the canvas) then
    * leaves nothing to swallow the next click (the T-023 QA walk's case 25).
+   * The drag ends even if that last move throws (the raise on a first move
+   * runs outside its clamps' catch); the error still goes on up.
    */
   function endEventBoxDrag(globalX: number) {
     if (!drag) return;
-    handleEventBoxDrag(globalX);
-    drag.box.cursor = 'grab';
-    drag = null;
+    const ending = drag;
+    try {
+      handleEventBoxDrag(globalX);
+    } finally {
+      ending.box.cursor = 'grab';
+      drag = null;
 
-    if (hasEventBoxDragged.value) {
-      clearTimeout(flagTimer);
-      flagTimer = setTimeout(() => {
-        hasEventBoxDragged.value = false;
-      }, DRAG_FLAG_CLEAR_MS);
+      if (hasEventBoxDragged.value) {
+        clearTimeout(flagTimer);
+        flagTimer = setTimeout(() => {
+          hasEventBoxDragged.value = false;
+        }, DRAG_FLAG_CLEAR_MS);
+      }
     }
   }
 

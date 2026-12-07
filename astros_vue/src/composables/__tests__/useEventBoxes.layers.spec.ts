@@ -66,10 +66,10 @@ function boxFor(id: string, channel = CHANNEL): EventBox {
   return box;
 }
 
-function press(id: string, x: number) {
+function press(id: string, x: number, button = 0) {
   boxFor(id).emit('pointerdown', {
     global: { x, y: 10 },
-    button: 0,
+    button,
     stopPropagation: vi.fn(),
   } as unknown as FederatedPointerEvent);
 }
@@ -78,8 +78,9 @@ function order(): string[] {
   return boxes.laneLayerOrder(CHANNEL);
 }
 
-// Pixels from seconds aren't exact (8.5 s at 60 px/s is 510.00000000000006),
-// so what the lane drew is read to a millionth of a pixel.
+// Pixels from seconds aren't exact (8 s at 60 px/s is 480.00000000000006, so
+// the 8.0 s box ends at 510.00000000000006); the lane snaps its extents to
+// 1/1024 px, and what it drew is read to a millionth of a pixel.
 const px = (x: number) => Math.round(x * 1e6) / 1e6;
 
 function stretches() {
@@ -112,7 +113,7 @@ function stripeRects(g: Graphics): number[][] {
 
 describe('useEventBoxes: the layers on a lane', () => {
   describe('the default order', () => {
-    it('puts a bar under a point, and a later point at the same time above the first', () => {
+    it('puts a bar under a point, and a point added later at the same time above the first', () => {
       add(point('p', 8));
       add(span('s', 5, 8));
       expect(order()).toEqual(['s', 'p']);
@@ -184,7 +185,18 @@ describe('useEventBoxes: the layers on a lane', () => {
       expect(order()).toEqual(['p10', 'p5', 'p7']);
     });
 
-    it('puts bars under points, each kind in time order, whatever order a lane’s events come in', () => {
+    it('puts a new top box directly above the topmost box, under a child already above the boxes', () => {
+      add(point('p8', 8));
+      const other = new Container();
+      row.addChild(other);
+
+      add(point('p9', 9));
+
+      expect(order()).toEqual(['p8', 'p9']);
+      expect(row.children[row.children.length - 1]).toBe(other);
+    });
+
+    it('puts bars under points, each kind in time order, from a shuffled order of adds', () => {
       for (const e of [point('c', 30), span('b', 10, 20), point('a', 5), span('d', 40, 50)]) add(e);
 
       expect(order()).toEqual(['b', 'd', 'a', 'c']);
@@ -208,6 +220,7 @@ describe('useEventBoxes: the layers on a lane', () => {
 
       // the boxes are centred on 20 and 21.25 px
       expect(stretches()).toEqual([{ left: -8.75, right: 50, ids: ['p8', 'p85'] }]);
+      expect(stripeRects(stripes())).toEqual([[-8.75, 50, 0, 5]]);
     });
 
     it('works them out again after a remove', () => {
@@ -269,6 +282,88 @@ describe('useEventBoxes: the layers on a lane', () => {
       boxFor('s').scriptEvent.endTime = 10;
       boxes.rebuildEventBox(CHANNEL, 's');
 
+      expect(stretches()).toEqual([{ left: 570, right: 600, ids: ['s', 'p'] }]);
+    });
+
+    it('counts points that only touch as apart, though their pixel edges carry rounding', () => {
+      // 0.4 s's box ends at 54, and 1.4 s's starts at 53.999999999999986
+      add(point('a', 0.4));
+      add(point('b', 1.4));
+
+      expect(stretches()).toEqual([]);
+      expect(stripeRects(stripes())).toEqual([]);
+    });
+
+    it('counts bars that only touch as apart, though their pixel edges carry rounding', () => {
+      add(span('s1', 0.7, 10.8));
+      add(span('s2', 10.8, 12));
+
+      expect(stretches()).toEqual([]);
+    });
+
+    it('keeps a real overlap of a fraction of a pixel: the snap is far finer than any', () => {
+      // The 11th level, 20/7 px per second; 0.1 s short of a box's 21 s
+      // width at this zoom, the boxes overlap by 2/7 px.
+      width.value = 12000 / 7;
+      add(point('a', 100));
+      add(point('b', 120.9));
+
+      const [stretch] = boxes.laneStretches(CHANNEL);
+
+      expect(Math.abs(stretch!.right - stretch!.left - 2 / 7)).toBeLessThan(0.01);
+    });
+
+    it('takes a widened bar’s extent as drawn, its greyed-out tail included', () => {
+      width.value = FARTHEST;
+      // 1 s is 2.5 px, so the bar is drawn 56 px wide: [25, 81]
+      add(span('s', 10, 11));
+      add(point('p', 40));
+
+      expect(stretches()).toEqual([{ left: 70, right: 81, ids: ['s', 'p'] }]);
+    });
+
+    it('updates the ids when a box joins an overlap whose stripe stays the same', () => {
+      add(point('p', 8));
+      add(point('p2', 8));
+      add(point('p3', 8));
+
+      expect(stretches()).toEqual([{ left: 450, right: 510, ids: ['p', 'p2', 'p3'] }]);
+    });
+
+    it('keeps tied ids in the order the boxes were added, not the layer order', () => {
+      add(point('p', 8));
+      add(point('p2', 8));
+      boxes.raiseEventBox(CHANNEL, 'p');
+
+      width.value = FARTHEST;
+      boxes.updateAllEventBoxPositions();
+      width.value = CLOSEST;
+      boxes.updateAllEventBoxPositions();
+
+      expect(order()).toEqual(['p2', 'p']);
+      expect(stretches()).toEqual([{ left: 450, right: 510, ids: ['p', 'p2'] }]);
+    });
+
+    it('works in the row’s own pixels, wherever the timeline is scrolled', () => {
+      const timeline = new Container();
+      timeline.x = -300;
+      timeline.addChild(row);
+      add(point('p8', 8));
+      add(point('p85', 8.5));
+
+      expect(stretches()).toEqual([{ left: 480, right: 510, ids: ['p8', 'p85'] }]);
+      expect(stripeRects(stripes())).toEqual([[480, 510, 0, 5]]);
+    });
+
+    it('works them out again during a bar’s end-handle drag', () => {
+      add(span('s', 5, 8));
+      add(point('p', 10));
+
+      // the bar runs from x 300 to 480, its end handle 472–480; 120 px is 2 s
+      press('s', 476);
+      boxes.handleEventBoxDrag(596);
+
+      expect([boxFor('s').scriptEvent.time, boxFor('s').scriptEvent.endTime]).toEqual([5, 10]);
       expect(stretches()).toEqual([{ left: 570, right: 600, ids: ['s', 'p'] }]);
     });
 
@@ -344,6 +439,30 @@ describe('useEventBoxes: the layers on a lane', () => {
       expect(clear).toHaveBeenCalledOnce();
     });
 
+    it('is redrawn as a drag moves the overlap’s left end, its right end staying put', () => {
+      add(point('p8', 8));
+      add(point('p10', 10));
+      press('p10', 1000);
+
+      boxes.handleEventBoxDrag(910); // 8.5 s: [480, 540]
+      expect(stripeRects(stripes())).toEqual([[480, 510, 0, 5]]);
+
+      boxes.handleEventBoxDrag(898); // 8.3 s: [468, 528]
+      expect(stripeRects(stripes())).toEqual([[468, 510, 0, 5]]);
+    });
+
+    it('is redrawn as a drag moves the overlap’s right end, its left end staying put', () => {
+      add(point('p6', 6));
+      add(point('p8', 8));
+      press('p6', 1000);
+
+      boxes.handleEventBoxDrag(1090); // 7.5 s: [420, 480]
+      expect(stripeRects(stripes())).toEqual([[450, 480, 0, 5]]);
+
+      boxes.handleEventBoxDrag(1102); // 7.7 s: [432, 492]
+      expect(stripeRects(stripes())).toEqual([[450, 492, 0, 5]]);
+    });
+
     it('draws nothing where no boxes overlap', () => {
       add(point('p6', 6));
       add(point('p85', 8.5));
@@ -375,7 +494,7 @@ describe('useEventBoxes: the layers on a lane', () => {
       expect(boxes.laneStretches(CHANNEL)).toEqual([]);
     });
 
-    it('goes directly above the background, under anything already on the row, and so do the boxes', () => {
+    it('goes directly above the background, under anything already on the row, as does the lane’s first box', () => {
       const other = new Container();
       row.addChild(other);
 
@@ -404,6 +523,27 @@ describe('useEventBoxes: the layers on a lane', () => {
       expect(next.children[1]).toBe(stripes(next));
       expect(stripeRects(stripes(next))).toEqual([[480, 510, 0, 5]]);
       expect(order()).toEqual(['q8', 'q85']);
+    });
+
+    it('goes with its channel even when the lane’s first add threw after making it', () => {
+      const addChildAt = row.addChildAt.bind(row);
+      let calls = 0;
+      vi.spyOn(row, 'addChildAt').mockImplementation(((child: Container, index: number) => {
+        calls++;
+        if (calls === 2) throw new Error('add failed'); // the box, after the stripes
+        return addChildAt(child, index);
+      }) as never);
+      expect(() => add(point('p8', 8))).toThrow('add failed');
+      const old = stripes();
+
+      boxes.removeAllEventBoxesForChannel(CHANNEL);
+      const next = new Container();
+      next.addChild(new Graphics());
+      add(point('p9', 9), next);
+
+      expect(old.destroyed).toBe(true);
+      expect(next.children[1]).toBe(stripes(next));
+      expect(next.children[2]).toBe(boxFor('p9'));
     });
 
     it('stays on the lane when its last box goes, and is used again by the next', () => {
@@ -458,6 +598,18 @@ describe('useEventBoxes: the layers on a lane', () => {
       expect(error).not.toHaveBeenCalled();
     });
 
+    it('logs a raise of a tracked box that isn’t on its row', () => {
+      add(point('p8', 8));
+      add(point('p85', 8.5));
+      row.removeChild(boxFor('p8'));
+
+      boxes.raiseEventBox(CHANNEL, 'p8');
+
+      expect(error).toHaveBeenCalledWith(
+        `Can't raise event box p8 in channel ${CHANNEL}: it is not on a row.`,
+      );
+    });
+
     it('keeps a raised order through a zoom out and back', () => {
       add(point('p8', 8));
       add(point('p85', 8.5));
@@ -498,6 +650,39 @@ describe('useEventBoxes: the layers on a lane', () => {
       expect(order()).toEqual(['p8', 'p85']);
     });
 
+    it('leaves the order alone on a click on a bar', () => {
+      add(point('p', 8));
+      add(span('s', 5, 8));
+
+      press('s', 400);
+      boxes.endEventBoxDrag(402);
+
+      expect(order()).toEqual(['s', 'p']);
+    });
+
+    it('leaves the order alone on a middle-button press and move across a bar (a timeline pan)', () => {
+      add(point('p', 8));
+      add(span('s', 5, 8));
+
+      press('s', 400, 1);
+      boxes.handleEventBoxDrag(450);
+      boxes.endEventBoxDrag(450);
+
+      expect(order()).toEqual(['s', 'p']);
+      expect([boxFor('s').scriptEvent.time, boxFor('s').scriptEvent.endTime]).toEqual([5, 8]);
+    });
+
+    it('raises a bar dragged by its end handle onto the point at its end', () => {
+      add(span('s', 5, 8));
+      add(point('p', 10));
+      expect(order()).toEqual(['s', 'p']);
+
+      press('s', 476);
+      boxes.handleEventBoxDrag(596);
+
+      expect(order()).toEqual(['p', 's']);
+    });
+
     it('raises a bar dragged by its body over the point on its end', () => {
       add(point('p', 8));
       add(span('s', 5, 8));
@@ -513,7 +698,7 @@ describe('useEventBoxes: the layers on a lane', () => {
       expect(error).not.toHaveBeenCalled();
     });
 
-    it('raises a box whose drag a clamp stopped, on the move that stopped it', () => {
+    it('raises a box whose drag stops on a throw, on the move that stopped it', () => {
       add(point('p8', 8));
       add(point('p85', 8.5));
       boxFor('p8').scriptEvent.time = NaN;
@@ -522,7 +707,30 @@ describe('useEventBoxes: the layers on a lane', () => {
       boxes.handleEventBoxDrag(490);
 
       expect(error).toHaveBeenCalledOnce();
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining("Stopped dragging event 'p8'"),
+        expect.any(Error),
+      );
       expect(order()).toEqual(['p85', 'p8']);
+    });
+
+    it('ends the drag even when the release’s move throws, so the box doesn’t follow the pointer after', () => {
+      vi.useFakeTimers();
+      add(point('p8', 8));
+      add(point('p85', 8.5));
+      vi.spyOn(row, 'setChildIndex').mockImplementation(() => {
+        throw new Error('raise failed');
+      });
+
+      // the release is the drag's first move past 2 px, so it raises
+      press('p8', 480);
+      expect(() => boxes.endEventBoxDrag(490)).toThrow('raise failed');
+      boxes.handleEventBoxDrag(600);
+
+      expect(boxFor('p8').scriptEvent.time).toBe(8);
+      expect(boxFor('p8').cursor).toBe('grab');
+      vi.advanceTimersByTime(50);
+      expect(boxes.hasEventBoxDragged.value).toBe(false);
     });
   });
 });

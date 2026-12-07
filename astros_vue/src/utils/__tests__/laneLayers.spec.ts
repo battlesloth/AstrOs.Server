@@ -114,7 +114,7 @@ describe('overlapStretches', () => {
     expect(overlapStretches(boxes)).toEqual([{ left: 25, right: 57.5, ids: ['span', 'point'] }]);
   });
 
-  it('finds the stretches whatever order the boxes come in', () => {
+  it('finds the stretches from a shuffled order of boxes', () => {
     const boxes = [pointBox('C', 140, 2.5), pointBox('A', 100, 2.5), pointBox('B', 120, 2.5)];
 
     expect(overlapStretches(boxes)).toEqual([
@@ -148,6 +148,20 @@ describe('overlapStretches', () => {
     expect(stretches[0]).toEqual({ left: 10, right: 15, ids: ['b0', 'b1'] });
     expect(stretches[998]).toEqual({ left: 9990, right: 9995, ids: ['b998', 'b999'] });
   });
+
+  it('finds every stretch of the thousand-box chain with stretchAt, at its left, middle and right', () => {
+    const boxes = Array.from({ length: 1000 }, (_, i) => spanBox(`b${i}`, i, i * 10, i * 10 + 15));
+    const stretches = overlapStretches(boxes);
+
+    const misses = stretches.filter(
+      (s) =>
+        stretchAt(stretches, s.left) !== s ||
+        stretchAt(stretches, (s.left + s.right) / 2) !== s ||
+        stretchAt(stretches, s.right) !== null,
+    );
+
+    expect(misses).toEqual([]);
+  });
 });
 
 describe('overlapStripes', () => {
@@ -177,6 +191,18 @@ describe('overlapStripes', () => {
     expect(overlapStripes(stretches)).toEqual([
       { left: 270, right: 280 },
       { left: 320, right: 330 },
+    ]);
+  });
+
+  it('keeps stretches apart across any gap, however narrow: only touching joins', () => {
+    const stretches = [
+      { left: 0, right: 10, ids: ['a', 'b'] },
+      { left: 10.001, right: 20, ids: ['b', 'c'] },
+    ];
+
+    expect(overlapStripes(stretches)).toEqual([
+      { left: 0, right: 10 },
+      { left: 10.001, right: 20 },
     ]);
   });
 

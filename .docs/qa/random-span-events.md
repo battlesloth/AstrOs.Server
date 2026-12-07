@@ -397,7 +397,7 @@ T-023: a span draws as a bar from its start to its end, with the random glyph, t
 1. Click the digital lane in empty space, set Event Time to 40, choose Random (the GPIO fields, with Min 0.02) and save.
 2. Open the servo span. Set Start 21, End 25, Min 0.4, Max 2, Position 20 to 100, Min move 15 and Max move 60. Save.
 3. Open the GPIO span. Set Min 0.05 and Max 0.4. Save.
-4. **Pass:** each span is a light bar with a dark border, like a point box's, that runs from its start's tick to its end's. (Case 19's 0.3 s span at 40 s is the exception: it is drawn 56 px wide, and at the closest zoom all but its end handle lies under its point at 40.3 s; case 23 step 6 checks it.) Its left edge is on the start, not half a box before it, as a point box would be.
+4. **Pass:** each span is a light bar with a dark border, like a point box's, that runs from its start's tick to its end's. (Case 19's 0.3 s span at 40 s is the exception: it is drawn 56 px wide, over its point at 40.3 s, with an amber stripe where they overlap. Added in the dialog after the point, it stays on top until the page reloads (T-029). Case 23 step 6 checks it in the default order, after a reload.) Its left edge is on the start, not half a box before it, as a point box would be.
 5. **Pass:** each bar has a light handle with a grip of two dark lines inside each end (T-028), and an icon zone just inside the start handle, split from the text by a thin grey line:
    - a die on top;
    - below it, for the servo span, the servo body with its arm upright; for the GPIO and digital spans, a green up arrow beside a grey down arrow.
@@ -418,14 +418,14 @@ T-023: a span draws as a bar from its start to its end, with the random glyph, t
    - the first 18 px are the usual light box, the start handle over its first 8. Past 45.3 s the bar is greyed out (see-through), with a dark line at 45.3 s. The icons are drawn over that line, so here it shows only above, between and below the icons. It crosses the band, which carries on across the greyed-out part (judge whether the true part and the greyed-out part still read apart). The line is also drawn over the handles (T-028), so a span whose true end falls under one still shows it;
    - a click anywhere on it, the greyed-out part included, opens its dialog. Close.
    - The greyed-out part takes the clicks that empty lane would: you can't add a point there, on the span's end time included, by clicking. Click past the bar and type the time. (Zooming in frees the end of a span 1 s or longer, which is at least 56 px at the closest zoom, but never this one. A trade-off of the minimum width; note it if it gets in the way.)
-3. Zoom out one level at a time to the farthest (the − button, or Ctrl + wheel), then back in to the closest.
+3. Save the script and reload the page, so every lane is in the default order (a point above a bar): since T-029 a bar added or edited in its dialog, as in cases 19, 22 and step 1, is on top until a reload. Then zoom out one level at a time to the farthest (the − button, or Ctrl + wheel), then back in to the closest.
 4. **Pass:** at every level, each bar's left edge stays at its start time and its right edge at its end time, unless the span is shorter than 56 px: then the bar stays 56 px wide and its dark line marks the end time. Where a time has no tick, it sits between the ticks in proportion. Point boxes keep their size and stay centred on their times.
 5. **Pass:** as a bar narrows:
    - the summary wraps onto up to three lines, and the last line ends in "..." when the text is cut;
    - below about 96 px the text hides; a servo bar's band stays behind the icons at every width;
    - below about 64 px the grey line beside the icons hides;
    - both handles and the icons always show. No bar gets narrower than 56 px: once its span is shorter than that, the greyed-out part and the dark line appear, and the end handle stays at the bar's drawn end.
-6. **Pass:** where a short bar now reaches over a later event, a point box stays on top and opens its own dialog (until T-029 orders a lane's boxes). Bars a point box hides:
+6. **Pass:** where a short bar now reaches over a later event, an amber stripe marks the overlap, and the point box is on top and opens its own dialog (the default order since T-029; a bar added or edited since the reload would be on top instead). Bars a point box hides:
    - Case 19's 0.3 s GPIO span at 40 s lies mostly under its point at 40.3 s, but its end handle shows past the point box: about 8 px at the closest level (major ticks 5 s apart), 17 px at the second (ticks 10 s apart) and about 25 px at the farthest. A click there opens the span. (Before T-028's 56 px minimum, it was wholly hidden at the closest level.)
    - At the 7th level (ticks 50 s apart) the GPIO 10–15 s bar lies wholly under case 20's point at 15 s; at the 8th only its 1 px dark right border shows past the point box, and from the 9th out its end handle shows too (about 13 px at the farthest). At the 8th level (ticks 1 min apart) the servo 21–25 s bar lies wholly under case 18's point at 27 s; at the 9th only its dark right border shows, and from the 10th out its end handle shows too (about 11 px at the farthest).
    - So judge steps 4–5 at the far levels on this case's 45 s servo bar, which no point box covers, and on the digital 40–45 s bar down to the 10th level (ticks 1:30 apart). At the two farthest levels, case 17's point at 30 s covers the digital bar's left end (about 7 px at the farthest).
@@ -436,16 +436,16 @@ T-023: a span draws as a bar from its start to its end, with the random glyph, t
 11. **Pass:** a ruler tick level with the pointer stays level with it as you drag (the view moves with the pointer, not ahead of it), and the timeline stops with the 600 s span and point whole, as in step 9.
 12. **Fail:** a bar left at an earlier level's width or place, text spilling past a bar's right edge, an icon drawn outside a bar, a bar missing a handle, a bar narrower than 56 px, a greyed-out part on a bar whose span is at least 56 px long, with the scrollbar at its end a bar or box near 600 s cut off by the edge or the vertical scrollbar, or a middle-button drag that runs ahead of the pointer or stops short of the end.
 
-### 24. A point on a span's end stays on top
+### 24. A point on a span's end is on top by default, and a span added in the dialog comes over it
 
-1. If case 20 hasn't already added one, add a point at 15 s, the GPIO span's end: click the GPIO lane right of the bar (a click on the bar opens the span), type Event Time 15 and save.
-2. **Pass:** the point box covers the bar's end, not the other way round.
+1. If case 20 hasn't already added one, add a point at 15 s, the GPIO span's end: click the GPIO lane right of the bar (a click on the bar opens the span), type Event Time 15 and save. If case 20 added it, the lane is already in the default order after case 23 step 3's reload; run on its own straight after case 22, save the script and reload the page first (case 22's edit brought the GPIO span to the top; T-029).
+2. **Pass:** the point box covers the bar's end, not the other way round, with an amber stripe over the overlap.
 3. Click the left half of that point box, where it overlaps the bar.
 4. **Pass:** the point's dialog opens (Single, Event Time 15), not the span's. Close.
 5. On the servo lane, add a point at 35 s (Single, Event Time 35) and save it. Then click the servo lane at about 32 s, clear of case 18's point at 27 s, choose Random, set Start 32 and End 35, and save. (A point may sit on a span's end, not its start.)
-6. **Pass:** the servo point box at 35 s is on top of the new bar's end.
+6. **Pass:** the new bar is on top of the servo point box at 35 s, its end handle showing over the point's left half, with an amber stripe over the overlap: an event added in the dialog comes to the top (T-029).
 7. Save the script and reload the page.
-8. **Pass:** both point boxes, at 15 s on the GPIO lane and 35 s on the servo lane, are still on top of their bars' ends. The servo point was saved before its span, so it usually loads first, and the bar is still drawn under it. (`useEventBoxes.spec.ts` pins both orders.)
+8. **Pass:** both point boxes, at 15 s on the GPIO lane and 35 s on the servo lane, are on top of their bars' ends: the default order, a point above a bar, whatever order the events load in. (`useEventBoxes.spec.ts` and `useEventBoxes.layers.spec.ts` pin it.)
 
 ### 25. Clicking a bar opens it and never adds an event
 
@@ -555,9 +555,9 @@ T-024: a bar drags. Its body moves the whole span, keeping its length; an 8 px z
 
 ### 34. Clicks and drops
 
-1. Zoom to the farthest level. Press on the points lane's 12 s point, nudge the mouse a pixel or two sideways, and release. Do the same on a bar, between its handles.
+1. Zoom to the farthest level. Press on the points lane's 12 s point where it shows, its first 10 px or so at the timeline's left edge, left of the stripe (since T-029 the point case 33 dragged to about 16 s is on top of the rest of it). Nudge the mouse a pixel or two sideways, and release. Do the same on a bar, between its handles.
 2. **Pass:** each time the dialog opens and the time is unchanged: Event Time 12, or the bar's Start and End (before T-024, a 1–2 px nudge at this zoom moved an event by up to 0.8 s). Close.
-3. Drag the GPIO lane's 5 s point a little to the left and release it over another lane. Then click empty space on the points lane once.
+3. Drag the GPIO lane's 5 s point a little to the left and release it over another lane. Press it where it shows, left of the 5.1–20 s bar, which is on top of the rest of it since its drags in cases 28 and 29 (T-029). Then click empty space on the points lane once.
 4. **Pass:** the add dialog opens on that first click (before T-024 the first click did nothing). Close.
 5. Press a bar between its handles and drag it a little, then over the channel list, left of the lanes, and release there. (It follows the pointer to its left stop and lands there, as in case 31.) Then click empty lane once.
 6. **Pass:** the add dialog opens on the first click. Close.
@@ -677,12 +677,12 @@ T-029: wherever boxes on a lane overlap at the current zoom, an amber stripe run
 - **Which is on top.** Click inside the overlap, under the stripe, without moving the mouse: the dialog that opens is the box on top. Read its time, then Close.
 - **Saves and the console.** "Save and check" is as in Span handles: save the script, reload the page, and run `sqlite3 $DB "SELECT time, end_time FROM script_events WHERE script_id = '<drag id>' ORDER BY time"`. No 400, and the rows match the times you read before the reload (in deciseconds). DevTools → Console open with "Preserve log"; any error is a fail.
 
-### 40. Two points half a second apart: a stripe over the overlap only, growing as you zoom out
+### 40. Two points half a second apart: a stripe over the overlap only, growing as you zoom out until the 310 s point joins
 
 1. At the closest zoom, scroll to about 300 s. On Right Pan add points at 300 s, 300.5 s and 310 s (Adding: for 300.5 s, click beside the 300 s box).
 2. **Pass:** an amber stripe along the lane's top over the part where the 300 s and 300.5 s boxes overlap, and nowhere else: none over the 310 s point. Which is on top: 300.5 s.
 3. Zoom out one level at a time to the farthest, then back in to the closest.
-4. **Pass:** the stripe widens with each level out and narrows with each level in, always over the overlap only. A few levels out the 310 s box reaches the others, and the stripe runs on over that overlap too, still one stripe; on the way back in that part goes again.
+4. **Pass:** out to the 6th level from the closest, the stripe widens a little with each level, always over the 300 s and 300.5 s boxes' overlap only. At the 7th the 310 s box reaches the 300.5 s box, and the stripe runs on over that overlap too, still one stripe, now as wide as the whole 300.5 s box; from there it keeps that width at every level out (the boxes keep their size). On the way back in it's the same in reverse: at the 6th the 310 s part goes, and the stripe narrows with each level after.
 
 ### 41. Two points at the same time: a stripe over the whole box
 
@@ -694,7 +694,7 @@ T-029: wherever boxes on a lane overlap at the current zoom, an amber stripe run
 1. On QA gpio, click at about 321 s, set Event Time 320, choose Random, set End 325 and save (Min 0.02, Max 1). Then add a point at 325 s (Single).
 2. **Pass:** a stripe over the bar's end, half a box wide, and the point on top of the bar's end handle. Which is on top: the point (325).
 3. Open the bar by clicking its middle, set Max to 0.9 and save.
-4. **Pass:** the bar comes on top: its end handle shows over the point's left half, under a resize cursor. Which is on top: the bar (Start 320).
+4. **Pass:** the bar comes on top: the bar's end, its end handle included, shows over the point's left half, with a resize cursor over the handle. Which is on top: the bar (Start 320).
 5. Drag the end handle a little left and release.
 6. **Pass:** only the end moves, earlier; the stripe narrows, or goes once the bar's end is clear of the point's box. The bar stays on top.
 7. Drag the point a little right, then left as far as it goes, and release.
@@ -720,7 +720,7 @@ T-029: wherever boxes on a lane overlap at the current zoom, an amber stripe run
 ### 46. At the farthest zoom a chain of three points shows two stripes
 
 1. On Right Pan add points at 400 s, 420 s and 440 s. Zoom to the farthest level.
-2. **Pass:** two short stripes, one where the 400 s and 420 s boxes overlap and one where the 420 s and 440 s boxes overlap, with a gap between them: not one long stripe.
+2. **Pass:** around 400–440 s, two short stripes, one where the 400 s and 420 s boxes overlap and one where the 420 s and 440 s boxes overlap, with a gap between them: not one long stripe. (The points from cases 40–44 show one long stripe of their own around 300–350 s.)
 3. Zoom in one level at a time.
 4. **Pass:** the two stripes narrow at the next level, and are gone at the one after (the boxes no longer reach each other).
 
@@ -765,10 +765,10 @@ T-029: wherever boxes on a lane overlap at the current zoom, an amber stripe run
   - The release is judged as one last move, so an event lands where the button is let go even when no move got there (the pointer was below the rows or above the canvas), still stopping at the boundary; a release within 2 px of the press, with no move between, is still a click. After the release, a move changes nothing and a second release does nothing. The stage's `pointerupoutside` passes the release point, checked by hand in case 33 step 7: released below the rows and above the canvas, where no move got there. Over the channel list (case 31 step 3, case 33 step 5) the moves already reach the drag, so those steps can't tell whether `pointerup` passes it.
   - A clamp that throws (a data bug, such as an event time that isn't a number) stops the drag where the last move left it, logs once with the event's and channel's ids, and the release cleans up as usual, without moving it, and still clears the drag flag. On a lane without spans, a point's stored time or pointer that isn't a number does the same, instead of storing NaN.
 - The layers (T-029; `laneLayers.spec.ts`, `useEventBoxes.layers.spec.ts` with the real boxes, text measuring and icon loads stubbed, and `laneLayers.contract.spec.ts`, which reads `AstrosPixiView.vue`):
-  - The overlap stretches come from one sort of the boxes' ends and a sweep: boxes that only touch don't overlap, in either order given, also where one ends as another starts under a third; a stretch's boxes are in time order (by start, not by where the box begins on screen), ties in the order given; a box with no width, a right before its left, or a left or right that isn't a finite number covers nothing. A thousand boxes in a chain give 999 stretches. Stretches that touch join into one stripe; `stretchAt` takes a stretch's left end and not its right.
-  - The default order: a bar under a point whatever their times, the earlier of two of a kind below, and a tie above (the newer box on top). A new box goes directly above the topmost box it doesn't go below, scanning from the top, so a raised box keeps its place, and a later point goes above it even when it's earlier than one below. A box an edit replaced goes in by the default order, not by where the old box was.
-  - The stripes graphic is the row's second child, directly above the background and under anything already on the row, takes no pointer events, is one per lane, stays when the lane's last box goes, and is destroyed with the lane; a channel removed and added back gets a new one. Each stripe is drawn amber, 5 px tall from y 0. The stretches are worked out again on an add, a remove, a zoom, a replaced box, a bar rebuilt in place and every drag move; the graphic is redrawn only when a stripe changes.
-  - Raising a box puts it directly above the topmost other box, so a child above the boxes stays above them; the top box stays put; an unknown event or lane does nothing. A zoom keeps a raised order. A drag raises its box once it moves past 2 px (also on the move a throwing clamp stops), and a 2 px press and release leaves the order alone. The view raises an event added or edited in the dialog, after its box is added or rebuilt, and adds a loaded channel's events without raising them.
+  - The overlap stretches come from one sort of the boxes' ends and a sweep: boxes that only touch don't overlap, in either order given, also where one ends as another starts under a third; a stretch's boxes are in time order (by start, not by where the box begins on screen), ties in the order given; a box with no width, a right before its left, or a left or right that isn't a finite number covers nothing. A thousand boxes in a chain give 999 stretches, and `stretchAt` finds each of them. Stretches that touch join into one stripe, and any gap, however narrow, keeps them apart; `stretchAt` takes a stretch's left end and not its right.
+  - The default order: a bar under a point whatever their times, the earlier of two of a kind below, and a tie above (the newer box on top). A new box goes directly above the topmost box it doesn't go below, scanning from the top, so a raised box keeps its place, and a later point goes above it even when it's earlier than one below. A new top box goes under a child already above the boxes. A box an edit replaced goes in by the default order, not by where the old box was.
+  - The stripes graphic is the row's second child, directly above the background and under anything already on the row, takes no pointer events, is one per lane, stays when the lane's last box goes, and is destroyed with the lane; a channel removed and added back gets a new one. Each stripe is drawn amber, 5 px tall from y 0. A lane whose first add threw after making its stripes graphic still loses it when its channel goes. The stretches are in the row's own pixels, wherever the timeline is scrolled; a box is taken as drawn, a widened bar's greyed-out tail included, and its edges are snapped to 1/1024 px, so boxes that only touch (points 1 s apart at the closest zoom, a span ending where the next starts) stay apart despite rounding. They are worked out again on an add, a remove, a zoom, a replaced box, a bar rebuilt in place and every drag move, a bar's end-handle drag included, and a stretch's ids change when a box joins it though its stripe doesn't; tied ids stay in the order the boxes were added, whatever the layer order. The graphic is redrawn only when a stripe changes, at either end.
+  - Raising a box puts it directly above the topmost other box, so a child above the boxes stays above them; the top box stays put; an unknown event or lane does nothing. A zoom keeps a raised order. A raise of a tracked box that isn't on its row is logged. A drag raises its box once it moves past 2 px (also on a move that stops the drag with a throw), a bar's end-handle drag included, and a 2 px press and release, a click on a bar or a middle-button pan across one leaves the order alone. A release whose move throws still ends the drag. The view raises an event added or edited in the dialog, after its box is added or rebuilt, and adds a loaded channel's events without raising them; nothing else in it raises.
 - The swap (T-025; `useEventConverter.spec.ts`, `scripter.spec.ts`):
   - Each direction keeps a span's times and gaps. GPIO → Maestro writes the target's channel number, `isServo: false` and the other fields at 0 / `null`. Maestro → GPIO keeps only the two gaps, even from a span whose position fields aren't 0. In a mixed lane each event converts by its own kind, and a GPIO span comes back unchanged after a swap there and back.
   - The map and every event object come back rewritten, not copied, so the timeline's boxes see the change. Through the store's `swapChannels` too, to an unused channel and when two lanes trade channels: the objects the timeline was handed are still the lane's, rewritten.

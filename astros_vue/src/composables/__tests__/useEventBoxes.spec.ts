@@ -213,10 +213,11 @@ describe('useEventBoxes', () => {
     });
 
     it('puts bars under the row’s point boxes, each kind in time order, so a point on a span’s end is on top', () => {
-      add(point('p1', 15));
-      add(span('s1', 10, 15));
+      // each kind added later-first, so the order is the default's, not the adds'
       add(point('p2', 40));
       add(span('s2', 20, 30));
+      add(point('p1', 15));
+      add(span('s1', 10, 15));
 
       expect(rowOrder()).toEqual(['background', 'stripes', 's1', 's2', 'p1', 'p2']);
     });
