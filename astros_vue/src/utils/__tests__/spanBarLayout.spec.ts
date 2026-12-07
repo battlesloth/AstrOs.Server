@@ -1,8 +1,22 @@
 import { describe, it, expect } from 'vitest';
-import { limitLines, spanBandY, spanBarGeometry, spanBarParts } from '@/utils/spanBarLayout';
+import {
+  SPAN_HANDLE_WIDTH,
+  SPAN_MIN_WIDTH,
+  limitLines,
+  spanBandY,
+  spanBarGeometry,
+  spanBarParts,
+} from '@/utils/spanBarLayout';
 
 // 600 s timeline; 36000 px is the closest zoom (60 px/s), 1500 px the farthest (2.5 px/s).
 const DURATION_S = 600;
+
+describe('the bar’s widths', () => {
+  it('has an 8 px handle inside each end, around the 40 px icon zone: at least 56 px', () => {
+    expect(SPAN_HANDLE_WIDTH).toBe(8);
+    expect(SPAN_MIN_WIDTH).toBe(56);
+  });
+});
 
 describe('spanBarGeometry', () => {
   it.each([
@@ -22,10 +36,10 @@ describe('spanBarGeometry', () => {
   it.each([
     // at the closest zoom (60 px/s): span, drawn width, start, end
     ['5 s', 300, 10, 15],
-    ['0.67 s (exactly 40 px)', 40, 10, 10 + 40 / 60],
-    ['0.4 s', 40, 10, 10.4],
-    ['0.1 s', 40, 10, 10.1],
-  ])('a %s span is drawn %i px wide, never narrower than 40 px', (_case, width, start, end) => {
+    ['0.93 s (exactly 56 px)', 56, 10, 10 + 56 / 60],
+    ['0.9 s', 56, 10, 10.9],
+    ['0.1 s', 56, 10, 10.1],
+  ])('a %s span is drawn %i px wide, never narrower than 56 px', (_case, width, start, end) => {
     expect(spanBarGeometry(start, end, 36000, DURATION_S).width).toBeCloseTo(width, 6);
   });
 
@@ -35,12 +49,12 @@ describe('spanBarGeometry', () => {
   });
 
   it('a short span ending at 600 s is drawn on past the timeline edge', () => {
-    // 0.5 s at 2.5 px/s is 1.25 px, drawn 40 px: the extra width all lies
+    // 0.5 s at 2.5 px/s is 1.25 px, drawn 56 px: the extra width all lies
     // past the edge, in the room the timeline scrolls past its end
     // (TIMELINE_END_OVERSCROLL, timelineScroll.spec.ts).
     const { x, width, spanWidth } = spanBarGeometry(599.5, 600, 1500, DURATION_S);
     expect(x + spanWidth).toBe(1500);
-    expect(x + width).toBeCloseTo(1538.75, 6);
+    expect(x + width).toBeCloseTo(1554.75, 6);
   });
 
   it('a span starting at 0 s is not centred on its start, as a point box is', () => {
@@ -50,38 +64,44 @@ describe('spanBarGeometry', () => {
   it('an end before the start (only a hand edit makes one) has no length, and is drawn at the minimum', () => {
     const geometry = spanBarGeometry(15, 10, 36000, DURATION_S);
     expect(geometry.spanWidth).toBe(0);
-    expect(geometry.width).toBe(40);
+    expect(geometry.width).toBe(56);
     expect(geometry.x).toBe(900);
   });
 
   it('an end that isn’t a number has no length, and is drawn at the minimum', () => {
     const geometry = spanBarGeometry(10, NaN, 36000, DURATION_S);
     expect(geometry.spanWidth).toBe(0);
-    expect(geometry.width).toBe(40);
+    expect(geometry.width).toBe(56);
   });
 });
 
+// The contents sit between the handles (T-028): the divider at x 48, shown
+// from 64 px, where it is 8 px clear of the end handle; the summary from x
+// 56, 8 px clear of the divider, ending 8 px clear of the end handle.
 describe('spanBarParts', () => {
   it.each([
     // width, divider, summary width (0: none)
-    [40, false, 0],
-    [47.9, false, 0],
-    [48, true, 0],
-    [79.9, true, 0],
-    [80, true, 24],
-    [300, true, 244],
+    [56, false, 0],
+    [63.9, false, 0],
+    [64, true, 0],
+    [95.9, true, 0],
+    [96, true, 24],
+    [300, true, 228],
   ])('a %f px bar: divider %s, summary %f px wide', (width, divider, textWidth) => {
     const parts = spanBarParts(width);
     expect(parts.divider).toBe(divider);
     expect(parts.text?.width ?? 0).toBeCloseTo(textWidth, 6);
   });
 
-  it('the summary starts after the icon zone, padded', () => {
-    expect(spanBarParts(300).text?.x).toBe(48);
-  });
+  it.each([96, 300])(
+    'a %f px bar’s summary starts at x 56, after the handle, the icon zone and the padding',
+    (width) => {
+      expect(spanBarParts(width).text?.x).toBe(56);
+    },
+  );
 
   it('a bar too narrow for the summary has no text place at all', () => {
-    expect(spanBarParts(79.9).text).toBeNull();
+    expect(spanBarParts(95.9).text).toBeNull();
   });
 });
 

@@ -28,13 +28,26 @@ const DRAG_THRESHOLD_PX = 2;
 // timeline pan's hasDragged does.
 const DRAG_FLAG_CLEAR_MS = 50;
 
-// What a press drags: a point box, or a bar by its body or an edge.
+// What a press drags: a point box, or a bar by its body or a handle.
 type DragTarget =
   | { kind: 'point'; box: PixiChannelEvent; channelId: string }
-  | { kind: 'span'; box: PixiSpanEvent; channelId: string; mode: SpanDragMode; fromEnd: number };
+  | {
+      kind: 'span';
+      box: PixiSpanEvent;
+      channelId: string;
+      mode: SpanDragMode;
+      // the span's true end at the press
+      fromEnd: number;
+      // where the dragged edge starts from: the start for 'start'; for
+      // 'end', the end handle's place, which on a widened bar is its drawn
+      // end, past the true end (T-028); unused for 'body'
+      edgeFrom: number;
+    };
 
 // A drag in progress: where it started, and what was there at the press.
-// Every move is judged from the press, so dragging back undoes it.
+// Every move is judged from the press, so dragging back undoes it, except a
+// widened bar's end handle: its first move takes the span's end to the
+// handle's drawn place, and dragging back returns it there (T-028).
 type BoxDrag = DragTarget & {
   startX: number;
   fromTime: number;
@@ -125,7 +138,7 @@ export function useEventBoxes(
 
   // A bar drags on a left press only, so a middle-button press goes on to
   // the timeline and pans it, as it did before bars could be dragged. Where
-  // the press lands picks the drag: its body, or an edge (spanDragMode).
+  // the press lands picks the drag: its body, or a handle (spanDragMode).
   const onSpanPointerDown = (
     event: FederatedPointerEvent,
     bar: PixiSpanEvent,
@@ -137,7 +150,11 @@ export function useEventBoxes(
     // NaN for a span an edit is turning into a point (endTime null): the
     // drag's clamp then throws, and the drag stops.
     const fromEnd = bar.scriptEvent.endTime ?? NaN;
-    startDrag(event, { kind: 'span', box: bar, channelId, mode, fromEnd });
+    // A widened bar's end jumps to its handle with the first move past the
+    // threshold, then follows the pointer (Jeff, option A). Read once here:
+    // the drawn end moves as the drag lays the bar out again.
+    const edgeFrom = mode === 'end' ? bar.drawnEndS() : bar.scriptEvent.time;
+    startDrag(event, { kind: 'span', box: bar, channelId, mode, fromEnd, edgeFrom });
     bar.cursor = mode === 'body' ? 'grabbing' : 'ew-resize';
     event.stopPropagation();
   };
@@ -307,7 +324,8 @@ export function useEventBoxes(
 
     // Update positions of all event boxes based on current timeline width.
     // A point box's position is its centre (thanks to pivot); a bar starts
-    // at its span's start and is resized to its length, but at least 40 px.
+    // at its span's start and is resized to its length, but at least
+    // SPAN_MIN_WIDTH.
     events.forEach((event) => {
       if (event instanceof PixiSpanEvent) {
         event.updatePosition(TIMELINE_WIDTH.value);
@@ -396,7 +414,8 @@ export function useEventBoxes(
   }
 
   // A body drag moves the whole span with its stored length; an edge drag
-  // moves that edge, never making the span shorter than its larger gap.
+  // moves that edge from where its handle was at the press, never making the
+  // span shorter than its larger gap.
   function moveSpan(d: Extract<BoxDrag, { kind: 'span' }>, deltaS: number) {
     const bar = d.box;
     const event = bar.scriptEvent;
@@ -418,8 +437,7 @@ export function useEventBoxes(
       );
       const gaps = (event.event ?? {}) as SpanGaps;
       const minLengthS = spanEdgeMinLengthS(gaps.minGapMs, gaps.maxGapMs);
-      const from = d.mode === 'start' ? d.fromTime : d.fromEnd;
-      const time = clampSpanEdge(atPress, event.id, d.mode, from + deltaS, minLengthS);
+      const time = clampSpanEdge(atPress, event.id, d.mode, d.edgeFrom + deltaS, minLengthS);
       if (d.mode === 'start') event.time = time;
       else event.endTime = time;
     }

@@ -12,6 +12,8 @@ import {
   type PointData,
 } from 'pixi.js';
 import {
+  SPAN_HANDLE_WIDTH,
+  SPAN_ICON_ZONE_END,
   SPAN_ICON_ZONE_WIDTH,
   spanBandY,
   spanBarGeometry,
@@ -25,9 +27,11 @@ import { wrapText } from './helpers';
 // mockup option A). The icon zone holds the random glyph and the
 // channel-type icon, the summary is written out beside it, and a bar on a
 // servo lane shades its min–max position range in the zone, behind the
-// icons. A bar is at least as wide as its icon zone; past a shorter span's
-// true end it is greyed out. A press drags the span's body, or resizes it
-// from an edge zone (T-024); useEventBoxes runs the drag.
+// icons. Every bar has an 8 px handle inside each end, and is at least as
+// wide as its two handles and the icon zone between them (T-028; layers
+// spec § 1); past a shorter span's true end it is greyed out. A press drags
+// the span's body, or resizes it by a handle (T-024, T-028); useEventBoxes
+// runs the drag.
 
 export interface PixiSpanEventOptions {
   // Only a span gets a bar (isSpanEvent).
@@ -61,6 +65,13 @@ const BAND_FILL_ALPHA = 0.18;
 const BAND_LINE_ALPHA = 0.7;
 // Vertical inset of the band and divider, clear of the 2 px border.
 const INSET = 4;
+// The inside of the 2 px border, which is centred on the bar's edges.
+const BORDER_INSIDE = 1;
+// The handles (T-028; the layers mockup's look): a light strip with a grip
+// of two 1 px lines.
+const HANDLE_COLOR = 0xc9d3df;
+const GRIP_COLOR = 0x556070;
+const GRIP_LENGTH = 20;
 // Icons: a white tint leaves an SVG's own white fill and black outline.
 const NO_TINT = 0xffffff;
 const GPIO_HIGH_TINT = 0x00e500;
@@ -98,6 +109,8 @@ export class PixiSpanEvent extends Container {
   private background!: Graphics;
   private band: Graphics | null = null;
   private divider!: Graphics;
+  private endHandle!: Graphics;
+  private trueEnd!: Graphics;
   private icons!: Container;
   private summaryText!: Text;
 
@@ -134,20 +147,37 @@ export class PixiSpanEvent extends Container {
     });
   }
 
-  // The drawn width last laid out: at least SPAN_ICON_ZONE_WIDTH, so wider
-  // than a short span (see spanBarGeometry). Not the span's length.
+  // The drawn width last laid out: at least SPAN_MIN_WIDTH, so wider than a
+  // short span (see spanBarGeometry). Not the span's length.
   get boxWidth(): number {
     return this.laidOutWidth;
   }
 
   /**
-   * What a press at `global` would drag: the start or end edge of a span 40
-   * px or wider on screen, or its body. Judged on the span's own width as
-   * last laid out, not the drawn width (spanDragMode), so a widened bar
-   * moves whole, greyed-out part included.
+   * What a press at `global` would drag: the start edge on the start handle,
+   * the end edge on the end handle, or the body between them. Judged on the
+   * drawn width as last laid out (spanDragMode), so a widened bar's end
+   * handle is at its drawn end, and everything between the handles, the
+   * greyed-out part included, is body (T-028).
    */
   dragModeAt(global: PointData): SpanDragMode {
-    return spanDragMode(this.toLocal(global).x, this.laidOutSpanWidth);
+    return spanDragMode(this.toLocal(global).x, this.laidOutWidth);
+  }
+
+  /**
+   * The time at the bar's drawn right edge, as last laid out: the span's end,
+   * unless the bar is drawn widened past it, when it's the start plus the
+   * drawn width at the current scale. Where a widened bar's end handle takes
+   * the span's end when dragged (useEventBoxes; T-028, Jeff's option A).
+   * NaN when that isn't a finite number (bad stored data, a timeline width
+   * of 0), so the drag's clamp stops the drag and logs it.
+   */
+  drawnEndS(): number {
+    const { time, endTime } = this.scriptEvent;
+    const widened = this.laidOutSpanWidth < this.laidOutWidth;
+    const pxPerS = this.timelineWidth / this.options.timelineDurationSeconds;
+    const end = !widened && endTime != null ? endTime : time + this.laidOutWidth / pxPerS;
+    return Number.isFinite(end) ? end : NaN;
   }
 
   /**
@@ -235,9 +265,13 @@ export class PixiSpanEvent extends Container {
 
     this.divider = new Graphics({ label: 'divider' });
     this.divider
-      .moveTo(SPAN_ICON_ZONE_WIDTH, INSET)
-      .lineTo(SPAN_ICON_ZONE_WIDTH, this.boxHeight - INSET)
+      .moveTo(SPAN_ICON_ZONE_END, INSET)
+      .lineTo(SPAN_ICON_ZONE_END, this.boxHeight - INSET)
       .stroke({ width: 1, color: DIVIDER_COLOR });
+
+    const startHandle = this.makeHandle('start-handle');
+    this.endHandle = this.makeHandle('end-handle');
+    this.trueEnd = new Graphics({ label: 'true-end' });
 
     this.icons = new Container({ label: 'icons' });
     this.loadIcons();
@@ -250,10 +284,20 @@ export class PixiSpanEvent extends Container {
     this.summaryText.y = TEXT_TOP;
 
     // The extension goes under the background, so the border stays dark
-    // all the way round.
+    // all the way round. The handles go over both, so a widened bar's end
+    // handle shows at full strength over the greyed-out part. The true-end
+    // line goes over the handles, which would hide it on a span under 8 px
+    // on screen or 48–55 px; the icons stay over it.
     this.addChild(this.extension, this.background);
     if (this.band) this.addChild(this.band);
-    this.addChild(this.divider, this.icons, this.summaryText);
+    this.addChild(
+      this.divider,
+      startHandle,
+      this.endHandle,
+      this.trueEnd,
+      this.icons,
+      this.summaryText,
+    );
 
     const { x, width, spanWidth } = this.geometry();
     this.x = x;
@@ -282,14 +326,19 @@ export class PixiSpanEvent extends Container {
     this.background.clear();
     if (spanWidth > 0) this.background.rect(0, 0, spanWidth, this.boxHeight).fill(BOX_COLOR);
     this.background.rect(0, 0, width, this.boxHeight).stroke({ width: 2, color: BORDER_COLOR });
+
+    this.trueEnd.clear();
+    this.trueEnd.visible = widened;
     if (widened) {
-      this.background
+      this.trueEnd
         .moveTo(spanWidth, 0)
         .lineTo(spanWidth, this.boxHeight)
         .stroke({ width: 2, color: BORDER_COLOR });
     }
 
     this.drawBand();
+
+    this.endHandle.x = width - SPAN_HANDLE_WIDTH;
 
     this.divider.visible = parts.divider;
 
@@ -307,8 +356,9 @@ export class PixiSpanEvent extends Container {
 
   // The servo's min–max position range, 100 % at the top, in the icon zone
   // behind the icons, so the summary stays clear of it (Jeff, 2026-12-04):
-  // from inside the left border to the zone's edge, where the divider is,
-  // or inside the right border on a bar at its minimum width.
+  // across the zone, from the start handle to where the divider is. A bar
+  // is never narrower than its two handles and the zone, so this holds at
+  // every width.
   private drawBand() {
     if (!this.band) return;
     this.band.clear();
@@ -320,8 +370,8 @@ export class PixiSpanEvent extends Container {
       INSET,
       this.boxHeight - 2 * INSET,
     );
-    const start = 1;
-    const end = Math.min(SPAN_ICON_ZONE_WIDTH, this.boxWidth - 1);
+    const start = SPAN_HANDLE_WIDTH;
+    const end = SPAN_ICON_ZONE_END;
     if (!y) return;
 
     this.band
@@ -335,8 +385,31 @@ export class PixiSpanEvent extends Container {
       .stroke({ width: 1, color: BAND_COLOR, alpha: BAND_LINE_ALPHA });
   }
 
+  // An 8 px handle inside one end of the bar (T-028): filled the bar's full
+  // height inside the border, with a grip of two 1 px lines centred on the
+  // fill. The start handle's fill starts at BORDER_INSIDE, inside the left
+  // border; the end handle's ends at SPAN_HANDLE_WIDTH - BORDER_INSIDE,
+  // inside the right border, which is centred on the bar's edge at x
+  // SPAN_HANDLE_WIDTH in the handle's own space. layout() places the end
+  // handle.
+  private makeHandle(label: 'start-handle' | 'end-handle'): Graphics {
+    const handle = new Graphics({ label });
+    const left = label === 'start-handle' ? BORDER_INSIDE : 0;
+    const width = SPAN_HANDLE_WIDTH - BORDER_INSIDE;
+    const centre = left + width / 2;
+    const top = this.boxHeight / 2 - GRIP_LENGTH / 2;
+    handle.rect(left, BORDER_INSIDE, width, this.boxHeight - 2 * BORDER_INSIDE).fill(HANDLE_COLOR);
+    handle
+      .moveTo(centre - 1, top)
+      .lineTo(centre - 1, top + GRIP_LENGTH)
+      .moveTo(centre + 1, top)
+      .lineTo(centre + 1, top + GRIP_LENGTH)
+      .stroke({ width: 1, color: GRIP_COLOR });
+    return handle;
+  }
+
   private loadIcons() {
-    const centre = SPAN_ICON_ZONE_WIDTH / 2;
+    const centre = SPAN_HANDLE_WIDTH + SPAN_ICON_ZONE_WIDTH / 2;
     const glyphY = this.boxHeight * 0.32;
     const channelY = this.boxHeight * 0.68;
 

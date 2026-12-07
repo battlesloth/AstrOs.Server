@@ -2,16 +2,23 @@
 // .docs/specs/20261022-0748-random-span-events-design.md § The bar).
 // Pure, so it is unit-tested; PixiSpanEvent draws what it returns.
 
-// The left zone holding the random glyph and the channel-type icon.
+// The zone holding the random glyph and the channel-type icon, just inside
+// the start handle.
 export const SPAN_ICON_ZONE_WIDTH = 40;
-// A bar is never drawn narrower than its icon zone, so a short span can be
-// seen, clicked and told apart from a point (Jeff, 2026-12-04). It must not
-// exceed the icon zone: PixiSpanEvent lays the divider and summary out
-// against the drawn width, so on a wider minimum they would run past the
-// greyed-out true end. (The icons and a servo's band stay in the zone,
-// whatever the minimum.)
-export const SPAN_MIN_WIDTH = SPAN_ICON_ZONE_WIDTH;
-// Space between the summary and the icon zone, and the bar's right edge.
+// The handle drawn inside each end of every bar, and its hit zone
+// (spanRules' SPAN_EDGE_ZONE_PX), at every size (T-028).
+export const SPAN_HANDLE_WIDTH = 8;
+// Where the icon zone ends and the divider sits.
+export const SPAN_ICON_ZONE_END = SPAN_HANDLE_WIDTH + SPAN_ICON_ZONE_WIDTH;
+// A bar is never drawn narrower than its two handles around the icon zone,
+// so a short span can be seen, grabbed by either end and told apart from a
+// point (Jeff, 2026-12-04 and 2026-12-05). PixiSpanEvent lays the divider
+// and summary out against the drawn width, so on a widened bar they would
+// run past the greyed-out true end; spanBarParts shows neither at the
+// minimum.
+export const SPAN_MIN_WIDTH = SPAN_HANDLE_WIDTH + SPAN_ICON_ZONE_WIDTH + SPAN_HANDLE_WIDTH;
+// Space between the summary and the divider, and the end handle; also the
+// divider's clearance from the end handle, which sets its 64 px threshold.
 const SPAN_TEXT_PADDING_X = 8;
 // Narrower than this, the summary is hidden rather than cut to "...".
 const SPAN_MIN_TEXT_WIDTH = 24;
@@ -26,10 +33,12 @@ export interface SpanBarGeometry {
   spanWidth: number;
 }
 
-// Which parts of the bar fit at a width. The icon zone always does.
+// Which parts of the bar fit at a width. The handles and the icon zone
+// always do.
 export interface SpanBarParts {
-  // The line between the icon zone and the rest, from 48 px (the zone plus
-  // the text padding); at the minimum width it would sit on the right border.
+  // The line between the icon zone and the rest, at SPAN_ICON_ZONE_END, from
+  // 64 px (8 px clear of the end handle); at the minimum width it would sit
+  // on the end handle.
   divider: boolean;
   // Where the summary goes, or null when it doesn't fit.
   text: { x: number; width: number } | null;
@@ -53,10 +62,10 @@ export function spanBarGeometry(
 }
 
 export function spanBarParts(width: number): SpanBarParts {
-  const textX = SPAN_ICON_ZONE_WIDTH + SPAN_TEXT_PADDING_X;
-  const room = width - textX - SPAN_TEXT_PADDING_X;
+  const textX = SPAN_ICON_ZONE_END + SPAN_TEXT_PADDING_X;
+  const room = width - textX - SPAN_TEXT_PADDING_X - SPAN_HANDLE_WIDTH;
   return {
-    divider: width >= textX,
+    divider: width >= SPAN_ICON_ZONE_END + SPAN_TEXT_PADDING_X + SPAN_HANDLE_WIDTH,
     text: room >= SPAN_MIN_TEXT_WIDTH ? { x: textX, width: room } : null,
   };
 }

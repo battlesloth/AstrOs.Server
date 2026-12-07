@@ -1,6 +1,6 @@
 # T-028: Give every span bar a handle at each end, at every size
 
-<!-- File: .docs/tasks/T-028-span-handles-every-size.md. Branch: feature/T-028-span-handles-every-size. PR title: "T-028: Give every span bar a handle at each end, at every size". -->
+<!-- File: .docs/tasks/completed/T-028-span-handles-every-size.md. Branch: feature/T-028-span-handles-every-size. PR title: "T-028: Give every span bar a handle at each end, at every size". -->
 
 ## Context
 
@@ -98,10 +98,10 @@
 
 ## Acceptance criteria
 
-- [ ] Every bar shows a handle inside each end, at both zoom extremes, the widened bars included.
-- [ ] The tests above pass, and the T-024 tests that pinned body-drag-only are replaced, not deleted.
-- [ ] By hand: the QA handles case and the rewritten case 32 pass at the farthest and the closest zoom.
-- [ ] The random-span spec's T-028 lines are rewritten.
+- [x] Every bar shows a handle inside each end, at both zoom extremes, the widened bars included.
+- [x] The tests above pass, and the T-024 tests that pinned body-drag-only are replaced, not deleted.
+- [x] By hand: the QA handles case and the rewritten case 32 pass at the farthest and the closest zoom.
+- [x] The random-span spec's T-028 lines are rewritten.
 
 ## Out of scope
 
@@ -116,3 +116,34 @@
 - `npx vitest run`.
 - Headless probe (as T-024's): at the farthest zoom, a span [10, 12] dragged by its end handle lands at the expected end, and no errors appear in the console.
 - By hand: the QA cases above. After each drag, save and reload: the times are unchanged and the API returns no 400.
+
+## Implementation checklist
+
+<!-- Added when work STARTS, not at authoring time. Check off + commit as work proceeds. -->
+
+- [x] Tests first (RED):
+  - `spanRules.spec.ts`: `spanDragMode`'s handles at widths 56 and 300 and the bad widths, replacing the "under 40 px is body-drag only" block.
+  - `spanBarLayout.spec.ts`: `SPAN_MIN_WIDTH` 56, the `spanBarParts` table, and the geometry rows that pin the 40 px minimum.
+  - `timelineScroll.spec.ts`: 72 px.
+  - `pixiSpanEvent.spec.ts`: the handles, icons at x 28, the band from 8 to 48, `drawnEndS()`, `dragModeAt` on a widened bar, and the rows that pin 40 px.
+  - `useEventBoxes.spec.ts`: the handle drags at the farthest zoom, the drawn end read at the press, the closest zoom unchanged, and the hand-edited span.
+- [x] `spanBarLayout.ts`: `SPAN_HANDLE_WIDTH`, `SPAN_MIN_WIDTH` 56 and its comment, and `spanBarParts`. Also exports `SPAN_ICON_ZONE_END` (48), where the divider and the band's end are, so the bar draws them where `spanBarParts` counts them.
+- [x] `spanRules.ts`: `SPAN_EDGE_ZONE_PX = SPAN_HANDLE_WIDTH`, and `spanDragMode`'s new rule and doc comment (a width that isn't a finite number above 0 is all body, `Infinity` included).
+- [x] `PixiSpanEvent`: the handles, the icons, band and divider moved in, `dragModeAt` on the drawn width, `drawnEndS()`, and the comments. Each handle's fill sits inside the 2 px border, with the grip's two lines centred on the fill. From the per-commit review: the opaque handles hid the true-end line on a span under 8 px on screen (under the start handle) or 48–55 px (under the end handle, with all the greyed-out part), so the line now has its own layer (`'true-end'`) over the handles and under the icons, keeping T-023's true-end mark. It is drawn as before, but it now crosses the servo band, which used to cover it. My call within the spec's "exact look of the handles"; for Jeff to judge in the walk.
+- [x] `useEventBoxes`: `edgeFrom` set at the press, and used by `moveSpan`'s edge drag.
+- [x] `timelineScroll.ts`: the overscroll comment (72 px).
+- [x] The random-span spec's T-028 lines rewritten (§ The bar, § Interaction, § Left to the builder), and the overscroll line. Swept beyond the diff: `PLAN.md`'s Backlog numbers (56 → 72 px, 616 → 622 s, 40 → 56 px) and T-030's quote of the accepted note. From the pre-push review: the Backlog item that was marked "For T-028" (build the bar's children once) retargeted, as T-028 left it; the accepted note's attribution says Jeff accepted it of the 40 px bar; the icon zone sits just inside the start handle; the layers spec says § 1 is built.
+- [x] QA plan: case 32 rewritten, and the handles case added (case 39, under a new "Span handles" section). Swept: case 22 (the handles, and case 19's end handle showing past its point), case 25, case 23 (the widths, the 64/96 px thresholds, which bars a point box hides at each zoom level, recomputed for 56 px bars), cases 31 and 34 (press between the handles), case 34's fail list, the T-023 and T-024 intros, and the edge-case notes.
+- [x] Gates (format, lint, prettier check, build, full Vue suite) and the per-commit review. Vue suite: 85 files, 1,675 tests. Mutation-checked: 16 mutations, all caught. Review: no Critical. Important, fixed: the handles hid the true-end line (above); two coverage counts in case 23 step 6 were a zoom level early; cases 31 and 34 still pressed "the bar" where a handle now resizes. Minor, fixed: a stale "dragging back undoes it" comment, `Infinity` as a width, a test that a span stored shorter than its gaps goes back to its own length by the end handle, the closest-zoom test moved out of the farthest-zoom group and made to check the drawn end is asked, the stand-in's comment, a write-only field, and two QA nits.
+- [x] Headless probe: at the farthest zoom, a span [10, 12] dragged by its end handle lands at the expected end, and no console errors appear. 2026-12-07, Playwright against the dev server and the built API (T-027's QA script, its 10–15 s servo span, whose drawn end at 2.5 px/s is 32.4 s, as [10, 12]'s; nothing saved). The cursor shows 8 px resize zones at both ends of the 300 px bar at the closest zoom and of the 56 px bar at the farthest, the end one at the drawn end. A 2 px drag changes nothing; 3 px puts the end at 33.6 s, kept on release. No console errors, no HTTP errors. Screenshots at both zooms show the handles and grips. Re-run after the review fixes: the same.
+- [x] Pre-push review (`/pr-review-toolkit:review-pr`), 2026-12-07: five agents on the full branch. No Critical or Important finding. Fixed:
+  - `drawnEndS()` returns NaN for anything that isn't a finite number, so the drag stops and logs it. A timeline width of 0 gave Infinity, which the clamp lets through by design; a string start gave a string, which the clamp already refused (defence in depth there). Neither input can be reached today.
+  - Test gaps, each mutation-checked (9 of 9 caught; the NaN tests were watched failing first): the divider's place at x 48; the true-end line shown again after a zoom out (the test helper read the layer's line even when hidden); the band after a re-layout (back in the zoom tests); the bar laid out again after each handle move; a handle drag landing at the release; the end near 600 s; a NaN drawn end; the drawn end read at the press, not the first move. New `useEventBoxes.realBar.spec.ts` runs the real bar through the composable: an end-handle drag, a release with no move, a zoom before the press, and a null end.
+  - Docs: case 39 gains the nudge on a widened end handle and the 3 px leftward drag that grows the span, for Jeff to judge (option A), after the start-handle and body steps, so those still run on a short span; case 34 checks the End too; case 31's canvas width (about 1770 px); the QA intro gains T-028, and the Span handles section moves before the edge-case notes; comment and test-name fixes (everything between the handles, the greyed-out part included, is body, in the spec's own words, swept on a second round; 15 px/s; the handle colour).
+  - Backlog: a zoom mid-drag (worse with option A), a drag outliving its button, a half-drawn bar after a failed re-layout, the drag's catch covering the redraw, a stopped drag shown only in the console, and three small type notes.
+  - Vue suite: 86 files, 1,688 tests.
+- [x] By hand with Jeff: the handles case and case 32, at the farthest and the closest zoom. 2026-12-07: the dev server on this branch, the built API on the `/tmp/astros-span-upgrade` copy (T-028 changes no API code; the modules were off serial, and no step uploads), the "T-024 QA" script (`s1796515Cub`), its digital lane CH 1 Relay. Every save answered `PUT /api/scripts 200`, no 400 in the API log, and each row read back as Jeff saw it.
+  - Case 39 passes. A 100–102 s span (Max 1.5) saved `1000|1020`, with handles, icons, divider and summary right at the closest zoom; at the farthest, drawn 56 px wide, greyed out, its true-end line over the start handle, the end handle at the drawn end, the cursors right (Jeff: "looks good"). The end-handle drag right jumped the end to the handle: `1000|1251`, not near 103.6. Dragged left as far as it goes, it stopped at the max gap: `1000|1015`. The start handle moved only the start (`990|1015`); a press on the greyed-out part moved the span whole, keeping its 2.5 s (`913|938`). At the closest zoom the end handle moved only the end (`913|939`). The integrity query printed nothing.
+  - Option A's leftward growth on a widened end handle (a small slip adds about 20 s at the farthest zoom): Jeff, "it's fucking fine". The sub-2 px nudge on a handle was too fiddly to do by hand (Jeff), so case 39 drops it; `useEventBoxes.spec.ts` pins it ("leaves the end alone on a 2 px press and release").
+  - Case 32 passes on CH 1 Relay's 0–10 s bar (25 px at the farthest zoom): both handles and the cursors; a press on the grey moved it whole, still 10 s (`73|173`); both handles at every level, the grey gone once the bar is wider than 56 px.
+  - After the walk, case 39's drag steps are rewritten to say what moves and which way, not pixel distances and predicted times (Jeff: "it's not like there are pixel grids on the screen"); exact times stay only where a stop decides them.
