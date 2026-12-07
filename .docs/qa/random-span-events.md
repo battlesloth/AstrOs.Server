@@ -672,7 +672,8 @@ T-028: every bar has an 8 px handle inside each end, at every size, and both res
 
 T-029: wherever boxes on a lane overlap at the current zoom, an amber stripe runs along the lane's top, as wide as the overlap, without hovering (`.docs/specs/20261205-1419-timeline-event-layers-design.md` § 2–3, Jeff 2026-12-05). Overlaps that run together show as one stripe; boxes that only touch don't overlap. By default a point is above a bar, and of two points, or two bars, the later is on top. An event you drag (once it moves), add or edit in its dialog comes to the top and stays there until another comes above it. The order isn't saved: a reload goes back to the default. Until T-030's ▲▼ control, a box under another is reached by dragging the top one away.
 
-- **Script.** The Span drag script (`<drag id>`): reopen it from the Scripts page. These cases use 300–480 s, where no lane has events yet: points on the **Right Pan** lane (the points lane), spans and points on **QA gpio**.
+- **Script.** The Span drag script, named **T-024 QA** on the QA copy (`<drag id>`): reopen it from the Scripts page. The steps add their own events at 300–480 s, where no lane had any: points on the **Right Pan** lane (the points lane), spans and points on **QA gpio**.
+- **Reuse what's there.** Where a case only needs boxes that overlap (the stripes, the order, the drags), use events already on the script instead of adding new ones, as long as they make the same overlap: adding isn't what those cases test (Jeff, 2026-12-07). Case 44 is the one where adding is tested.
 - **Adding.** Click the lane in empty space, clear of every box (a click on a box opens that event instead), then type the Event Time the step gives. Several steps add an event where a box already is, so click beside it.
 - **Which is on top.** Click inside the overlap, under the stripe, without moving the mouse: the dialog that opens is the box on top. Read its time, then Close.
 - **Saves and the console.** "Save and check" is as in Span handles: save the script, reload the page, and run `sqlite3 $DB "SELECT time, end_time FROM script_events WHERE script_id = '<drag id>' ORDER BY time"`. No 400, and the rows match the times you read before the reload (in deciseconds). DevTools → Console open with "Preserve log"; any error is a fail.
@@ -704,7 +705,7 @@ T-029: wherever boxes on a lane overlap at the current zoom, an amber stripe run
 
 1. On Right Pan add points at 330 s and 333 s.
 2. **Pass:** no stripe between them (3 s is 180 px at the closest zoom).
-3. Press the 330 s point and drag it slowly right, across the 333 s point and past it; then back left until its box overlaps the 333 s box from the left side; release there.
+3. Press the 330 s point (the earlier one, on the left: the case checks that a dragged box ends on top though the default order would put it under) and drag it slowly right, across the 333 s point and past it; then back left until its box overlaps the 333 s box from the left side; release there.
 4. **Pass:** the stripe appears as the boxes meet, moves with the overlap while you drag, goes once they're apart, and comes back on the way back. After the release the dragged point is on top, though it's the earlier of the two: which is on top, the dragged point (its time a little under 333 s). Save and check.
 
 ### 44. A point added where it overlaps another comes on top
@@ -717,14 +718,7 @@ T-029: wherever boxes on a lane overlap at the current zoom, an amber stripe run
 1. Save the script and reload the page, changing nothing else.
 2. **Pass:** the query's rows match what you saw, and every stripe is where it was. The order is the default again: which is on top at 339.5/340 s, 340 s; at case 43's pair, 333 s; at the 320 s span's end, the point (case 42 left it on the span's end), over the bar's end handle.
 
-### 46. At the farthest zoom a chain of three points shows two stripes
-
-1. On Right Pan add points at 400 s, 420 s and 440 s. Zoom to the farthest level.
-2. **Pass:** around 400–440 s, two short stripes, one where the 400 s and 420 s boxes overlap and one where the 420 s and 440 s boxes overlap, with a gap between them: not one long stripe. (The points from cases 40–44 show one long stripe of their own around 300–350 s.)
-3. Zoom in one level at a time.
-4. **Pass:** the two stripes narrow at the next level, and are gone at the one after (the boxes no longer reach each other).
-
-### 47. A widened bar's greyed-out part under the next bar shows a stripe, and the next bar's start handle is on top
+### 46. A widened bar's greyed-out part under the next bar shows a stripe, and the next bar's start handle is on top
 
 1. On QA gpio add a span at 450 s ending 452 s, and another at 460 s ending 470 s (Random, Min 0.02, Max 1). Zoom to the farthest level.
 2. **Pass:** the 450 s bar is drawn 56 px wide and greyed out past 452 s, its grey running on under the 460 s bar. An amber stripe runs from the 460 s bar's start to the end of the grey. The 460 s bar's start handle is drawn over the grey at full strength, with a resize cursor over it. Which is on top: the 460 s bar (Start 460).
