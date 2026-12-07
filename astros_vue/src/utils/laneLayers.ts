@@ -1,6 +1,8 @@
 // Where boxes on one lane of the timeline overlap at the current zoom, and the
 // order they go in by default (the timeline event layers spec, § 2 and § 3;
-// T-029). Pure: useEventBoxes gives it the lane's boxes and draws the result.
+// T-029), and the ▲▼ control's arithmetic (§ 4; T-030, below). Pure:
+// useEventBoxes gives it the lane's boxes and draws the result, and
+// useLayerControl places the control and picks the box to raise.
 
 /** A box on a lane as drawn at the current zoom. */
 export interface LaneBox {

@@ -69,6 +69,56 @@ describe('AstrosPixiView’s ▲▼ control and its rows', () => {
     );
   });
 
+  // The pointer's target, walked up: the control keeps its boxes (also where
+  // another stretch lies under it), a lane shows its overlap, anything else
+  // hides it.
+  it('walks up from the pointer’s target: the control, a lane, or neither', () => {
+    const walk = view.match(/function trackLayerHover\([^)]*\) \{(.*?)\} \/\/ A wheel zoom/)?.[1];
+    if (!walk) throw new Error('no trackLayerHover in AstrosPixiView.vue');
+
+    expect(walk).toContain(
+      'if (node instanceof PixiLayerControl) { layerControl.pointerOverControl(); return; }',
+    );
+    expect(walk).toContain(
+      'if (node instanceof PixiChannelEventRow) { layerControl.pointerOverLane(node.channelId, node.toLocal(global).x); return; }',
+    );
+    expect(walk).toMatch(/\} layerControl\.hide\(\); \}\); $/);
+  });
+
+  it('hides the control when the pointer leaves its lane’s row', () => {
+    expect(view).toContain(
+      "eventRow.on('pointerleave', () => layerControl.pointerLeftLane(channelId));",
+    );
+  });
+
+  // The control is an affordance: a throw in it is logged and hides it, and
+  // never stops an edit, a drag, Pixi's event dispatch or the ticker.
+  it('goes into the control through one guard on every way in that can show it, which logs and hides', () => {
+    const guard = view.match(
+      /function guardLayerControl\(what: string, run: \(\) => void\) \{(.*?)\} \/\/ /,
+    )?.[1];
+    if (!guard) throw new Error('no guardLayerControl in AstrosPixiView.vue');
+    expect(guard).toMatch(
+      /try \{ run\(\); \} catch \(error\) \{ console\.error\(.*\); layerControl\.hide\(\); \}/,
+    );
+
+    expect(view).toContain(
+      "(channelId) => guardLayerControl('follow a lane', () => layerControl.layersChanged(channelId))",
+    );
+    expect(view).toContain(
+      "onUp: () => guardLayerControl('raise a box', () => layerControl.cycle('up'))",
+    );
+    expect(view).toContain(
+      "onDown: () => guardLayerControl('raise a box', () => layerControl.cycle('down'))",
+    );
+    expect(view).toMatch(
+      /function trackLayerHover\([^)]*\) \{ guardLayerControl\('follow the pointer', \(\) => \{/,
+    );
+    expect(view).toMatch(
+      /function rehoverLayerControl\(.*?guardLayerControl\('follow the wheel', \(\) => \{/,
+    );
+  });
+
   it('hides the control before unmounting destroys the rows, then destroys it', () => {
     // to the function after it: its body holds `});` of its own
     const unmount = view.match(/onUnmounted\(\(\) => \{(.*?)\}\); function /)?.[1];

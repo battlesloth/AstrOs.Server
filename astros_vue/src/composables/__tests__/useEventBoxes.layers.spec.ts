@@ -768,6 +768,16 @@ describe('useEventBoxes: the layers on a lane', () => {
       expect(boxes.isDraggingEventBox()).toBe(false);
     });
 
+    it('says a drag is in progress from a left press on a bar to its release', () => {
+      add(span('s', 5, 8));
+
+      press('s', 400);
+      expect(boxes.isDraggingEventBox()).toBe(true);
+
+      boxes.endEventBoxDrag(400);
+      expect(boxes.isDraggingEventBox()).toBe(false);
+    });
+
     it('says no drag for a middle-button press on a bar, which pans the timeline instead', () => {
       add(span('s', 5, 8));
 

@@ -333,6 +333,12 @@ describe('layerControlX', () => {
       500,
     ],
     [
+      'centred on the visible part of a stretch past the left end, not on the whole stretch',
+      { left: 400, right: 700 },
+      { left: 500, right: 1500 },
+      558,
+    ],
+    [
       'centred on the visible part of a stretch past the right end, not on the whole stretch',
       { left: 900, right: 1300 },
       { left: 0, right: 1000 },

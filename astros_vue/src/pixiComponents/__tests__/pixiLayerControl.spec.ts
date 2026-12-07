@@ -127,7 +127,7 @@ describe('PixiLayerControl', () => {
         globalThis.dispatchEvent(new Event('pointerup'));
         pointer(at ? 'pointerup' : 'pointerupoutside', at, button);
       };
-      return { control, row, box, otherRow, heard, onUp, onDown, press, release };
+      return { control, row, box, otherRow, heard, onUp, onDown, pointer, press, release };
     }
 
     describe.each(['background', 'up', 'down'])('on the %s', (label) => {
@@ -239,6 +239,7 @@ describe('PixiLayerControl', () => {
 
       letGo(s);
       vi.runAllTimers();
+      expect(s.control.ownsPress).toBe(false);
       s.heard.length = 0;
       s.press(s.row);
       s.release(s.row);
@@ -281,17 +282,56 @@ describe('PixiLayerControl', () => {
       expect(s.control.ownsPress).toBe(true);
     });
 
-    it('lets go of a press when it is destroyed', () => {
+    it('lets go of a press, and takes its window listeners away, when it is destroyed', () => {
       const s = scene();
       s.press(part(s.control, 'up'));
+      const abort = vi.spyOn(AbortController.prototype, 'abort');
 
       s.control.destroy({ children: true });
 
       expect(s.control.ownsPress).toBe(false);
-      expect(() => {
-        globalThis.dispatchEvent(new Event('pointerup'));
-        vi.runAllTimers();
-      }).not.toThrow();
+      expect(abort).toHaveBeenCalledTimes(1);
+    });
+
+    // Input can come before a timer under load: a click on the lane while
+    // the let-go's task still waits.
+    it('a click on the lane before a release’s let-go has run is the lane’s', () => {
+      const s = scene();
+      s.press(part(s.control, 'up'));
+      s.release(part(s.control, 'up'));
+
+      s.press(s.row);
+      s.release(s.row);
+
+      expect(s.heard).toEqual(['row down 0', 'lanes down 0', 'row tap 0', 'lanes tap 0']);
+    });
+
+    // As a browser dispatches them: Pixi maps pointerdown in a capture
+    // listener on the canvas and pointerup in one on window, both added when
+    // the app starts. The control's window listeners are added during the
+    // press's own dispatch, which then bubbles up to window.
+    it('holds a press on ▲ let go on the lane, with the DOM events dispatched as a browser does', () => {
+      const s = scene();
+      const canvas = document.createElement('canvas');
+      document.body.appendChild(canvas);
+      let at: Container = part(s.control, 'up');
+      const mapDown = () => s.pointer('pointerdown', at, 0);
+      const mapUp = () => s.pointer('pointerup', at, 0);
+      canvas.addEventListener('pointerdown', mapDown, true);
+      globalThis.addEventListener('pointerup', mapUp, true);
+      try {
+        canvas.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        expect(s.control.ownsPress).toBe(true);
+
+        at = s.row;
+        canvas.dispatchEvent(new Event('pointerup', { bubbles: true }));
+
+        expect(s.heard).toEqual(['row tap 0, the control’s', 'lanes tap 0, the control’s']);
+      } finally {
+        canvas.removeEventListener('pointerdown', mapDown, true);
+        globalThis.removeEventListener('pointerup', mapUp, true);
+        canvas.remove();
+      }
     });
   });
 
@@ -378,7 +418,7 @@ describe('PixiLayerControl', () => {
       ).toEqual([WHITE, WHITE]);
     });
 
-    it('finds n wherever the translation puts it, even inside m’s digits', () => {
+    it('finds n wherever the translation puts it, even where m’s digits hold n', () => {
       const control = makeControl({ label: (n, m) => `${m} 中第 ${n}` });
 
       control.showIn(new Container(), 0, 2, 12);
@@ -392,6 +432,7 @@ describe('PixiLayerControl', () => {
       control.showIn(new Container(), 0, 2, 3);
 
       expect(labelTexts(control)).toEqual(['stack of 3', '', '']);
+      expect((part(control, 'label-before') as Text).style.fill).toBe(WHITE);
     });
 
     it('takes its text from scripter_view.layer_position in enUS', () => {

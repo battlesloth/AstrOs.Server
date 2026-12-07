@@ -44,7 +44,7 @@ export function useLayerControl(deps: {
   raiseEventBox: (channelId: string, eventId: string) => void;
   /** the lanes' visible x range, in row px */
   visibleLaneRange: () => LaneStripe;
-  /** a box drag or a timeline pan in progress */
+  /** a drag or a pan in progress (the view's: a box drag, a timeline pan, a scrollbar thumb) */
   isBusy: () => boolean;
   view: LayerControlView;
 }) {
@@ -122,10 +122,11 @@ export function useLayerControl(deps: {
 
   /**
    * A lane's boxes changed (an add, an edit, a delete, a drag or a raise):
-   * if the control is on that lane, it shows the stretch at the pointer's
-   * last x again, with the new n, m and place, or hides. A zoom moves that
-   * x, which is in row px, so after a wheel zoom the view hides the control
-   * and places it again from the pointer.
+   * if the control is on that lane, it shows the stretch at the last x the
+   * pointer had over it again, with the new n, m and place, or hides (as it
+   * does while busy). A zoom moves that x, which is in row px, so after a
+   * wheel zoom the view hides the control and places it again from the
+   * pointer.
    */
   function layersChanged(channelId: string) {
     if (shown?.channelId !== channelId) return;

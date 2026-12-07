@@ -94,7 +94,7 @@ describe('useLayerControl', () => {
     });
 
     // The way from the stack up to ▲ or ▼ crosses lane where no boxes overlap,
-    // since the control is wider than the stack (the probe's diagonal path).
+    // since the control is wider than the stack (a slanted path from the stack up to ▲).
     it('keeps the control over the lane under it, past the stack, on the way to ▲ or ▼', () => {
       lanes.ch1 = stack8s();
       control.pointerOverLane('ch1', 495);
@@ -315,7 +315,7 @@ describe('useLayerControl', () => {
       expect(ns).toEqual([1, 2, 3]);
     });
 
-    it('cycles only the boxes under the pointer: over A–B, B and A, never C', () => {
+    it('cycles only the boxes under the pointer: over A–B, A then B, never C', () => {
       lanes.ch1 = chain();
       control.pointerOverLane('ch1', 275);
 

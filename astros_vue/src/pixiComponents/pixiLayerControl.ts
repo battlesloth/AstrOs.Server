@@ -74,14 +74,18 @@ export class PixiLayerControl extends Container {
   private readonly before: Text;
   private readonly n: Text;
   private readonly after: Text;
-  // The press the control holds, from its pointerdown until just after the
-  // browser's pointerup (or pointercancel) is dispatched; aborting it takes
-  // the window listeners away.
+  // The press the control holds: from its pointerdown until a task after
+  // the browser's pointerup or pointercancel, at once at the next pointerdown
+  // anywhere, or on destroy. Aborting it takes the window listeners away.
   private heldPress: AbortController | null = null;
 
   constructor(options: {
     onUp: () => void;
     onDown: () => void;
+    /**
+     * The "n of m" text. It is also called with NaN for n, to find where n
+     * goes, so it must not choose its wording by n.
+     */
     label: (n: number, m: number) => string;
   }) {
     super({ label: 'layer-control' });
@@ -184,15 +188,15 @@ export class PixiLayerControl extends Container {
     this.heldPress?.abort();
     const press = new AbortController();
     this.heldPress = press;
-    const release = (letGoNow: boolean) => () => {
+    const letGo = () => {
       press.abort();
-      if (letGoNow) {
-        if (this.heldPress === press) this.heldPress = null;
-        return;
-      }
-      setTimeout(() => {
-        if (this.heldPress === press) this.heldPress = null;
-      }, 0);
+      if (this.heldPress === press) this.heldPress = null;
+    };
+    // The listeners stay until the let-go: a press that comes before its
+    // task runs (input can come before a timer) still lets go at once.
+    const release = (letGoNow: boolean) => () => {
+      if (letGoNow) letGo();
+      else setTimeout(letGo, 0);
     };
     const options = { capture: true, signal: press.signal };
     globalThis.addEventListener('pointerup', release(false), options);

@@ -137,7 +137,10 @@ export function useEventBoxes(
   summarizeSpan: (event: ScriptEvent, channelType: ScriptChannelType) => string,
   // Called after anything that can change a lane's overlap stretches or its
   // order: at the end of every refresh of its overlaps, and after a raise
-  // by raiseEventBox. The ▲▼ control reads the lane again (T-030).
+  // by raiseEventBox. The ▲▼ control reads the lane again (T-030). Not
+  // called when a whole lane goes (removeAllEventBoxesForChannel: the view
+  // hides the control first), or for a drag's raise when its first move
+  // throws (the control is hidden during a drag).
   onLayersChanged: (channelId: string) => void = () => {},
 ) {
   // shallowRef (not ref): this map holds Pixi instances (point boxes and span
@@ -354,7 +357,7 @@ export function useEventBoxes(
    * row's last index), then tells onLayersChanged. Nothing happens for an
    * event or a lane with no box; a tracked box that isn't on its row is
    * logged. (A drag's raise goes through raiseBox, and the move's refresh
-   * that follows it tells onLayersChanged.)
+   * that follows it tells onLayersChanged, unless that move throws.)
    */
   function raiseEventBox(channelId: string, eventId: string) {
     const box = channelEventBoxes.value.get(channelId)?.find((b) => b.scriptEvent.id === eventId);
