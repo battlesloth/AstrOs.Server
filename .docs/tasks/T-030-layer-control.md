@@ -193,3 +193,32 @@ export class PixiLayerControl extends Container {
 - `npx vitest run`.
 - Headless probe: hover the 8 s stack, press ▲, and read the lane's layer order and the control's label; no console errors.
 - By hand: the control QA cases. After raising and dragging, save and reload: the times are unchanged, the default order is back, and the API returns no 400.
+
+## Implementation checklist
+
+<!-- Added when work STARTS, not at authoring time. Check off + commit as work proceeds. -->
+
+- [ ] Tests first (RED), watched failing before the code:
+  - `utils/__tests__/laneLayers.spec.ts`: `layerPosition`, `cycleLayer` and `layerControlX`, the cases above.
+  - `composables/__tests__/useLayerControl.spec.ts`: the cases above, with fakes for the deps (a fake raise moves the id to the top of the fake order). Plus: `cycle` re-reads the stretch at the remembered x first, so it never raises a box gone since the last `layersChanged` (review focus 2), and `layersChanged` hides while `isBusy()`.
+  - `pixiComponents/__tests__/pixiLayerControl.spec.ts`: the cases above, with the real class; only text measuring is stubbed (`CanvasTextMetrics.measureText`, which needs a canvas jsdom lacks). Plus the label: *n* drawn on its own, wherever the translation puts it.
+  - `composables/__tests__/useEventBoxes.layers.spec.ts`: `isDraggingEventBox()` from the press to the release; the layers callback at the end of every refresh, a skipped redraw included, and after `raiseEventBox`, but not twice for a drag's first move.
+- [ ] `utils/laneLayers.ts`: `layerPosition`, `cycleLayer`, `layerControlX`.
+- [ ] `composables/useLayerControl.ts`.
+- [ ] `pixiComponents/pixiLayerControl.ts` and `scripter_view.layer_position` in `enUS.json`.
+  - My calls on the look, within the mockup's (the spec leaves the exact look to the builder): a fixed width, 96 px, so the hover can place the control before its label is set. Its 44 px label slot fits "99 of 99" at 11 px; a longer label is scaled down to fit.
+  - The amber *n*: Pixi 8.14 colours part of a text only in `HTMLText`. So the label is three texts: *n* in amber, and the label's text before and after it. To find where *n* goes, the control asks `label` for the text with NaN in *n*'s place, so a translation can put *n* anywhere. A label that doesn't show the marker is drawn whole, in white.
+- [ ] `useEventBoxes`: `isDraggingEventBox()`; the layers callback (a 7th parameter, optional) at the end of `refreshLaneLayers` and after `raiseEventBox`.
+- [ ] `AstrosPixiView.vue`:
+  - the control and `useLayerControl`;
+  - the walk up from the `pointermove` target;
+  - each row's `pointerleave`;
+  - hide before a channel's row is destroyed, and on unmount, where the control is destroyed too;
+  - `isBusy`, which also counts a scrollbar thumb drag (my call: dragging a thumb across the lanes shouldn't show the control).
+  - Re-hover after a wheel zoom or scroll, at the wheel's position (my call). The task says `layersChanged` covers a zoom under a still pointer, but the remembered x is in row px: a zoom moves the lane under the pointer, so that x goes stale. The view hides the control, hit-tests the wheel's position and walks up from the target, as a `pointermove` would. A vertical wheel scroll moves the rows under a still pointer, the same way.
+- [ ] Specs: the random-span spec's "wholly hidden" note (§ The bar), as built, citing this task; the layers spec's status line (§ 4 built).
+- [ ] QA plan: the control cases in the Stacks section, written against the configured QA lanes, on events already on the script where adding isn't what's tested.
+- [ ] Gates (format, lint, prettier check, build, the full Vue suite) and the per-commit review.
+- [ ] Headless probe: hover the 8 s stack, press ▲, read the lane's layer order and the control's label; no console errors.
+- [ ] Pre-push review (`/pr-review-toolkit:review-pr`).
+- [ ] By hand with Jeff: the control QA cases; after raising and dragging, save and reload (times unchanged, the default order back, no 400).
