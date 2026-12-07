@@ -23,6 +23,7 @@ The plan grows with the project. T-007 added the data model, so this file starts
   ```
 - Vue app running: `cd astros_vue && npm run dev`. Browser at `http://localhost:5173`, signed in.
 - The cases run `sqlite3 $DB …` from a third shell. Set `DB=/tmp/astros-span-upgrade/database.sqlite3` there; the variable from the copy step does not carry over to other terminals.
+- **A new script's id.** A new script's URL stays `/scripter/0` after it's saved (Backlog, 2026-12-07). To get the id, save the script, go back to the Scripts page and open it again: the id is then the last part of the scripter's URL. Steps that need the id say "save and reopen it". Until you reopen it, a reload on `/scripter/0` starts a new blank script.
 
 ## Data / upgrade
 
@@ -285,7 +286,7 @@ T-022: the servo and GPIO event dialogs gain a Single / Random switch, so a span
 
 A lane click lands on the nearest 0.1 s, so each step types the time before choosing Random.
 
-1. Create a script and add the three channels. Its id, used in the queries below as `<script id>`, is the last part of the scripter's URL.
+1. Create a script and add the three channels. Save and reopen it (Preconditions, A new script's id): its id, used in the queries below as `<script id>`, is the last part of the scripter's URL.
 2. Click the GPIO lane in empty space.
 3. **Pass:** the dialog opens in Single, as before, with Single and Random at the top.
 4. Set Event Time to 10 and choose Random.
@@ -484,7 +485,7 @@ T-023: a span draws as a bar from its start to its end, with the random glyph, t
 
 T-024: a bar drags. Its body moves the whole span, keeping its length; an 8 px zone at either end resizes it, under a left-right resize cursor. A span shorter than 40 px on screen, whose bar is drawn widened and greyed out past its true end, only moves: resize it in its dialog, or zoom in. Every drag stops at the boundary: on the next event or one step (0.1 s) short of it, at the span's shortest length (its larger gap, normally its max gap), and at 0 and 600 s. A point on a lane with spans stops at them too. Nothing snaps back: what you see at release is what's in the script. The event lands where the button is let go, also below the rows or above the canvas, where nothing is under the pointer and it doesn't follow along the way (over the channel list it does).
 
-- **Script.** A new script with four channels: an ESP GPIO channel, a Maestro servo channel, a Maestro channel set to digital, and a fourth channel of any kind, the "points lane", which keeps no spans (the drag only asks whether a lane holds spans, so a second servo does as well as a second GPIO). Its id, used below as `<drag id>`, is the last part of the scripter's URL.
+- **Script.** A new script with four channels: an ESP GPIO channel, a Maestro servo channel, a Maestro channel set to digital, and a fourth channel of any kind, the "points lane", which keeps no spans (the drag only asks whether a lane holds spans, so a second servo does as well as a second GPIO). Save and reopen it (Preconditions, A new script's id): its id, used below as `<drag id>`, is the last part of the scripter's URL.
 - **Zoom.** The closest zoom, as the scripter opens, unless a step says otherwise: 1 s is 60 px, and a 0.1 s step 6 px.
 - **Times.** Read a time by opening the event (then Close). "As far as you can" means drag well past the stop, come back a little and go again: the event stays at the stop and never jumps past it.
 - **Console.** DevTools → Console open with "Preserve log". Any error is a fail.
@@ -578,7 +579,7 @@ T-025: a lane's swap action converts its spans, as it already converted its poin
 
 ### 35. A lane with a span swaps to Maestro digital and back, and uploads each time
 
-1. Create a script and add only the QA gpio channel. Its id, used below as `<swap id>`, is the last part of the scripter's URL.
+1. Create a script and add only the QA gpio channel. Save and reopen it (Preconditions, A new script's id): its id, used below as `<swap id>`, is the last part of the scripter's URL.
 2. On QA gpio, add a point at 2 s (Single, High) and a point at 12 s (Single, Low). Then click the lane at about 6 s, set Event Time 5, choose Random and save (End 10, Min 0.02, Max 1). Save the script.
 3. **Pass:** the rows read `301|20||{"setHigh":true}`, `301|50|100|{"minGapMs":20,"maxGapMs":1000}` and `301|120||{"setHigh":false}`.
 4. Swap QA gpio to CH 1 Relay.
@@ -623,7 +624,7 @@ T-027: a servo span's min move may be anything from 1 to the position range (max
 
 ### 38. A min move past half the range saves, reloads and uploads
 
-1. Create a script and add the Right Pan channel. The script's id, used below as `<case 38 script id>`, is the last part of the scripter's URL.
+1. Create a script and add the Right Pan channel. Save and reopen it (Preconditions, A new script's id): its id, used below as `<case 38 script id>`, is the last part of the scripter's URL.
 2. Click the Right Pan lane in empty space, set Event Time 10, and choose Random.
 3. **Pass:** the servo defaults: Position 0 to 100, Min move 10, Max move blank.
 4. Set Min move 70.

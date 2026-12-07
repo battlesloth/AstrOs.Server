@@ -123,6 +123,11 @@ Captured 2026-12-02 (Jeff: "capture it now, but I need to get 1.3.0 out"). Nothi
 
 ## Backlog (unscheduled candidates)
 
+From the T-027 QA walk (2026-12-07):
+
+- **A new script's URL stays `/scripter/0` after it is saved (Jeff).** The Scripts page's New button opens `/scripter/0` (`ScriptsView.vue`). `ScripterView`'s `onMounted` reads `0` as "new" and calls `createNewScript()`, which gives the script its id (`generateShortId('s')`) in the browser. `saveScript()` stores it under that id, but nothing moves the route to `/scripter/<id>`. So the id isn't in the URL until you go back to the Scripts list and open the script again. A reload or a bookmark on `/0` also starts another blank script, and QA steps that read the id from the URL fail. Fix: once the first save succeeds, `router.replace` to `/scripter/<id>`, without remounting the view or losing the undo snapshot.
+- **The API never reopens a closed serial port.** `api_server.ts`'s `close` and `error` handlers log `Serial port closed` and mark every controller down (`handleSerialLinkLost`), so the UI shows the modules disconnected. But nothing opens the port again when the device comes back, so the API stays deaf until it restarts. On the bench, a USB hub drop (kernel `usb 3-5: clear tt … error -71`) re-enumerated the FTDI adapter as the same `ttyUSB0` a second later. It has broken two QA walks (T-025, T-027). Fix: reopen with a backoff once the path exists again, then re-poll the controllers.
+
 From the T-027 reviews (2026-12-06):
 
 - **The dialog's span checks and the converter's are kept in step by hand.** `validateSpan` (`astros_vue/src/utils/spanRules.ts`) and `randomSpanProblems` (`astros_api/src/scripting/random_span_validation.ts`) each restate every span comparison (the gaps, positions, min and max move, motion), and `spanRules.contract.spec.ts` pins only the gap floors' and the motion max's constants. Change one side's comparison (the min move bound, say) and its own tests, and every test stays green while the dialog saves spans the upload skips, or refuses spans it allows. Fix: one shared JSON table of boundary cases (`{minPos, maxPos, minMove, maxMove, valid}`, plus the other rules) that both suites run their own validator against, checking behaviour rather than source text. Needs a home for shared test fixtures, a small design call.
