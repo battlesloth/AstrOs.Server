@@ -501,7 +501,8 @@ describe('AstrosServoEventModal — Random validation', () => {
     },
     {
       code: 'MIN_MOVE_INVALID',
-      set: { '#span-min-move': '101' },
+      // past the 60-point range, though below the inputs' 100
+      set: { '#span-min-pos': '20', '#span-max-pos': '80', '#span-min-move': '61' },
       container: 'span-min-move-errors',
     },
     { code: 'MAX_MOVE_INVALID', set: { '#span-max-move': '5' }, container: 'span-max-move-errors' },

@@ -635,7 +635,11 @@ describe('validateSpan', () => {
       ['a min move of 0', { minMove: 0 }, [E.MinMoveInvalid]],
       ['a fractional min move', { minMove: 1.5 }, [E.MinMoveInvalid]],
       ['a min move that is not a number', { minMove: NaN }, [E.MinMoveInvalid]],
-      ['a min move of a whole odd range', { maxPos: 45, minMove: 25, maxMove: null }, []],
+      [
+        'a min move of the whole range, on an odd range',
+        { maxPos: 45, minMove: 25, maxMove: null },
+        [],
+      ],
       [
         'a min move past an odd range',
         { maxPos: 45, minMove: 26, maxMove: null },

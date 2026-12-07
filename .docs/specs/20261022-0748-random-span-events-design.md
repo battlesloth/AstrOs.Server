@@ -74,7 +74,7 @@ Today this means hand-placing dozens of point events, and they play the same way
 **Parameters**
 
 - **Min position and max position:** 0–100 %, as a percent of the channel's configured µs range. The firmware applies inversion, the same way as for a normal servo event.
-- **Min move % (required):** the smallest allowed move.
+- **Min move % (required):** the smallest allowed move, except the two moves "Each move" exempts: the first move from outside the range, and the move to the farther limit (amended 2026-12-06 in T-027).
 - **Max move % (optional):** the largest allowed move.
 - **Speed and acceleration:** 0–255 in Maestro units, fixed for the whole span. These are the same fields as the servo event.
 
@@ -332,7 +332,7 @@ These are two new command types, mirroring the existing `1` (Maestro) / `5` (GPI
 - **Vue (manual QA):** Pixi bar rendering, zoom and drag. This is the CLAUDE.md TDD exception.
 - **Firmware (native tests):**
   - the 6/7 parsers, including rejects
-  - move math: both forced-direction zones, the clamp, a blank max move, outside-range first move, gap bounds, and travel-stretched gaps; since 2026-12-06, also the move to the farther limit and a min move past half the range (AstrOs.ESP T-013)
+  - move math: both forced-direction zones, the clamp, a blank max move, outside-range first move, gap bounds, and travel-stretched gaps; added with T-027 (2026-12-06): the move to the farther limit (either side, and a tie) and the boundaries past half the range, which AstrOs.ESP T-013 writes
 - **Bench QA:** a new `.docs/qa/random-span-events.md` covering:
   - a GPIO flicker
   - a servo twitch

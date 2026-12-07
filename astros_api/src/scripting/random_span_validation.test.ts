@@ -4,7 +4,8 @@ import { RandomGpioEvent, RandomMaestroEvent } from '../models/index.js';
 
 // Most cases change one field of a valid baseline and expect exactly one
 // problem, naming that field. The position cases move minPos and maxPos
-// together to keep the range valid.
+// together to keep the range valid. The min move cases past the baseline's
+// max move (60) also blank maxMove, so only minMove's problem shows.
 const SPAN_MS = 14000;
 
 function servo(overrides: Partial<RandomMaestroEvent> = {}): RandomMaestroEvent {
@@ -120,6 +121,25 @@ describe('randomSpanProblems', () => {
       true,
     );
     expect(problems).toContainEqual(expect.stringMatching(/minPos.*maxPos/));
+  });
+
+  it('a range of 0 refuses every min move, 1 included', () => {
+    expect(
+      randomSpanProblems(
+        SPAN_MS,
+        servo({ minPos: 50, maxPos: 50, minMove: 1, maxMove: null }),
+        true,
+      ),
+    ).toEqual([
+      expect.stringMatching(/^minPos/),
+      expect.stringMatching(/^minMove 1 .*range \(0\)/),
+    ]);
+  });
+
+  it('a NaN minMove breaks the range rule too, not only the integer rule', () => {
+    expect(randomSpanProblems(SPAN_MS, servo({ minMove: NaN }), true)).toContainEqual(
+      expect.stringMatching(/^minMove NaN is not between 1 and the range/),
+    );
   });
 
   it('minPos 0 is valid; -1 is rejected', () => {

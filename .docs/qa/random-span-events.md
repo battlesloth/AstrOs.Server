@@ -614,24 +614,24 @@ T-025: a lane's swap action converts its spans, as it already converted its poin
 
 ## Min move up to the full range
 
-T-027: a servo span's min move may be anything from 1 to the position range (max position − min position); it was capped at half. Past half, a servo can land where neither direction has room for the min move, and the firmware then moves it to the farther limit (AstrOs.ESP T-013, `.docs/protocol.md` § C).
+T-027: a servo span's min move may be anything from 1 to the position range (max position − min position); it was capped at half. Past half, the servo can sit where neither direction has room for the min move: at the span's start (its home, or where the last event left it), or after a first move from outside the range. Firmware with AstrOs.ESP T-013 then moves it to the farther limit (`.docs/protocol.md` § C). A normal move never lands there, since it leaves at least the min move of room behind it.
 
 - **Database.** The Preconditions copy (`$DB`). Right Pan is an enabled Maestro servo channel on body.
 - **API.** The built API on the bench (see Upload report): case 38 uploads.
 - **Save button.** As in the Scripter dialog section, a disabled Save looks the same as an enabled one: "Save does nothing" means a click doesn't close the dialog.
-- **Firmware.** Don't Run the script here. Firmware without AstrOs.ESP T-013 refuses a min move past half the range, so the span would play nothing. The run belongs to the release regression's random-span bench, once T-013 is flashed.
+- **Firmware.** Don't Run the script here. Firmware without AstrOs.ESP T-013 refuses a min move past half the range when the span starts, not on upload, so the upload still acks and then the span plays nothing. The server and the UI report nothing about it. The only sign is the ESP console line `Random span skipped (invalid servo fields for Maestro <M> ch <C>): 6|…`. The run belongs to the release regression's random-span bench, once T-013 is flashed.
 
 ### 38. A min move past half the range saves, reloads and uploads
 
-1. Create a script and add the Right Pan channel. Its id, used below as `<min move id>`, is the last part of the scripter's URL.
+1. Create a script and add the Right Pan channel. The script's id, used below as `<case 38 script id>`, is the last part of the scripter's URL.
 2. Click the Right Pan lane in empty space, set Event Time 10, and choose Random.
 3. **Pass:** the servo defaults: Position 0 to 100, Min move 10, Max move blank.
 4. Set Min move 70.
-5. **Pass:** no error, and the hint still shows. (Before T-027: "Min move must be a whole number from 1 to half the position range.")
+5. **Pass:** no error under Min move. (Before T-027: "Min move must be a whole number from 1 to half the position range.")
 6. Set Min move 101.
 7. **Pass:** "Min move must be a whole number from 1 to the position range." under Min move, and Save does nothing. Set Min move 100: the error clears.
 8. Set Min move 70 and save. Then save the script.
-9. **Pass:** the save toast shows, with no 400. `sqlite3 $DB "SELECT time, end_time, data FROM script_events WHERE script_id = '<min move id>'"` prints `100|150|` with `"minPos":0,"maxPos":100,"minMove":70,"maxMove":null`.
+9. **Pass:** the save toast shows, with no 400. `sqlite3 $DB "SELECT time, end_time, data FROM script_events WHERE script_id = '<case 38 script id>'"` prints `100|150|` with `"minPos":0,"maxPos":100,"minMove":70,"maxMove":null`.
 10. Reload the page and click the bar.
 11. **Pass:** the bar's summary ends "· move ≥70%". The dialog opens in Random with Start 10, End 15, Position 0 to 100, Min move 70 and Max move blank, and no errors. Close.
 12. Upload the script from the Scripts page.
@@ -653,10 +653,9 @@ T-027: a servo span's min move may be anything from 1 to the position range (max
   - A span saved with no payload (a hand edit) opens in Random with errors to fix, rather than failing to open. A stored servo value that is missing or not a number opens blank with its error, not as a 0 that Save would write. A missing max move is no maximum. One that isn't a number is an error, though its field shows blank next to a message that says blank is fine: type a number, or type one and delete it, to clear it.
   - Close in edit mode leaves the span as it was, in the dialog and through the scripter's store. An unchanged servo or ESP GPIO span saves with the payload it was loaded with, max move included, and Save is disabled exactly when it would write nothing.
   - A typed Event Time past 600 s is refused as before, judged before it is snapped: 600.04 gets "Event time cannot be larger…", not a save at 600.
-  - The hint hides for an emptied start, end or max gap, a max gap of 0, an end past 600 s and a max gap longer than the span. It stays for a position, max move, speed or overlap error, which the count doesn't use, and reads in the singular for one move.
+  - The hint hides for an emptied start, end or max gap, a max gap of 0, an end past 600 s and a max gap longer than the span. It stays for a position, min move, max move, speed or overlap error, which the count doesn't use, and reads in the singular for one move.
   - The GPIO dialog writes nothing, and logs, for a sub-type with no span payload.
   - Every code a kind can report has a message in its dialog's group (`spanMessages.spec.ts`).
-  - A min move up to the whole position range is valid, past half included, and one more is refused, on an even and an odd range (T-027; `spanRules.spec.ts`). The dialog saves Min move 70 on 0–100 with no error (`AstrosServoEventModal.spec.ts`), and the server's converter takes the same bound (`random_span_validation.test.ts`).
 - The bar (T-023; `spanSummary.spec.ts`, `spanBarLayout.spec.ts`):
   - The summary comes from the real `enUS` strings, so a missing key fails the spec. Its kind comes from the lane, as the bar's icons do (T-024, Jeff 2026-12-05): a servo lane's span reads as a servo span, and a GPIO lane's (ESP GPIO or Maestro digital) as toggles, whatever the payload's `isServo` says; a lane of any other type reads "Random".
   - Both gaps in a range share the fewest decimals, from 1 to 3, that show each exactly: 0.1–1.0, 0.45–2.00, 0.125–0.500. A blank or missing max move reads "≥"; a value that isn't a number (a hand edit) reads "?", and so does every value of a span with no payload.
@@ -681,6 +680,7 @@ T-027: a servo span's min move may be anything from 1 to the position range (max
   - A servo span on a lane swapped to another Maestro servo channel passes through unchanged, and every span is checked for `isServo`, not only the first. An event with no `endTime` property converts as a point, in both directions.
   - A lane holding a span throws without converting anything when it would reach a Maestro servo channel, or when a Maestro span's payload says `isServo: true`. A point listed before the span is left untouched too. A lane of points still converts to a servo channel, as before.
   - Any other pair (a PWM board, say) still throws: the span error for a lane with a span, "not supported" for points. Swapping within a sub-type passes the lane through as it is.
+- The min move bound (T-027; `spanRules.spec.ts`, `AstrosServoEventModal.spec.ts`, `random_span_validation.test.ts`, `script_converter.test.ts`): a min move up to the whole position range is valid, past half included, and one more is refused, on an even and an odd range, in the dialog and in the converter. In the converter, a range of 0 refuses every min move, 1 included (the dialog refuses it as a position error), and a `NaN` min move breaks the range rule as well as the integer rule. The dialog saves Min move 70 on 0–100 with no error and refuses 61 on 20–80, which is under the inputs' 100. The converter's broken servo-span tests share one fixture (`brokenServoSpan`), and the `SPAN_PARAMETERS_INVALID` test proves it is still broken.
 - Every validation range in `.docs/protocol.md` § C has a boundary pair (`random_span_validation.test.ts`).
 - Gaps and span lengths are rounded to whole ms before validation and sending: a 2.01 s gap is sent as `2010`, and a 16.1 → 16.2 s span with a 100 ms min gap is valid (`script_converter.test.ts`).
 - A span is skipped with a warning, and other locations still convert, when (`script_converter.test.ts`; the code each case maps to follows it, and the `skippedSpans` tests pin at least one case per code):

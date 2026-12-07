@@ -458,11 +458,11 @@ describe('GPIO and random span conversion', () => {
     expect(result.get(bodyLocId)).toBe('0|20000|0;0|0|0');
   });
 
-  // A core Maestro span at 4.0 → 9.0 s that breaks minMove ≤ range (81 on
-  // 20–100), between GPIO points at 1.0 and 6.0 s on a second core channel.
+  // A core Maestro span at 4.0 → 9.0 s that breaks one rule (brokenServoSpan),
+  // between GPIO points at 1.0 and 6.0 s on a second core channel.
   function invalidSpanBetweenGpioPoints() {
     const maestroCh = coreMaestroScriptCh(true);
-    const span = addEvent(maestroCh, 4, 9, servoSpan({ minMove: 81, maxMove: null }));
+    const span = addEvent(maestroCh, 4, 9, brokenServoSpan());
     const gpioCh = coreGpioScriptCh();
     addEvent(gpioCh, 1, null, { setHigh: true } as GpioEvent);
     addEvent(gpioCh, 6, null, { setHigh: false } as GpioEvent);
@@ -671,7 +671,7 @@ describe('GPIO and random span conversion', () => {
     const gpioCh = coreGpioScriptCh();
     addEvent(gpioCh, 1, null, { setHigh: true } as GpioEvent);
     const maestroCh = coreMaestroScriptCh(true);
-    addEvent(maestroCh, 1, 5, servoSpan({ minMove: 81, maxMove: null }));
+    addEvent(maestroCh, 1, 5, brokenServoSpan());
 
     const result = await convert(gpioCh, maestroCh);
 
@@ -949,7 +949,7 @@ describe('GPIO and random span conversion', () => {
     // then points to the Modules page, the blocker to fix first.
     it('a disabled maestro channel wins over a broken span rule', async () => {
       const maestroCh = coreMaestroScriptCh(true, 4, false);
-      const span = addEvent(maestroCh, 0, 14, servoSpan({ minMove: 81, maxMove: null }));
+      const span = addEvent(maestroCh, 0, 14, brokenServoSpan());
 
       expect(await skipsFor(maestroCh)).toEqual([skip(span, maestroCh, 'SPAN_CHANNEL_NOT_FOUND')]);
       expect(warnSpy).toHaveBeenCalledWith(expect.stringMatching(/is disabled$/));
@@ -973,7 +973,7 @@ describe('GPIO and random span conversion', () => {
       (modules.get(coreMaestroModId) as UartModule).idx = -1;
       mockRepo.getModules.calledWith().mockResolvedValue(modules);
       const maestroCh = coreMaestroScriptCh(true);
-      const span = addEvent(maestroCh, 0, 14, servoSpan({ minMove: 81, maxMove: null }));
+      const span = addEvent(maestroCh, 0, 14, brokenServoSpan());
 
       expect(await skipsFor(maestroCh)).toEqual([skip(span, maestroCh, 'SPAN_CHANNEL_NOT_FOUND')]);
       expect(warnSpy).toHaveBeenCalledWith(
@@ -1407,7 +1407,7 @@ describe('GPIO and random span conversion', () => {
     it('a refused script sends no controller anything and reports no spans', async () => {
       const maestroCh = coreMaestroScriptCh(true);
       addEvent(maestroCh, 1, null, maestroPoint({ position: NaN }));
-      addEvent(maestroCh, 2, 9, servoSpan({ minMove: 81, maxMove: null }));
+      addEvent(maestroCh, 2, 9, brokenServoSpan());
       const domeCh = domeSerialScriptCh();
       addEvent(domeCh, 2, null, { value: 'dome' } as GenericSerialEvent);
       const converter = new ScriptConverter(mockRepo);
@@ -1784,6 +1784,14 @@ function servoSpan(overrides: Partial<RandomMaestroEvent> = {}): RandomMaestroEv
     acceleration: 0,
     ...overrides,
   };
+}
+
+// A servo span payload that breaks exactly one span rule, minMove ≤ range (81
+// on 20–100), with no max move to break a second. Every test here that needs
+// a broken servo span uses this one, so the SPAN_PARAMETERS_INVALID test
+// proves it is still broken for the tests that only rely on it.
+function brokenServoSpan(): RandomMaestroEvent {
+  return servoSpan({ minMove: 81, maxMove: null });
 }
 
 // A valid Maestro point on channel 4.
