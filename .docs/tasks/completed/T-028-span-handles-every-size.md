@@ -1,6 +1,6 @@
 # T-028: Give every span bar a handle at each end, at every size
 
-<!-- File: .docs/tasks/T-028-span-handles-every-size.md. Branch: feature/T-028-span-handles-every-size. PR title: "T-028: Give every span bar a handle at each end, at every size". -->
+<!-- File: .docs/tasks/completed/T-028-span-handles-every-size.md. Branch: feature/T-028-span-handles-every-size. PR title: "T-028: Give every span bar a handle at each end, at every size". -->
 
 ## Context
 
@@ -98,10 +98,10 @@
 
 ## Acceptance criteria
 
-- [ ] Every bar shows a handle inside each end, at both zoom extremes, the widened bars included.
-- [ ] The tests above pass, and the T-024 tests that pinned body-drag-only are replaced, not deleted.
-- [ ] By hand: the QA handles case and the rewritten case 32 pass at the farthest and the closest zoom.
-- [ ] The random-span spec's T-028 lines are rewritten.
+- [x] Every bar shows a handle inside each end, at both zoom extremes, the widened bars included.
+- [x] The tests above pass, and the T-024 tests that pinned body-drag-only are replaced, not deleted.
+- [x] By hand: the QA handles case and the rewritten case 32 pass at the farthest and the closest zoom.
+- [x] The random-span spec's T-028 lines are rewritten.
 
 ## Out of scope
 
@@ -142,4 +142,8 @@
   - Docs: case 39 gains the nudge on a widened end handle and the 3 px leftward drag that grows the span, for Jeff to judge (option A), after the start-handle and body steps, so those still run on a short span; case 34 checks the End too; case 31's canvas width (about 1770 px); the QA intro gains T-028, and the Span handles section moves before the edge-case notes; comment and test-name fixes (everything between the handles, the greyed-out part included, is body, in the spec's own words, swept on a second round; 15 px/s; the handle colour).
   - Backlog: a zoom mid-drag (worse with option A), a drag outliving its button, a half-drawn bar after a failed re-layout, the drag's catch covering the redraw, a stopped drag shown only in the console, and three small type notes.
   - Vue suite: 86 files, 1,688 tests.
-- [ ] By hand with Jeff: the handles case and case 32, at the farthest and the closest zoom.
+- [x] By hand with Jeff: the handles case and case 32, at the farthest and the closest zoom. 2026-12-07: the dev server on this branch, the built API on the `/tmp/astros-span-upgrade` copy (T-028 changes no API code; the modules were off serial, and no step uploads), the "T-024 QA" script (`s1796515Cub`), its digital lane CH 1 Relay. Every save answered `PUT /api/scripts 200`, no 400 in the API log, and each row read back as Jeff saw it.
+  - Case 39 passes. A 100–102 s span (Max 1.5) saved `1000|1020`, with handles, icons, divider and summary right at the closest zoom; at the farthest, drawn 56 px wide, greyed out, its true-end line over the start handle, the end handle at the drawn end, the cursors right (Jeff: "looks good"). The end-handle drag right jumped the end to the handle: `1000|1251`, not near 103.6. Dragged left as far as it goes, it stopped at the max gap: `1000|1015`. The start handle moved only the start (`990|1015`); a press on the greyed-out part moved the span whole, keeping its 2.5 s (`913|938`). At the closest zoom the end handle moved only the end (`913|939`). The integrity query printed nothing.
+  - Option A's leftward growth on a widened end handle (a small slip adds about 20 s at the farthest zoom): Jeff, "it's fucking fine". The sub-2 px nudge on a handle was too fiddly to do by hand (Jeff), so case 39 drops it; `useEventBoxes.spec.ts` pins it ("leaves the end alone on a 2 px press and release").
+  - Case 32 passes on CH 1 Relay's 0–10 s bar (25 px at the farthest zoom): both handles and the cursors; a press on the grey moved it whole, still 10 s (`73|173`); both handles at every level, the grey gone once the bar is wider than 56 px.
+  - After the walk, case 39's drag steps are rewritten to say what moves and which way, not pixel distances and predicted times (Jeff: "it's not like there are pixel grids on the screen"); exact times stay only where a stop decides them.

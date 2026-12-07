@@ -654,21 +654,19 @@ T-028: every bar has an 8 px handle inside each end, at every size, and both res
 2. **Pass:** the 2 s span is 120 px long: a handle inside each end, the icons just inside the start handle, then the grey line and the summary, all clear of the end handle.
 3. Zoom to the farthest level and drag the scrollbar to the start.
 4. **Pass:** the span is 5 px long, so its bar is drawn 56 px wide and greyed out past 102 s, with its dark true-end line drawn over the start handle (5 px in). The end handle is at the bar's drawn end (about 122.4 s), over the greyed-out part, at full strength. The resize cursor shows over each handle, and a grab hand between them, the greyed-out part included.
-5. Press on the end handle and drag right about 4 px. Release.
-6. **Pass:** with the first move the greyed-out part disappears: the span's end jumped to the handle and followed the pointer. Open the bar: Start 100, End about 124 (the handle's 122.4 s plus the drag), not about 103.6. Close. Save and check.
+5. Press on the end handle and drag a little right. Release.
+6. **Pass:** with the first move the greyed-out part disappears: the span's end jumped out to the handle and followed the pointer. Open the bar: Start 100, End past 122.4 s (where the handle was drawn), not a little past 102. Close. Save and check.
 7. Zoom to the farthest level and drag the scrollbar to the start. Press on the end handle and drag left as far as you can. Release.
 8. **Pass:** the end stops at 101.5 s: a span can't be shorter than its max gap (1.5 s). The bar is greyed out again past 101.5 s, its dark line over the start handle (about 4 px in), its end handle back at the drawn end. Save and check: `1000|1015`.
-9. Zoom to the farthest level and drag the scrollbar to the start. Press on the start handle and drag left about 4 px. Release.
-10. **Pass:** only the start moves, by about 1.6 s, to about 98.4 s; the end stays at 101.5 s. Save and check.
-11. Zoom to the farthest level and drag the scrollbar to the start. Press between the handles, on the greyed-out part, and drag right about 10 px. Release.
-12. **Pass:** the whole span moves about 4 s right, keeping its length (End − Start as before): about 102.4–105.5 s. Save and check.
-13. Zoom to the farthest level and drag the scrollbar to the start. Press the middle of the end handle, nudge the mouse a pixel or two left, and release.
-14. **Pass:** the dialog opens with the times step 12 left: a press that moves 2 px or less is a click, on a widened bar's end handle too. Close.
-15. Press the middle of the end handle and drag left about 3 px. Release.
-16. **Pass:** the span grows rather than shrinks: the end goes to the handle's drawn end (Start + 22.4 s) less the 3 px, about Start + 21.2 s (about 123.6 s). This is option A: a leftward drag on a widened bar's end handle lengthens the span until the pointer has come back about the greyed-out part's width (about 48 px here), so a 3 px slip adds about 18 s at this zoom. Judge whether that's acceptable. Save and check.
-17. At the closest zoom, scroll to the span. Press on its end handle and drag right 30 px. Release.
-18. **Pass:** the bar isn't widened at this zoom, so its end handle is at its true end, and the end moves by the distance dragged: 0.5 s later than before. Save and check, and `sqlite3 $DB "SELECT id FROM script_events WHERE end_time IS NOT NULL AND (end_time <= time OR time < 0 OR end_time > 6000)"` prints nothing.
-19. **Fail:** a bar missing a handle at either zoom; a widened bar's end handle anywhere but its drawn end; an end-handle drag on a widened bar that moves the end from its true end (about 103.6 s at step 6); a click (a press with no drag) that changes a time; a span shorter than its max gap; a save that answers 400; a time that changes across a reload; or a console error.
+9. Zoom to the farthest level and drag the scrollbar to the start. Press on the start handle and drag a little left. Release.
+10. **Pass:** only the start moves, earlier; the end stays at 101.5 s. Save and check.
+11. Zoom to the farthest level and drag the scrollbar to the start. Press between the handles, on the greyed-out part, and drag a little either way. Release.
+12. **Pass:** the whole span moves, keeping its length (End − Start as before). Save and check.
+13. Zoom to the farthest level and drag the scrollbar to the start. Press the end handle and drag a little left, as if to shorten the span slightly. Release.
+14. **Pass:** the span gets longer, not shorter: its end jumps out to near where the handle was drawn (Start + 22.4 s), well past its true end. This is option A: a leftward drag on a widened bar's end handle shortens the span only once the pointer has come back across most of the greyed-out part (about 48 px here), so a small slip adds about 20 s at this zoom (accepted, Jeff, 2026-12-07 walk). Save and check.
+15. At the closest zoom, scroll to the span. Press on its end handle and drag a little right. Release.
+16. **Pass:** the bar isn't widened at this zoom, so its end handle is at its true end, and only the end moves, later, by the distance dragged. Save and check, and `sqlite3 $DB "SELECT id FROM script_events WHERE end_time IS NOT NULL AND (end_time <= time OR time < 0 OR end_time > 6000)"` prints nothing.
+17. **Fail:** a bar missing a handle at either zoom; a widened bar's end handle anywhere but its drawn end; an end-handle drag on a widened bar that moves the end from its true end (a little past 102 s at step 6); a click (a press with no drag) that changes a time; a span shorter than its max gap; a save that answers 400; a time that changes across a reload; or a console error.
 
 ## Edge cases covered by tests
 
