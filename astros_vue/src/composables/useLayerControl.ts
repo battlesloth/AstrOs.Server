@@ -12,10 +12,10 @@ import {
 // the top. No Pixi here: the view draws the control and says where the
 // pointer is.
 
-/** The control as drawn: placed by its left x in the lane's row, in row px. */
+/** The control as drawn: placed by its left edge in the lane's row, in row px. */
 export interface LayerControlView {
   readonly width: number;
-  showAt(channelId: string, x: number, n: number, m: number): void;
+  showAt(channelId: string, left: number, n: number, m: number): void;
   hide(): void;
 }
 
@@ -53,6 +53,10 @@ export function useLayerControl(deps: {
   function show(channelId: string, x: number, stretch: OverlapStretch) {
     const n = layerPosition(stretch.ids, deps.laneLayerOrder(channelId));
     const left = layerControlX(stretch, deps.view.width, deps.visibleLaneRange());
+    // Drawn at NaN it would show nothing while counting as shown.
+    if (!Number.isFinite(left)) {
+      throw new Error(`No place for the ▲▼ control on ${channelId}: left ${left}`);
+    }
     deps.view.showAt(channelId, left, n, stretch.ids.length);
     shown = { channelId, x, left, stretch };
   }
@@ -106,15 +110,6 @@ export function useLayerControl(deps: {
     show(channelId, x, stretch);
   }
 
-  /**
-   * The pointer is on the control: it keeps the boxes it opened with, even
-   * past its stretch's ends (a narrow overlap is narrower than the control).
-   */
-  function pointerOverControl() {
-    // Nothing to do: the shown stretch stays until the pointer is back over
-    // a lane, or leaves it.
-  }
-
   /** The pointer left a lane's row: hides the control if it is on that lane. */
   function pointerLeftLane(channelId: string) {
     if (shown?.channelId === channelId) hide();
@@ -151,5 +146,8 @@ export function useLayerControl(deps: {
     if (shown) show(channelId, now.x, stretch);
   }
 
-  return { pointerOverLane, pointerOverControl, pointerLeftLane, layersChanged, cycle, hide };
+  // The pointer on the control itself needs no call: the control keeps the
+  // boxes it opened with, even past its stretch's ends, until the pointer is
+  // back over a lane or leaves it.
+  return { pointerOverLane, pointerLeftLane, layersChanged, cycle, hide };
 }

@@ -6,7 +6,9 @@ import {
   EventBoundary,
   FederatedPointerEvent,
   Graphics,
+  Rectangle,
   Text,
+  updateRenderGroupTransforms,
 } from 'pixi.js';
 import { createI18n } from 'vue-i18n';
 import enUS from '@/locales/enUS.json';
@@ -251,6 +253,36 @@ describe('PixiLayerControl', () => {
       expect(s.heard).toEqual(['row down 0', 'lanes down 0', 'row tap 0', 'lanes tap 0']);
     });
 
+    // Each press adds window listeners; letting go must take them away, or
+    // every press would leave its listeners on window for the session.
+    it.each([
+      ['its release', (s: ReturnType<typeof scene>) => s.release(part(s.control, 'up'))],
+      [
+        'the browser cancelling it',
+        () => {
+          globalThis.dispatchEvent(new Event('pointercancel'));
+        },
+      ],
+      ['the next press anywhere', (s: ReturnType<typeof scene>) => s.press(s.box)],
+      ['destroy', (s: ReturnType<typeof scene>) => s.control.destroy({ children: true })],
+    ])('takes the press’s window listeners away when it lets go on %s', (_, letGo) => {
+      const s = scene();
+      const add = vi.spyOn(globalThis, 'addEventListener');
+
+      s.press(part(s.control, 'up'));
+      const signals = add.mock.calls.map(
+        ([, , options]) => (options as AddEventListenerOptions).signal!,
+      );
+      add.mockRestore();
+      expect(signals).toHaveLength(3);
+      expect(signals.every((signal) => !signal.aborted)).toBe(true);
+
+      letGo(s);
+      vi.runAllTimers();
+
+      expect(signals.every((signal) => signal.aborted)).toBe(true);
+    });
+
     // A right press opens the browser's menu, on Linux and macOS, and the
     // menu takes the release: the page never sees it.
     it('lets go of a press whose release the page never sees at the next press anywhere', () => {
@@ -342,7 +374,64 @@ describe('PixiLayerControl', () => {
     expect(part(makeControl(), label).eventMode).toBe('static');
   });
 
+  // What a press at a place lands on: Pixi's own hit test, with the
+  // transforms worked out as a render would.
+  describe('what the pointer lands on', () => {
+    function landsOn(controlX: number, controlY: number): string | undefined {
+      const stage = new Container({ label: 'stage', isRenderGroup: true });
+      stage.eventMode = 'static';
+      const row = new Container({ label: 'row', x: 100, y: 50 });
+      row.eventMode = 'static';
+      row.hitArea = new Rectangle(0, 0, 1000, 96);
+      stage.addChild(row);
+      const control = makeControl();
+      control.showIn(row, 200, 2, 2);
+      updateRenderGroupTransforms(stage.renderGroup, true);
+      const hit = new EventBoundary(stage).hitTest(100 + 200 + controlX, 50 + 2 + controlY);
+      control.destroy({ children: true });
+      return hit?.label;
+    }
+
+    // ▲ spans x 4–26 and ▼ 70–92 of the control's 96; between them, the label.
+    it.each([
+      [4.5, 'up'],
+      [25.5, 'up'],
+      [3.5, 'background'],
+      [26.5, 'background'],
+      [48, 'background'],
+      [69.5, 'background'],
+      [70.5, 'down'],
+      [91.5, 'down'],
+      [92.5, 'background'],
+      [96.5, 'row'],
+    ])('at x %d across the control, half way down, on the %s', (x, label) => {
+      expect(landsOn(x, 10)).toBe(label);
+    });
+
+    it.each([
+      ['▲', 15, 0.5, 'up'],
+      ['▲', 15, 19.5, 'up'],
+      ['▲', 15, -0.5, 'row'],
+      ['▲', 15, 20.5, 'row'],
+      ['▼', 81, 0.5, 'down'],
+      ['▼', 81, 19.5, 'down'],
+      ['▼', 81, -0.5, 'row'],
+      ['▼', 81, 20.5, 'row'],
+    ])('at y %d down %s, on the %s', (_, x, y, label) => {
+      expect(landsOn(x, y)).toBe(label);
+    });
+  });
+
   describe('showIn and hide', () => {
+    it('refuses to show once destroyed, and stays out of the row', () => {
+      const row = new Container();
+      const control = makeControl();
+      control.destroy({ children: true });
+
+      expect(() => control.showIn(row, 0, 2, 2)).toThrow(/destroyed/);
+      expect(row.children).not.toContain(control);
+    });
+
     it('goes in the row as its last child, at x and 2 px down', () => {
       const row = new Container();
       row.addChild(new Graphics(), new Container());
@@ -505,6 +594,13 @@ describe('PixiLayerControl', () => {
       control.showIn(new Container(), 0, 2, 12);
 
       expect(labelTexts(control)).toEqual(['12 中第 ', '2', '']);
+    });
+
+    it('draws n again where the translation repeats it, after the amber one', () => {
+      const control = makeControl({ label: (n, m) => `${n}/${m} (#${n})` });
+      control.showIn(new Container(), 0, 2, 3);
+
+      expect(labelTexts(control)).toEqual(['', '2', '/3 (#2)']);
     });
 
     it('draws a label that leaves n out whole, in white', () => {

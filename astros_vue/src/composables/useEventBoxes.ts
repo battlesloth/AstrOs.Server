@@ -140,7 +140,9 @@ export function useEventBoxes(
   // by raiseEventBox. The ▲▼ control reads the lane again (T-030). Not
   // called when a whole lane goes (removeAllEventBoxesForChannel: the view
   // hides the control first), or for a drag's raise when its first move
-  // throws (the control is hidden during a drag).
+  // throws (the control is hidden during a drag). It must not throw: it runs
+  // inside edits, drags and removes, after the boxes have changed (the view
+  // passes it through its ▲▼ guard).
   onLayersChanged: (channelId: string) => void = () => {},
 ) {
   // shallowRef (not ref): this map holds Pixi instances (point boxes and span

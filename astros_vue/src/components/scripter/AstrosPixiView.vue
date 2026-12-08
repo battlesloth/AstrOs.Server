@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Application, Container, Graphics, Point, UPDATE_PRIORITY, type PointData } from 'pixi.js';
+import { Application, Container, Graphics, UPDATE_PRIORITY, type PointData } from 'pixi.js';
 import { onUnmounted, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -253,20 +253,21 @@ const {
   isDraggingTimeline,
   (event, channelType) => spanSummary(event, channelType, t),
   // layerControl is made below; the boxes only change once rows exist.
-  (channelId) => guardLayerControl('follow a lane', () => layerControl.layersChanged(channelId)),
+  (channelId) =>
+    guardLayerControl(`follow lane ${channelId}`, () => layerControl.layersChanged(channelId)),
 );
 
 // The ▲▼ control over an overlap (T-030): one for the view, put into the row
 // of the lane under the pointer, and out of every row while hidden. A plain
 // const, not a ref: it is a Pixi object.
 const layerControlPixi = new PixiLayerControl({
-  onUp: () => guardLayerControl('raise a box', () => layerControl.cycle('up')),
-  onDown: () => guardLayerControl('raise a box', () => layerControl.cycle('down')),
+  onUp: () => guardLayerControl('raise a box with ▲', () => layerControl.cycle('up')),
+  onDown: () => guardLayerControl('raise a box with ▼', () => layerControl.cycle('down')),
   label: (n, m) => t('scripter_view.layer_position', { n, m }),
   // The lanes show below the horizontal scrollbar and the timeline header.
   lanesTop: ADD_CHANNEL_BUTTON_HEIGHT,
   rowHeight: ROW_HEIGHT,
-  pixelRatio: () => app.value?.renderer.resolution ?? 1,
+  pixelRatio: () => app.value?.renderer?.resolution ?? 1,
 });
 
 const layerControl = useLayerControl({
@@ -291,10 +292,10 @@ const layerControl = useLayerControl({
     width: layerControlPixi.controlWidth,
     // Every channel the control is shown on has a row; the guard logs and
     // hides if one doesn't.
-    showAt: (channelId, x, n, m) => {
+    showAt: (channelId, left, n, m) => {
       const row = channelRowContainers.value.get(channelId);
       if (!row) throw new Error(`No row for channel ${channelId}`);
-      layerControlPixi.showIn(row, x, n, m);
+      layerControlPixi.showIn(row, left, n, m);
     },
     hide: () => layerControlPixi.hide(),
   },
@@ -463,7 +464,9 @@ async function init() {
   // Add wheel event listener for scrolling
   if (pixiContainer.value) {
     pixiContainer.value.addEventListener('wheel', handleWheel, { passive: false });
-    pixiContainer.value.addEventListener('pointerleave', cancelLayerRehover);
+    // Kept: the template ref is already null when onUnmounted runs.
+    layerControlElement = pixiContainer.value;
+    layerControlElement.addEventListener('pointerleave', layerPointerLeftCanvas);
   }
 
   console.log('PIXI initialized.');
@@ -483,8 +486,9 @@ onUnmounted(() => {
 
   if (pixiContainer.value) {
     pixiContainer.value.removeEventListener('wheel', handleWheel);
-    pixiContainer.value.removeEventListener('pointerleave', cancelLayerRehover);
   }
+  layerControlElement?.removeEventListener('pointerleave', layerPointerLeftCanvas);
+  layerControlElement = null;
 
   // Out of its row before the rows go, then destroyed on its own.
   layerControl.hide();
@@ -543,10 +547,13 @@ function addAppStageListeners() {
       handleEventBoxDrag(event.global.x);
 
       // The ▲▼ control follows the pointer; it hides while a box drags, the
-      // timeline pans or a scrollbar thumb drags. A re-hover still waiting
-      // for a wheel's render goes where this move is.
-      if (rehoverAt) rehoverAt = { clientX: event.clientX, clientY: event.clientY };
-      trackLayerHover(event.target instanceof Container ? event.target : null, event.global);
+      // timeline pans or a scrollbar thumb drags. (nativeEvent is typed as
+      // always there; the ?. matches the re-hover's read of Pixi's pointer.)
+      trackLayerHover(
+        event.nativeEvent?.target ?? null,
+        event.target instanceof Container ? event.target : null,
+        event.global,
+      );
     });
 
     // Global pointer up to catch mouse release anywhere
@@ -714,7 +721,7 @@ function createChannelRowContainer(
   };
 
   const eventRow = new PixiChannelEventRow(options);
-  // Also off the canvas, or onto empty canvas, where no pointermove comes.
+  // Also onto empty canvas, where no pointermove comes (nothing is hit).
   eventRow.on('pointerleave', () => layerControl.pointerLeftLane(channelId));
 
   scrollableContentContainer.value.addChild(eventRow as unknown as Container);
@@ -859,6 +866,10 @@ function zoom(direction: 'in' | 'out') {
   // Check bounds
   if (direction === 'out' && zoomLevel.value >= ZOOM_LEVELS.length - 1) return;
   if (direction === 'in' && zoomLevel.value <= 0) return;
+  // The ▲▼ control's remembered x is in row px, which a zoom changes: it
+  // hides rather than re-read the lane at the old x. A wheel zoom places it
+  // again from the pointer once the lanes are drawn (rehoverLayerControl).
+  layerControl.hide();
 
   // Update zoom level
   zoomLevel.value = direction === 'out' ? zoomLevel.value + 1 : zoomLevel.value - 1;
@@ -1001,6 +1012,10 @@ function zoom(direction: 'in' | 'out') {
 
 function handleResize() {
   if (!app.value || !pixiContainer.value || !horizontalScrollBar.value) return;
+  // The ▲▼ control was placed for the lanes as they were: a resize can
+  // clamp the scroll under it and changes the visible lanes. The next move
+  // over an overlap places it again.
+  layerControl.hide();
 
   // Force a reflow to get accurate dimensions
   const containerWidth = pixiContainer.value.getBoundingClientRect().width;
@@ -1245,7 +1260,7 @@ function handleWheel(event: WheelEvent) {
       zoom('out');
       zoomScrollAccumulator.value = 0;
     }
-    if (zoomLevel.value !== fromZoom) rehoverLayerControl(event);
+    if (zoomLevel.value !== fromZoom) rehoverLayerControl();
     return;
   }
 
@@ -1272,7 +1287,7 @@ function handleWheel(event: WheelEvent) {
     verticalScrollOffset.value * (canvasHeight - ADD_CHANNEL_BUTTON_HEIGHT),
   );
   verticalScrollBar.value.endDrag();
-  if (currentWorldY.value !== fromWorldY) rehoverLayerControl(event);
+  if (currentWorldY.value !== fromWorldY) rehoverLayerControl();
 }
 
 // The ▲▼ control is an affordance (T-030): if it fails, it logs and hides,
@@ -1280,26 +1295,40 @@ function handleWheel(event: WheelEvent) {
 // Pixi's event dispatch, or the ticker (a throw in a ticker callback stops
 // it asking for the next frame, and with it every render). Every way in
 // that can show the control goes through here; the ones that only hide it
-// end in removeFromParent.
+// end in removeFromParent. Each failure is logged once: one that repeats
+// would otherwise log on every pointer move over the overlap.
+const loggedLayerControlFailures = new Set<string>();
 function guardLayerControl(what: string, run: () => void) {
   try {
     run();
   } catch (error) {
-    console.error(`The ▲▼ control could not ${what}:`, error);
+    const failure = `${what}: ${error instanceof Error ? error.message : String(error)}`;
+    if (!loggedLayerControlFailures.has(failure)) {
+      loggedLayerControlFailures.add(failure);
+      console.error(`The ▲▼ control could not ${what}:`, error);
+    }
     layerControl.hide();
   }
 }
 
 // The ▲▼ control follows the pointer (T-030): over a lane (a box or the row
 // itself) it shows on the overlap there, on the control it keeps its boxes,
-// and anywhere else it hides. Walks up from the pointer's target.
-function trackLayerHover(target: Container | null, global: PointData) {
+// and anywhere else it hides. Walks up from the pointer's target. Pixi hears
+// moves anywhere on the page and hit-tests them, and the rows run past the
+// canvas's edges, so a pointer not over the canvas itself (beside it, or on
+// a dialog over it) hides the control whatever it hits. Pixi's EventsTicker
+// replays a still pointer's move on `document`, which this would read as off
+// the canvas, but only over 'dynamic' objects, and the scene has none: one
+// added later would make the control hide about every ten frames.
+function trackLayerHover(over: EventTarget | null, target: Container | null, global: PointData) {
   guardLayerControl('follow the pointer', () => {
+    if (!app.value || over !== app.value.canvas) {
+      layerControl.hide();
+      return;
+    }
     for (let node = target; node; node = node.parent) {
-      if (node instanceof PixiLayerControl) {
-        layerControl.pointerOverControl();
-        return;
-      }
+      // On the control it keeps the boxes it opened with.
+      if (node instanceof PixiLayerControl) return;
       if (node instanceof PixiChannelEventRow) {
         layerControl.pointerOverLane(node.channelId, node.toLocal(global).x);
         return;
@@ -1310,32 +1339,35 @@ function trackLayerHover(target: Container | null, global: PointData) {
 }
 
 // A wheel zoom or scroll that moved the lanes under a still pointer, where
-// no pointermove follows. The control's remembered x is in row px, which a
-// zoom changes, so it hides, and the pointer's latest position (the
-// wheel's, or a move's since) is hit-tested again once the lanes are drawn
-// where they went: a vertical scroll moves the rows in a watcher, and Pixi's
-// hit test reads transforms that a render updates. The handler calls it only
-// when the wheel moved something, so a wheel at a zoom or scroll limit
-// leaves the control where it is. A pointer that leaves the canvas first
-// cancels it (cancelLayerRehover).
-let rehoverAt: { clientX: number; clientY: number } | null = null;
-function rehoverLayerControl(event: WheelEvent) {
+// no pointermove follows. The control hides, and Pixi's latest pointer (it
+// takes every move on the page, onto empty canvas too, and every press,
+// release, and entry to or exit from the canvas) is hit-tested again once
+// the lanes are drawn where they went: a vertical scroll moves the rows in a
+// watcher, and Pixi's hit test reads transforms that a render updates. The
+// handler calls it only when the wheel moved something, so a wheel at a zoom
+// or scroll limit leaves the control where it is. Pixi's pointer after a
+// fast exit from the window can be the canvas's own pointerleave, whose
+// target is the canvas, so the leave below must cancel a waiting re-hover.
+let rehoverPending = false;
+function rehoverLayerControl() {
   if (!app.value) return;
   layerControl.hide();
-  const scheduled = rehoverAt !== null;
-  rehoverAt = { clientX: event.clientX, clientY: event.clientY };
-  if (scheduled) return;
+  if (rehoverPending) return;
+  rehoverPending = true;
   // UTILITY runs after the app's render (LOW) in the same tick.
   app.value.ticker.addOnce(
     () => {
-      const at = rehoverAt;
-      rehoverAt = null;
-      if (!app.value || !at) return;
-      const { renderer } = app.value;
+      if (!rehoverPending || !app.value) return;
+      rehoverPending = false;
+      const { events } = app.value.renderer;
       guardLayerControl('follow the wheel', () => {
-        const global = new Point();
-        renderer.events.mapPositionToPoint(global, at.clientX, at.clientY);
-        trackLayerHover(renderer.events.rootBoundary.hitTest(global.x, global.y), global);
+        const { pointer } = events;
+        // No nativeEvent until Pixi hears its first pointer event: hidden then.
+        trackLayerHover(
+          pointer.nativeEvent?.target ?? null,
+          events.rootBoundary.hitTest(pointer.global.x, pointer.global.y),
+          pointer.global,
+        );
       });
     },
     undefined,
@@ -1343,8 +1375,13 @@ function rehoverLayerControl(event: WheelEvent) {
   );
 }
 
-function cancelLayerRehover() {
-  rehoverAt = null;
+// The pointer left the canvas's box: for the page, a dialog over it, or the
+// window. Pixi may have nothing under it to tell, so the control hides here,
+// and a re-hover still waiting for a render is dropped.
+let layerControlElement: HTMLElement | null = null;
+function layerPointerLeftCanvas() {
+  rehoverPending = false;
+  layerControl.hide();
 }
 
 // ============================================================================

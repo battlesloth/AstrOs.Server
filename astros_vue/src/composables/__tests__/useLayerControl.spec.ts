@@ -199,6 +199,55 @@ describe('useLayerControl', () => {
       expect(shown()).toEqual(['ch2', 453, 2, 2]);
     });
 
+    // A long bar A and a shorter bar B inside it, with a point C in the
+    // middle: A–B on both sides of A–B–C. A fast move can jump from one A–B
+    // to the other.
+    it('moves to another stretch of the same boxes elsewhere on the lane', () => {
+      lanes.ch1 = {
+        stretches: [
+          { left: 100, right: 150, ids: ['A', 'B'] },
+          { left: 150, right: 200, ids: ['A', 'B', 'C'] },
+          { left: 200, right: 260, ids: ['A', 'B'] },
+        ],
+        order: ['A', 'B', 'C'],
+      };
+      control.pointerOverLane('ch1', 120);
+      expect(shown()).toEqual(['ch1', 83, 2, 2]);
+
+      control.pointerOverLane('ch1', 230);
+
+      expect(shown()).toEqual(['ch1', 188, 2, 2]);
+    });
+
+    it('shows again when the boxes under the pointer change at the same place', () => {
+      lanes.ch1 = stack8s();
+      control.pointerOverLane('ch1', 495);
+      expect(shown()).toEqual(['ch1', 453, 2, 2]);
+
+      lanes.ch1.stretches = [{ left: 480, right: 510, ids: ['p8', 'p85', 'p9'] }];
+      lanes.ch1.order.push('p9');
+      control.pointerOverLane('ch1', 495);
+
+      expect(shown()).toEqual(['ch1', 453, 3, 3]);
+    });
+
+    // A place that isn't a number would draw nothing while the control
+    // counted as shown, and a move within the stretch would not try again.
+    it.each([NaN, Infinity])(
+      'throws, and shows and keeps nothing, when the control’s place is %d',
+      (edge) => {
+        lanes.ch1 = stack8s();
+        visible = { left: edge, right: edge };
+
+        expect(() => control.pointerOverLane('ch1', 495)).toThrow(/place/);
+        expect(calls).toEqual([]);
+
+        visible = { left: 0, right: 1000 };
+        control.pointerOverLane('ch1', 495);
+        expect(shown()).toEqual(['ch1', 453, 2, 2]);
+      },
+    );
+
     it('keeps the control inside the visible lane it is given', () => {
       lanes.ch1 = stack8s();
       visible = { left: 0, right: 500 };
@@ -208,22 +257,10 @@ describe('useLayerControl', () => {
       expect(shown()).toEqual(['ch1', 416, 2, 2]);
     });
 
-    it('keeps the A–B stretch while the pointer is on the control, calling nothing on the view', () => {
-      lanes.ch1 = chain();
-      control.pointerOverLane('ch1', 275);
-      const before = calls.length;
-
-      control.pointerOverControl();
-
-      expect(calls).toHaveLength(before);
-      expect(shown()).toEqual(['ch1', 233, 2, 2]);
-    });
-
     // Over A–B the control covers [233, 317); B–C starts at 320.
     it('hides when the pointer leaves the control for the lane past it, where no boxes overlap (x 318)', () => {
       lanes.ch1 = chain();
       control.pointerOverLane('ch1', 275);
-      control.pointerOverControl();
       expect(shown()).toEqual(['ch1', 233, 2, 2]);
 
       control.pointerOverLane('ch1', 318);
@@ -328,7 +365,6 @@ describe('useLayerControl', () => {
     it('cycles while the pointer is on the control', () => {
       lanes.ch1 = chain();
       control.pointerOverLane('ch1', 275);
-      control.pointerOverControl();
 
       control.cycle('up');
 

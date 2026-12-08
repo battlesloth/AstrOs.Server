@@ -36,7 +36,8 @@ const TEXT_SIZE = 11;
 
 // The text with NaN, which no real n is, in n's place, split around it, so
 // a translation can put n anywhere. A label that doesn't show the marker is
-// drawn whole, with no n of its own.
+// drawn whole, with no n of its own; one that shows n twice has its first n
+// in amber and the rest in the text around it.
 function labelParts(
   label: (n: number, m: number) => string,
   n: number,
@@ -45,7 +46,14 @@ function labelParts(
   const marked = label(NaN, m);
   const at = marked.indexOf('NaN');
   if (at === -1) return [label(n, m), '', ''];
-  return [marked.slice(0, at), String(n), marked.slice(at + 'NaN'.length)];
+  return [
+    marked.slice(0, at),
+    String(n),
+    marked
+      .slice(at + 'NaN'.length)
+      .split('NaN')
+      .join(String(n)),
+  ];
 }
 
 function triangle(points: number[]): Graphics {
@@ -89,6 +97,10 @@ export class PixiLayerControl extends Container {
   private heldPress: AbortController | null = null;
 
   constructor(options: {
+    /**
+     * A left click on ▲ / ▼. They run inside Pixi's event dispatch, where a
+     * throw stops the event for everything after it: the view guards them.
+     */
     onUp: () => void;
     onDown: () => void;
     /**
@@ -100,7 +112,7 @@ export class PixiLayerControl extends Container {
     lanesTop: number;
     /** a row's height, which the control stays inside */
     rowHeight: number;
-    /** device pixels to a canvas px (the renderer's resolution) */
+    /** the renderer's pixels to a canvas px (its resolution), the grid the control snaps to */
     pixelRatio: () => number;
   }) {
     super({ label: 'layer-control' });
@@ -164,13 +176,17 @@ export class PixiLayerControl extends Container {
   }
 
   /**
-   * Shows "n of m" at x (its left, in row px) along the row's top, as the
-   * row's last child, so it is over every box; moved there if it is already
-   * in that row. Where the row's top is under the timeline header, it goes
-   * just below the header instead, but no lower than the row's bottom (below
-   * it, the next row would cover it). It lands on whole device pixels.
+   * Shows "n of m" with its left edge at `left` (row px) along the row's
+   * top, as the row's last child, so it is over every box; moved there if it
+   * is already in that row. Where the row's top is under the timeline
+   * header, it goes just below the header instead, but no lower than the
+   * row's bottom (below it, the next row would cover it). It lands on whole
+   * device pixels.
    */
-  showIn(row: Container, x: number, n: number, m: number) {
+  showIn(row: Container, left: number, n: number, m: number) {
+    // Destroyed (with a row it was left in), it has lost its parts and its
+    // presses: say so, rather than fail half way into the row.
+    if (this.destroyed) throw new Error('The ▲▼ control was used after it was destroyed');
     if (this.parent === row) row.setChildIndex(this, row.children.length - 1);
     else row.addChild(this);
     const underHeader = this.lanesTop - row.toGlobal(new Point(0, 0)).y;
@@ -178,7 +194,7 @@ export class PixiLayerControl extends Container {
     // The rows scroll by fractions of a pixel, so a whole x in the row
     // isn't enough.
     const ratio = this.pixelRatio();
-    const asked = row.toGlobal(new Point(x, y));
+    const asked = row.toGlobal(new Point(left, y));
     const snap = (v: number) => Math.round(v * ratio) / ratio;
     this.position.copyFrom(row.toLocal(new Point(snap(asked.x), snap(asked.y))));
     this.layOutLabel(n, m);
