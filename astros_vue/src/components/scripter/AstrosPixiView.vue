@@ -263,6 +263,10 @@ const layerControlPixi = new PixiLayerControl({
   onUp: () => guardLayerControl('raise a box', () => layerControl.cycle('up')),
   onDown: () => guardLayerControl('raise a box', () => layerControl.cycle('down')),
   label: (n, m) => t('scripter_view.layer_position', { n, m }),
+  // The lanes show below the horizontal scrollbar and the timeline header.
+  lanesTop: ADD_CHANNEL_BUTTON_HEIGHT,
+  rowHeight: ROW_HEIGHT,
+  pixelRatio: () => app.value?.renderer.resolution ?? 1,
 });
 
 const layerControl = useLayerControl({

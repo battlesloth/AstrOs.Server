@@ -1,6 +1,7 @@
 import {
   Container,
   Graphics,
+  Point,
   Rectangle,
   Text,
   TextStyle,
@@ -11,10 +12,13 @@ import {
 // The ▲ n of m ▼ control over an overlap on a lane (the timeline event layers
 // spec, § 4; T-030), as the mockup draws it: a dark pill with an amber
 // border at the top of the lane, n in amber. useLayerControl decides where
-// it goes and what its buttons do; this draws it and takes the presses.
+// along the lane it goes and what its buttons do; this draws it, keeps it
+// below the timeline header, and takes the presses.
 
 const HEIGHT = 20;
 // Its top in the row: over the stripe (0–5) and the boxes' top edge (5).
+// Also its gap below the timeline header when its row's top is under it,
+// and above the row's bottom when it is lowered as far as it goes.
 const TOP = 2;
 const PADDING = 4;
 const BUTTON_WIDTH = 22;
@@ -63,6 +67,8 @@ function text(label: string, fill: number, bold = false): Text {
   });
   t.anchor.y = 0.5;
   t.y = HEIGHT / 2;
+  // Centring puts the texts between pixels; Pixi draws them on whole ones.
+  t.roundPixels = true;
   return t;
 }
 
@@ -70,6 +76,9 @@ export class PixiLayerControl extends Container {
   readonly controlWidth = CONTROL_WIDTH;
 
   private readonly labelFor: (n: number, m: number) => string;
+  private readonly lanesTop: number;
+  private readonly rowHeight: number;
+  private readonly pixelRatio: () => number;
   private readonly labelBox: Container;
   private readonly before: Text;
   private readonly n: Text;
@@ -87,9 +96,18 @@ export class PixiLayerControl extends Container {
      * goes, so it must not choose its wording by n.
      */
     label: (n: number, m: number) => string;
+    /** where the lanes come into view below the timeline header, in canvas px down the canvas */
+    lanesTop: number;
+    /** a row's height, which the control stays inside */
+    rowHeight: number;
+    /** device pixels to a canvas px (the renderer's resolution) */
+    pixelRatio: () => number;
   }) {
     super({ label: 'layer-control' });
     this.labelFor = options.label;
+    this.lanesTop = options.lanesTop;
+    this.rowHeight = options.rowHeight;
+    this.pixelRatio = options.pixelRatio;
 
     // Every press stops at the control, on any button, so it starts no box
     // drag or timeline pan. So does the release's tap: Pixi sends it to the
@@ -105,10 +123,12 @@ export class PixiLayerControl extends Container {
     this.on('pointertap', (event: FederatedPointerEvent) => event.stopPropagation());
 
     // The parts take the pointer, so a press on them lands on the control.
+    // The border is inside the edge: on whole pixels, as the control is, a
+    // 1 px line fills one row of pixels rather than half of two.
     const background = new Graphics({ label: 'background' })
       .roundRect(0, 0, CONTROL_WIDTH, HEIGHT, HEIGHT / 2)
       .fill(FILL)
-      .stroke({ width: 1, color: AMBER });
+      .stroke({ width: 1, color: AMBER, alignment: 1 });
     background.eventMode = 'static';
     // No 'pointer' from the row: a click here adds nothing.
     background.cursor = 'default';
@@ -146,13 +166,21 @@ export class PixiLayerControl extends Container {
   /**
    * Shows "n of m" at x (its left, in row px) along the row's top, as the
    * row's last child, so it is over every box; moved there if it is already
-   * in that row.
+   * in that row. Where the row's top is under the timeline header, it goes
+   * just below the header instead, but no lower than the row's bottom (below
+   * it, the next row would cover it). It lands on whole device pixels.
    */
   showIn(row: Container, x: number, n: number, m: number) {
     if (this.parent === row) row.setChildIndex(this, row.children.length - 1);
     else row.addChild(this);
-    this.x = x;
-    this.y = TOP;
+    const underHeader = this.lanesTop - row.toGlobal(new Point(0, 0)).y;
+    const y = Math.min(Math.max(TOP, underHeader + TOP), this.rowHeight - HEIGHT - TOP);
+    // The rows scroll by fractions of a pixel, so a whole x in the row
+    // isn't enough.
+    const ratio = this.pixelRatio();
+    const asked = row.toGlobal(new Point(x, y));
+    const snap = (v: number) => Math.round(v * ratio) / ratio;
+    this.position.copyFrom(row.toLocal(new Point(snap(asked.x), snap(asked.y))));
     this.layOutLabel(n, m);
   }
 

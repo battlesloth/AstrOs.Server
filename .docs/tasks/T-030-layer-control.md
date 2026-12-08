@@ -91,6 +91,7 @@ export class PixiLayerControl extends Container {
     onUp: () => void;
     onDown: () => void;
     label: (n: number, m: number) => string;
+    // Added 2026-12-07 (Jeff): lanesTop, rowHeight, pixelRatio; see the checklist.
   });
   readonly controlWidth: number;
   showIn(row: Container, x: number, n: number, m: number): void;
@@ -99,7 +100,7 @@ export class PixiLayerControl extends Container {
 ```
 
 - **The look** follows the mockup:
-  - 20 px tall at y 2 in the row;
+  - 20 px tall at y 2 in the row (amended 2026-12-07: lower where the row's top is under the timeline header; see the checklist);
   - a dark fill (`0x111111`) with a 1 px amber (`0xf59e0b`) border and round ends;
   - ▲ and ▼ buttons about 22 px wide, drawn as Graphics triangles, not font glyphs;
   - the label between them, with *n* in amber.
@@ -222,13 +223,18 @@ export class PixiLayerControl extends Container {
 - [x] QA plan: the control cases in the Stacks section, written against the configured QA lanes, on events already on the script where adding isn't what's tested.
 - [x] Gates (format, lint, prettier check, build, the full Vue suite) and the per-commit review.
 - [x] Headless probe: hover the 8 s stack, press ▲, read the lane's layer order and the control's label; no console errors. It grew to 19 checks against the dev server and the API on a scratchpad copy of the QA DB, with points at 8.0 and 8.5 s added on Right Pan: the hover and its place, ▲ twice, a click and a middle drag on the label, presses on ▲ let go on the lane below, on empty lane and on ▼ (no dialog), a plain lane click after them (the dialog opens), a Ctrl+wheel at the zoom limit on ▲, hiding over empty lane and the channel list, a wheel zoom out and back under a still pointer, and a vertical scroll that brings Right Pan under a still pointer. The first run found the footprint grace; later ones checked the review's C1 and I1 fixes, each mutant caught.
-  - Review findings, deferred as Minor: the control's x can be fractional, so its border may land on half pixels (M7, to look at in the walk); a window resize doesn't place a shown control again until the pointer reaches another stretch (M8); the control is absent for one frame on each wheel step that moves the lanes. (M6, the layers callback throwing out of an edit, and M10, `showAt`'s silent no-row branch, were fixed in the pre-push round below.)
+  - Review findings, deferred as Minor: a window resize doesn't place a shown control again until the pointer reaches another stretch (M8; since the vertical clamp, a lowered control can also be left mid-lane, and off whole pixels, after a resize scrolls the rows back; a `layerControl.hide()` in the view's resize handler would fix both); the control is absent for one frame on each wheel step that moves the lanes. (M6, the layers callback throwing out of an edit, and M10, `showAt`'s silent no-row branch, were fixed in the pre-push round below; M7, the control's border landing on half pixels, after it.)
 - [x] Pre-push review (`/pr-review-toolkit:review-pr`, five agents on `develop...HEAD`). Nothing Critical in the code; fixed:
   - The tests' Critical: the hold's window listeners must be capture listeners (one added during the press's own `pointerdown`, bubbling to window, would let it go at once), and no spec showed it. A spec now dispatches the DOM events as a browser does. Also pinned: the release letting go (the let-go assertions came only after the next press, which lets go by itself), destroy taking the listeners away, the left end of `layerControlX`'s visible part, and `isDraggingEventBox` for a left press on a bar.
   - One guard (`guardLayerControl`) on every way into the control: the layers callback (it runs inside adds, edits, drags and zooms), ▲ and ▼ (inside Pixi's dispatch), the hover and the wheel's re-hover (a throw in a ticker callback stops rendering). A throw is logged and hides the control. `showAt` throws for a channel with no row, so that lands in the guard instead of hiding the drawing while the composable thinks it shows. Contract specs pin the guard, the walk's three branches (losing the control's branch would let ▼ over a chain's next overlap move the control) and the rows' `pointerleave`.
   - The hold's listeners stay until its let-go runs, so a press that comes before that task (input can beat a timer under load) still lets go and its click is the lane's.
   - A pointer leaving the canvas cancels a waiting re-hover.
   - Docs: QA cases 48, 49 (a new ▼ step, and the way to ▲ over a chain), 52 (a pan can't cross the overlap sideways; start off the boxes), 53 and 54 (two checks that couldn't fail), the bullets, the spec's As built line, and the comments on `isBusy`, `layersChanged`, `heldPress`, the label callback's NaN call, and the layers callback's exceptions.
-  - Left for Jeff: a row scrolled partly under the timeline header hides the top of its lane, and the control with it (it sits 2–22 px down the row), though the overlap below still shows it as hovered. The Contract only clamps x. Options: clamp the control's y into the visible part of the row, or accept it.
+  - Left for Jeff, and decided below: a row scrolled partly under the timeline header hid the control with the top of its lane.
   - For the Backlog (already there before T-030): a right press on a point box starts a drag (any button does) whose release the browser's menu can take, leaving the box following the pointer until the next click; and the view's window `mouseup` listener is added as a new arrow, so its removal on unmount removes nothing.
+- [x] Jeff, 2026-12-07, after the pre-push review: keep the control in view vertically as well, and off half pixels (spec § 4's As built line).
+  - Where its row's top is under the timeline header, `PixiLayerControl.showIn` puts it 2 px below the header (`lanesTop`, the view's `ADD_CHANNEL_BUTTON_HEIGHT`), but no lower than 74 px down its 96 px row: it is the row's child, and below the row the next row would cover it. Only the top matters: the horizontal scrollbar is at the canvas top, and a row whose top shows already has the control as high as it can go.
+  - It snaps its place on the canvas to whole device pixels (the renderer's resolution), since the rows scroll by fractions of a pixel. Its border is now inside its edge, so a 1 px line fills one pixel row, and its texts use `roundPixels`, since centring them lands between pixels.
+  - Specs (TDD, the real class): five row positions, from well below the header to all but 6 px under it; the landing spot below it; whole pixels at 1× and device pixels at 2×; the border and the texts. Seven mutants caught. A contract spec pins what the view passes (two mutants caught). The probe, on a re-seeded QA copy (the old one was lost to a reboot), checks it at 1× and 2× in a real browser (26 checks pass).
+  - Review (per-commit): nothing Critical or Important in the code; QA case 51's steps couldn't reach the row-bottom resting place (fixed: scroll by a row, drag the thumb in small steps). Minor, noted: at a fractional pixel ratio (125%, 150%) the snap can put the right-clamped control up to half a device pixel under the vertical scrollbar.
 - [ ] By hand with Jeff: the control QA cases; after raising and dragging, save and reload (times unchanged, the default order back, no 400).

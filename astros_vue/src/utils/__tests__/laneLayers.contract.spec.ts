@@ -91,6 +91,12 @@ describe('AstrosPixiView’s ▲▼ control and its rows', () => {
     );
   });
 
+  it('tells the control where the lanes show below the header, the rows’ height, and the renderer’s resolution', () => {
+    expect(view).toMatch(
+      /const layerControlPixi = new PixiLayerControl\(\{ (?:(?!\}\);).)*lanesTop: ADD_CHANNEL_BUTTON_HEIGHT, rowHeight: ROW_HEIGHT, pixelRatio: \(\) => app\.value\?\.renderer\.resolution \?\? 1, \}\);/,
+    );
+  });
+
   // The control is an affordance: a throw in it is logged and hides it, and
   // never stops an edit, a drag, Pixi's event dispatch or the ticker.
   it('goes into the control through one guard on every way in that can show it, which logs and hides', () => {

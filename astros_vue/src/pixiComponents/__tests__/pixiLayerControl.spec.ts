@@ -28,6 +28,9 @@ function makeControl(overrides: Partial<ConstructorParameters<typeof PixiLayerCo
     onUp: vi.fn(),
     onDown: vi.fn(),
     label: (n, m) => `${n} of ${m}`,
+    lanesTop: 0,
+    rowHeight: 96,
+    pixelRatio: () => 1,
     ...overrides,
   });
 }
@@ -400,6 +403,84 @@ describe('PixiLayerControl', () => {
       expect(control.destroyed).toBe(false);
       expect(control.parent).toBe(rowB);
       expect(labelTexts(control)).toEqual(['', '1', ' of 3']);
+    });
+  });
+
+  // The lanes as the view has them: a container scrolled by (x, y), with
+  // rows 96 px tall stacked in it, and the timeline header over the canvas
+  // above lanesTop.
+  describe('where it lands', () => {
+    function lanes(scrollX: number, scrollY: number) {
+      const content = new Container({ x: 256 - scrollX, y: 65 - scrollY });
+      const rows = [0, 1, 2].map((i) => new Container({ y: i * 96 }));
+      content.addChild(...rows);
+      return rows;
+    }
+    function globalTopLeft(control: PixiLayerControl): [number, number] {
+      const g = control.getGlobalPosition();
+      return [g.x, g.y];
+    }
+
+    it.each([
+      ['its row’s top shows, well below the header', -200, 2],
+      ['its row’s top is just at the header', 0, 2],
+      ['its row’s top 34 px are under the header', 34, 36],
+      ['all but the 24 px the control needs is under the header', 72, 74],
+      ['less of its row shows than it needs: at the row’s bottom, no lower', 90, 74],
+    ])('stays in view below the timeline header: %s', (_name, hidden, y) => {
+      // Row 1's top is under the header by `hidden` px when scrolled 96 + hidden.
+      const [, row] = lanes(0, 96 + hidden);
+      const control = makeControl({ lanesTop: 65 });
+
+      control.showIn(row!, 100, 2, 2);
+
+      expect(control.y).toBe(y);
+    });
+
+    it('lands its top just below the header when lowered', () => {
+      const [, row] = lanes(0, 96 + 34);
+      const control = makeControl({ lanesTop: 65 });
+
+      control.showIn(row!, 100, 2, 2);
+
+      expect(globalTopLeft(control)).toEqual([356, 67]);
+    });
+
+    it('lands on whole pixels where the lanes are scrolled between pixels', () => {
+      const [row] = lanes(0.7, 0.4);
+      const control = makeControl();
+
+      control.showIn(row!, 10.25, 2, 2);
+
+      // Asked for 255.3 + 10.25 = 265.55 across and 64.6 + 2 = 66.6 down.
+      const [x, y] = globalTopLeft(control);
+      expect(x).toBeCloseTo(266, 9);
+      expect(y).toBeCloseTo(67, 9);
+    });
+
+    it('lands on whole device pixels on a screen with two to a canvas pixel', () => {
+      const [, row] = lanes(0.7, 96 - 20.4);
+      const control = makeControl({ pixelRatio: () => 2 });
+
+      control.showIn(row!, 10.25, 2, 2);
+
+      // Across 265.55 → 531.1 device px → 531. Down: row 1's top is at
+      // 65 − 75.6 + 96 = 85.4, so 87.4 → 174.8 device px → 175.
+      const [x, y] = globalTopLeft(control);
+      expect(x).toBeCloseTo(265.5, 9);
+      expect(y).toBeCloseTo(87.5, 9);
+    });
+
+    it('draws its border inside its edge, and its texts on device pixels', () => {
+      const control = makeControl();
+      control.showIn(new Container(), 0, 2, 2);
+
+      const background = part(control, 'background') as Graphics;
+      const stroke = background.context.instructions.find((i) => i.action === 'stroke');
+      expect(stroke?.data.style.alignment).toBe(1);
+      for (const label of ['label-before', 'label-n', 'label-after']) {
+        expect((part(control, label) as Text).roundPixels).toBe(true);
+      }
     });
   });
 
