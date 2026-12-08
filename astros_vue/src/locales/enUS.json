@@ -613,6 +613,7 @@
     "save_success": "Script saved successfully.",
     "save_error": "Failed to save script",
     "unsaved_changes": "You have unsaved changes. Discard them?",
+    "layer_position": "{n} of {m}",
     "span_summary": {
       "servo": "Random · every {minGap}–{maxGap} s / pos {minPos}–{maxPos}% · move {minMove}–{maxMove}%",
       "servo_no_max_move": "Random · every {minGap}–{maxGap} s / pos {minPos}–{maxPos}% · move ≥{minMove}%",

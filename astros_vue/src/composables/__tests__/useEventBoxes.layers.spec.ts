@@ -89,6 +89,12 @@ function stretches() {
     .map((s) => ({ left: px(s.left), right: px(s.right), ids: s.ids }));
 }
 
+function groups() {
+  return boxes
+    .laneGroups(CHANNEL)
+    .map((g) => ({ left: px(g.left), right: px(g.right), ids: g.ids }));
+}
+
 function stripes(onRow = row): Graphics {
   const g = onRow.getChildByLabel('overlap-stripes');
   if (!(g instanceof Graphics)) throw new Error('no stripes graphic');
@@ -369,6 +375,7 @@ describe('useEventBoxes: the layers on a lane', () => {
 
     it('gives none for a lane it doesn’t know', () => {
       expect(boxes.laneStretches('nowhere')).toEqual([]);
+      expect(boxes.laneGroups('nowhere')).toEqual([]);
       expect(boxes.laneLayerOrder('nowhere')).toEqual([]);
     });
   });
@@ -492,6 +499,7 @@ describe('useEventBoxes: the layers on a lane', () => {
       expect(row.children).toHaveLength(1);
       expect(row.children[0]).toBe(background);
       expect(boxes.laneStretches(CHANNEL)).toEqual([]);
+      expect(boxes.laneGroups(CHANNEL)).toEqual([]);
     });
 
     it('goes directly above the background, under anything already on the row, as does the lane’s first box', () => {
@@ -731,6 +739,214 @@ describe('useEventBoxes: the layers on a lane', () => {
       expect(boxFor('p8').cursor).toBe('grab');
       vi.advanceTimersByTime(50);
       expect(boxes.hasEventBoxDragged.value).toBe(false);
+    });
+  });
+
+  // What the ▲▼ control reads (T-030): whether a drag is in progress, and a
+  // call after anything that can change a lane's stretches or order.
+  describe('for the ▲▼ control', () => {
+    // The composable again, with the layers callback.
+    function withLayersCallback() {
+      const onLayersChanged = vi.fn<(channelId: string) => void>();
+      boxes = useEventBoxes(width, 600, 96, vi.fn(), ref(false), () => 'summary', onLayersChanged);
+      return onLayersChanged;
+    }
+
+    it('says a drag is in progress from the press to the release', () => {
+      add(point('p8', 8));
+      expect(boxes.isDraggingEventBox()).toBe(false);
+
+      press('p8', 480);
+      expect(boxes.isDraggingEventBox()).toBe(true);
+
+      boxes.handleEventBoxDrag(490);
+      expect(boxes.isDraggingEventBox()).toBe(true);
+
+      boxes.endEventBoxDrag(490);
+      expect(boxes.isDraggingEventBox()).toBe(false);
+    });
+
+    it('says so from a click’s press to its release, before any move', () => {
+      add(point('p8', 8));
+
+      press('p8', 480);
+      expect(boxes.isDraggingEventBox()).toBe(true);
+
+      boxes.endEventBoxDrag(480);
+      expect(boxes.isDraggingEventBox()).toBe(false);
+    });
+
+    it('says a drag is in progress from a left press on a bar to its release', () => {
+      add(span('s', 5, 8));
+
+      press('s', 400);
+      expect(boxes.isDraggingEventBox()).toBe(true);
+
+      boxes.endEventBoxDrag(400);
+      expect(boxes.isDraggingEventBox()).toBe(false);
+    });
+
+    it('says no drag for a middle-button press on a bar, which pans the timeline instead', () => {
+      add(span('s', 5, 8));
+
+      press('s', 400, 1);
+
+      expect(boxes.isDraggingEventBox()).toBe(false);
+    });
+
+    // One group for each stripe, holding every box in any of its stretches
+    // (Jeff, 2026-12-08).
+    it('gives one group for each stripe, with every box on it: points at 100, 110 and 120 s at the farthest zoom', () => {
+      width.value = FARTHEST;
+      add(point('A', 100));
+      add(point('B', 110));
+      add(point('C', 120));
+
+      expect(groups()).toEqual([{ left: 245, right: 305, ids: ['A', 'B', 'C'] }]);
+    });
+
+    it('keeps groups apart across the gap between stripes: points at 100, 120 and 140 s at the farthest zoom', () => {
+      width.value = FARTHEST;
+      add(point('A', 100));
+      add(point('B', 120));
+      add(point('C', 140));
+
+      expect(groups()).toEqual([
+        { left: 270, right: 280, ids: ['A', 'B'] },
+        { left: 320, right: 330, ids: ['B', 'C'] },
+      ]);
+    });
+
+    it.each([
+      [
+        'a remove',
+        () => boxes.removeEventBox(CHANNEL, 'B'),
+        [{ left: 246.25, right: 280, ids: ['A', 'C'] }],
+      ],
+      [
+        'a zoom in',
+        () => ((width.value = CLOSEST), boxes.updateAllEventBoxPositions()),
+        [{ left: 6600, right: 6630, ids: ['B', 'C'] }],
+      ],
+    ])('works the groups out again after %s', (_name, act, expected) => {
+      width.value = FARTHEST;
+      add(point('A', 100));
+      add(point('B', 110));
+      add(point('C', 110.5));
+
+      act();
+
+      expect(groups()).toEqual(expected);
+    });
+
+    // The stripe stays [450, 510] as a third point at 8 s joins, and as it
+    // goes: the groups are read before each change, so a kept array shows.
+    it('works the groups out again when a box joins or leaves an overlap whose stripe stays the same', () => {
+      add(point('p', 8));
+      add(point('p2', 8));
+      expect(groups()).toEqual([{ left: 450, right: 510, ids: ['p', 'p2'] }]);
+
+      add(point('p3', 8));
+      expect(groups()).toEqual([{ left: 450, right: 510, ids: ['p', 'p2', 'p3'] }]);
+
+      boxes.removeEventBox(CHANNEL, 'p3');
+      expect(groups()).toEqual([{ left: 450, right: 510, ids: ['p', 'p2'] }]);
+    });
+
+    it('hands out groups the next refresh replaces, never changes', () => {
+      add(point('p8', 8));
+      add(point('p85', 8.5));
+      const before = boxes.laneGroups(CHANNEL);
+      const copy = structuredClone(before);
+
+      add(point('p9', 9));
+
+      expect(before).toEqual(copy);
+      expect(boxes.laneGroups(CHANNEL)).not.toBe(before);
+      expect(groups()).toEqual([{ left: 480, right: 540, ids: ['p8', 'p85', 'p9'] }]);
+    });
+
+    // The groups are read before the add, so groups kept from before it
+    // would show in the callback.
+    it('calls the layers callback with the lane’s new groups', () => {
+      const onLayersChanged = withLayersCallback();
+      add(point('p8', 8));
+      add(point('p85', 8.5));
+      expect(groups()).toEqual([{ left: 480, right: 510, ids: ['p8', 'p85'] }]);
+      const seen: unknown[] = [];
+      onLayersChanged.mockImplementation(() => seen.push(groups()));
+
+      add(point('p9', 9));
+
+      expect(seen).toEqual([[{ left: 480, right: 540, ids: ['p8', 'p85', 'p9'] }]]);
+    });
+
+    it('calls the layers callback at the end of each add, with the lane’s new stretches', () => {
+      const onLayersChanged = withLayersCallback();
+      const seen: unknown[] = [];
+      onLayersChanged.mockImplementation((channelId) => seen.push([channelId, stretches()]));
+
+      add(point('p8', 8));
+      add(point('p85', 8.5));
+
+      expect(seen).toEqual([
+        [CHANNEL, []],
+        [CHANNEL, [{ left: 480, right: 510, ids: ['p8', 'p85'] }]],
+      ]);
+    });
+
+    it.each([
+      ['a remove', () => boxes.removeEventBox(CHANNEL, 'p85')],
+      ['a rebuild in place', () => boxes.rebuildEventBox(CHANNEL, 'p85')],
+      ['a position update that changes no stripe', () => boxes.updateEventBoxPositions(CHANNEL)],
+      ['a zoom', () => ((width.value = FARTHEST), boxes.updateAllEventBoxPositions())],
+    ])('calls it once after %s', (_name, act) => {
+      const onLayersChanged = withLayersCallback();
+      add(point('p8', 8));
+      add(point('p85', 8.5));
+      onLayersChanged.mockClear();
+
+      act();
+
+      expect(onLayersChanged.mock.calls).toEqual([[CHANNEL]]);
+    });
+
+    it('calls it once for a drag’s first move, after the raise and the move', () => {
+      const onLayersChanged = withLayersCallback();
+      add(point('p8', 8));
+      add(point('p85', 8.5));
+      const seen: unknown[] = [];
+      onLayersChanged.mockImplementation(() => seen.push([order(), stretches()]));
+
+      press('p8', 480);
+      boxes.handleEventBoxDrag(492); // 12 px is 0.2 s: p8 to 8.2 s
+
+      expect(seen).toEqual([[['p85', 'p8'], [{ left: 480, right: 522, ids: ['p8', 'p85'] }]]]);
+    });
+
+    it('calls it after raiseEventBox, with the box already on top', () => {
+      const onLayersChanged = withLayersCallback();
+      add(point('p8', 8));
+      add(point('p85', 8.5));
+      const seen: unknown[] = [];
+      onLayersChanged.mockImplementation((channelId) => seen.push([channelId, order()]));
+
+      boxes.raiseEventBox(CHANNEL, 'p8');
+
+      expect(seen).toEqual([[CHANNEL, ['p85', 'p8']]]);
+    });
+
+    it('doesn’t call it for a raise of an unknown event, or of a box off its row', () => {
+      const onLayersChanged = withLayersCallback();
+      add(point('p8', 8));
+      add(point('p85', 8.5));
+      row.removeChild(boxFor('p8'));
+      onLayersChanged.mockClear();
+
+      boxes.raiseEventBox(CHANNEL, 'nope');
+      boxes.raiseEventBox(CHANNEL, 'p8');
+
+      expect(onLayersChanged).not.toHaveBeenCalled();
     });
   });
 });
