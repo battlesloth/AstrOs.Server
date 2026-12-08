@@ -64,7 +64,7 @@ export function useLayerControl(deps: {
   view: LayerControlView;
 }): {
   pointerOverLane(channelId: string, x: number): void;
-  pointerOverControl(): void; // dropped in the second pre-push review: a no-op (see below)
+  pointerOverControl(): void; // dropped in the second pre-push review: a no-op (see below); back for PR #156: it hides while busy
   pointerLeftLane(channelId: string): void;
   layersChanged(channelId: string): void;
   cycle(direction: 'up' | 'down'): void;
@@ -80,7 +80,7 @@ Since 2026-12-08 (Jeff, during the QA walk), the control's "stretch" in the bull
   - when that is the stretch already shown (same lane, `left`, `right` and ids), it does nothing;
   - otherwise it calls `showAt` with `layerControlX(…)`, *n* from `layerPosition` and *m* = `ids.length`.
   - It remembers the lane and x.
-- **`pointerOverControl`** keeps the shown stretch: the pointer is on the control, even past the stretch's ends. (As built: it did nothing, so the second pre-push review dropped it. The view's walk stops at the control, and the composable keeps the shown stretch until a lane or a leave says otherwise.)
+- **`pointerOverControl`** keeps the shown stretch: the pointer is on the control, even past the stretch's ends. (Back since PR #156's review: it hides while a drag or a pan is in progress; see the checklist. As built before that: it did nothing, so the second pre-push review dropped it. The view's walk stops at the control, and the composable keeps the shown stretch until a lane or a leave says otherwise.)
 - **`pointerLeftLane`** hides, if shown on that lane.
 - **`layersChanged`** applies when the control is shown on that lane. It re-reads the stretch at the remembered x: it hides when there is none, and otherwise shows it again with the new *n*, *m* and x. This covers a zoom, an add, an edit, a delete or a drag on that lane under a still pointer.
 - **`cycle`** does nothing when hidden. Otherwise it raises `cycleLayer(stretch.ids, laneLayerOrder(lane), direction)` and shows the new *n*.
@@ -122,7 +122,7 @@ export class PixiLayerControl extends Container {
   - Its `LayerControlView.showAt` puts the control into that lane's row (`channelRowContainers`).
   - Its `visibleLaneRange` is the lanes' horizontal scroll position, `left`, plus the visible lane width (`screen.width − CHANNEL_LIST_WIDTH − VERTICAL_SCROLL_BAR_WIDTH`), `right`.
 - **In the stage's `pointermove`,** walk up from `event.target`:
-  - reaching the `PixiLayerControl` calls `pointerOverControl()` (as built: stops there);
+  - reaching the `PixiLayerControl` calls `pointerOverControl()` (as built: stops there; since PR #156's review it calls it again, to hide while busy);
   - reaching a `PixiChannelEventRow` calls `pointerOverLane(row.channelId, row.toLocal(event.global).x)`;
   - reaching neither calls `hide()`.
 - **Each row's `pointerleave`** calls `pointerLeftLane(channelId)`. This covers moves to the empty canvas and off it, where no `pointermove` arrives. (As built: off the canvas one does arrive. Pixi listens for moves on the whole page and hit-tests them, and the rows run past the canvas's edges and under dialogs. So the walk hides when the element under the pointer isn't the canvas, and the `pointerleave` of the canvas's box (the scripter's container, which the canvas fills) hides the control too.)
@@ -162,7 +162,7 @@ export class PixiLayerControl extends Container {
 
 - shows "2 of 2" over [480, 510], and hides at x 520;
 - over the chain, x 275 shows A–B and x 325 moves it to B–C;
-- after x 275, `pointerOverControl()` keeps the A–B stretch shown and calls nothing on the view (dropped with the no-op); a later `pointerOverLane` at x 300 (no stretch there: the pointer left the control for the lane) hides it;
+- after x 275, `pointerOverControl()` keeps the A–B stretch shown and calls nothing on the view (dropped with the no-op; back since PR #156's review, where it also hides while busy); a later `pointerOverLane` at x 300 (no stretch there: the pointer left the control for the lane) hides it;
 - `cycle('up')` raises the expected id and shows the new *n*;
 - three at the same time: three `cycle('up')` calls raise each id once, *n* going 1, 2, 3;
 - `isBusy` true → hides;
@@ -264,3 +264,7 @@ export class PixiLayerControl extends Container {
 - [x] By hand with Jeff: the control QA cases; after raising and dragging, save and reload (times unchanged, the default order back, no 400).
   - 2026-12-08, on the dev server with the built API on the `/tmp/astros-span-upgrade` copy (no uploads): cases 47–54 pass (Jeff). Partway through, Jeff changed the rule to one control for each stripe (the entry above); cases 49, 53 and 54 were walked as rewritten for it. Every API response after the change was a 200, the save included.
   - The walk ran from a web page generated from the QA plan (a claude.ai artifact), which Jeff asked for from now on for every QA walk.
+- [x] PR #156 review (Copilot, 2026-12-08): the walk kept the control when the pointer reached it without asking whether a drag or a pan was in progress. A box press counts as a drag from the press (`isDraggingEventBox`), so a move over the lane already hid the control; but a press just below it whose first move landed on it kept it, and let go there before the sideways threshold (no drag past it, so `hasEventBoxDragged` stays false), the press's tap went to the row, the nearest container holding both ends, which opened the add dialog (`ownsPress` covers only presses that began on the control). `pointerOverControl` is back: it hides while busy, and the walk calls it. Hidden, the control leaves its row, so a release over the box lands on it (boxes start 5 px down the row; the control covers 2–22 px), an ordinary click on it.
+  - Tests first, seen failing: the composable hides on the control while busy and forgets the group (a later change on the lane doesn't bring it back), and keeps it, drawing nothing, while not busy; the contract pins the walk's call. Four mutants, each caught (never hiding, always hiding, the walk not calling, hiding the view without forgetting the group).
+  - Per-commit review: nothing Critical. Its Important: my first account of the trigger ("moved straight up onto it") was wrong, since a move over the lane first already hides the control, so the QA step I had added passed with or without the fix; dropped, and the trigger corrected in the code, the test, the spec and here. A hand can't make the first move land on the control reliably: the unit and contract tests cover it. A probe step that does it (a press at row y 24, one move to y 12) was not run: Jeff's dev server and API were up on the QA copy, which the probe must not seed, and a separate dev server on other ports was refused by the permission check.
+  - Docs: the spec's As built line, the tests summary. For the Backlog (pre-existing): a point box pressed and let go above its top or below it, with no sideways move, taps the row, which adds an event.

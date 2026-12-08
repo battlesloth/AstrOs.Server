@@ -147,8 +147,21 @@ export function useLayerControl(deps: {
     if (after) show(after.channelId, after.x, after.group);
   }
 
-  // The pointer on the control itself needs no call: the control keeps the
-  // boxes it opened with, even past its stripe's ends, until the pointer is
-  // back over a lane or leaves it.
-  return { pointerOverLane, pointerLeftLane, layersChanged, cycle, hide };
+  /**
+   * The pointer is on the control itself. It keeps the group it opened with,
+   * even past its stripe's ends, until the pointer is back over a lane or
+   * leaves it; but while a drag or a pan is in progress it hides, as over a
+   * lane. A box press counts as a drag from the press, though the box
+   * neither moves nor has its tap swallowed until a sideways move passes
+   * the threshold. A press just below the control whose first move lands on
+   * it (a move over the lane first hides it there) kept it, and let go on
+   * the control, the press's tap went to the row, which adds an event
+   * (Copilot, PR #156). Hidden, the control leaves its row, so a release
+   * over the box lands on the box.
+   */
+  function pointerOverControl() {
+    if (deps.isBusy()) hide();
+  }
+
+  return { pointerOverLane, pointerOverControl, pointerLeftLane, layersChanged, cycle, hide };
 }

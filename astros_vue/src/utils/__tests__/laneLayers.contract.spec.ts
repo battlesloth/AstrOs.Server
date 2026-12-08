@@ -107,8 +107,8 @@ describe('AstrosPixiView’s ▲▼ control', () => {
 
   // Pixi hit-tests moves anywhere on the page, and the rows run past the
   // canvas's edges; then the pointer's target, walked up: the control keeps
-  // its boxes (also where another group lies under it), a lane shows its
-  // overlap, anything else hides it.
+  // its boxes (also where another group lies under it) unless a drag or a
+  // pan is in progress, a lane shows its overlap, anything else hides it.
   it('hides off the canvas, then walks up from the pointer’s target: the control, a lane, or neither', () => {
     const walk = view.match(
       /function trackLayerHover\(over: EventTarget \| null, target: Container \| null, global: PointData\) \{(.*?)\} let rehoverPending/,
@@ -118,7 +118,9 @@ describe('AstrosPixiView’s ▲▼ control', () => {
     expect(walk).toMatch(
       /^ guardLayerControl\('follow the pointer', \(\) => \{ if \(!app\.value \|\| over !== app\.value\.canvas\) \{ layerControl\.hide\(\); return; \} for /,
     );
-    expect(walk).toContain('if (node instanceof PixiLayerControl) return;');
+    expect(walk).toContain(
+      'if (node instanceof PixiLayerControl) { layerControl.pointerOverControl(); return; }',
+    );
     expect(walk).toContain(
       'if (node instanceof PixiChannelEventRow) { layerControl.pointerOverLane(node.channelId, node.toLocal(global).x); return; }',
     );

@@ -312,6 +312,36 @@ describe('useLayerControl', () => {
       expect(shown()).toEqual(['ch1', 453, 2, 2]);
     });
 
+    // A box press counts as a drag from the press. One whose first move
+    // lands on the control reaches it without crossing the lane, where it
+    // would hide already; let go there before the sideways threshold, its
+    // tap went to the row, which adds an event (Copilot, PR #156). A pan or
+    // a thumb drag that reaches the control is busy too. Hidden, the group
+    // is forgotten, so a later change on the lane doesn't bring it back.
+    it('hides when the pointer reaches the control during a drag or a pan, and forgets the group', () => {
+      lanes.ch1 = stack8s();
+      control.pointerOverLane('ch1', 495);
+
+      busy = true;
+      control.pointerOverControl();
+      expect(shown()).toBeNull();
+
+      busy = false;
+      control.layersChanged('ch1');
+      expect(shown()).toBeNull();
+    });
+
+    it('keeps the control as it is while the pointer is on it and nothing is in progress', () => {
+      lanes.ch1 = stack8s();
+      control.pointerOverLane('ch1', 495);
+      const before = calls.length;
+
+      control.pointerOverControl();
+
+      expect(calls).toHaveLength(before);
+      expect(shown()).toEqual(['ch1', 453, 2, 2]);
+    });
+
     it('changes nothing when the pointer leaves another lane, and hides when it leaves its own', () => {
       lanes.ch1 = stack8s();
       control.pointerOverLane('ch1', 495);

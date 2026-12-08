@@ -1314,8 +1314,8 @@ function guardLayerControl(what: string, run: () => void) {
 }
 
 // The ▲▼ control follows the pointer (T-030): over a lane (a box or the row
-// itself) it shows on the overlap there, on the control it keeps its boxes,
-// and anywhere else it hides. Walks up from the pointer's target. Pixi hears
+// itself) it shows on the overlap there, on the control it keeps its boxes
+// (or hides, during a drag or a pan), and anywhere else it hides. Walks up from the pointer's target. Pixi hears
 // moves anywhere on the page and hit-tests them, and the rows run past the
 // canvas's edges, so a pointer not over the canvas itself (beside it, or on
 // a dialog over it) hides the control whatever it hits. Pixi's EventsTicker
@@ -1329,8 +1329,12 @@ function trackLayerHover(over: EventTarget | null, target: Container | null, glo
       return;
     }
     for (let node = target; node; node = node.parent) {
-      // On the control it keeps the boxes it opened with.
-      if (node instanceof PixiLayerControl) return;
+      // On the control it keeps the boxes it opened with, unless a drag or
+      // a pan is in progress.
+      if (node instanceof PixiLayerControl) {
+        layerControl.pointerOverControl();
+        return;
+      }
       if (node instanceof PixiChannelEventRow) {
         layerControl.pointerOverLane(node.channelId, node.toLocal(global).x);
         return;
