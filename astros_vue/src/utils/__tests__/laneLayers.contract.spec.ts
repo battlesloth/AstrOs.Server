@@ -107,7 +107,7 @@ describe('AstrosPixiView’s ▲▼ control', () => {
 
   // Pixi hit-tests moves anywhere on the page, and the rows run past the
   // canvas's edges; then the pointer's target, walked up: the control keeps
-  // its boxes (also where another stretch lies under it), a lane shows its
+  // its boxes (also where another group lies under it), a lane shows its
   // overlap, anything else hides it.
   it('hides off the canvas, then walks up from the pointer’s target: the control, a lane, or neither', () => {
     const walk = view.match(
@@ -137,6 +137,22 @@ describe('AstrosPixiView’s ▲▼ control', () => {
     );
     expect(view).toMatch(
       /function layerPointerLeftCanvas\(\) \{ rehoverPending = false; layerControl\.hide\(\); \}/,
+    );
+  });
+
+  // One control for each stripe, over every box on it (Jeff, 2026-12-08). A
+  // group has a stretch's fields; its brand makes handing the control the
+  // stretches a type error, which the build sees and a test run doesn't.
+  it('hands the control each lane’s groups, not its stretches', () => {
+    expect(view).toMatch(/const layerControl = useLayerControl\(\{ (?:(?!\}\);).)*\blaneGroups, /);
+    expect(view).not.toContain('laneStretches');
+  });
+
+  // A missing app once gave a range of negative width, and a control placed
+  // at the scroll position with nothing logged.
+  it('throws for the visible lanes when there is no app, so the guard logs and hides', () => {
+    expect(view).toContain(
+      "visibleLaneRange: () => { if (!app.value) throw new Error('No canvas for the ▲▼ control to place itself in');",
     );
   });
 
@@ -195,7 +211,7 @@ describe('AstrosPixiView’s ▲▼ control', () => {
       /^ if \(!app\.value\) return; layerControl\.hide\(\); if \(rehoverPending\) return; rehoverPending = true; app\.value\.ticker\.addOnce\( \(\) => \{ if \(!rehoverPending \|\| !app\.value\) return; rehoverPending = false;/,
     );
     expect(rehover).toMatch(
-      /guardLayerControl\('follow the wheel', \(\) => \{ const \{ pointer \} = events; trackLayerHover\( pointer\.nativeEvent\?\.target \?\? null, events\.rootBoundary\.hitTest\(pointer\.global\.x, pointer\.global\.y\), pointer\.global, \); \}\);/,
+      /guardLayerControl\('follow the wheel', \(\) => \{ const \{ events \} = pixiApp\.renderer; const \{ pointer \} = events; trackLayerHover\( pointer\.nativeEvent\?\.target \?\? null, events\.rootBoundary\.hitTest\(pointer\.global\.x, pointer\.global\.y\), pointer\.global, \); \}\);/,
     );
     expect(rehover).toMatch(/undefined, UPDATE_PRIORITY\.UTILITY, \);/);
   });

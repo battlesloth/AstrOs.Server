@@ -16,10 +16,12 @@ import {
 } from '@/utils/spanRules';
 import {
   compareDefaultLayer,
+  overlapGroups,
   overlapStretches,
   overlapStripes,
   type LaneBox,
   type LaneStripe,
+  type OverlapGroup,
   type OverlapStretch,
 } from '@/utils/laneLayers';
 
@@ -43,13 +45,18 @@ const STRIPES_LABEL = 'overlap-stripes';
 const STRIPE_HEIGHT = 5;
 const STRIPE_COLOR = 0xf59e0b;
 
-// A lane's stripes graphic, the overlap stretches last worked out, and the
-// stripes last drawn from them. Not the layer order, which is the row's
-// child order. Each refresh replaces the arrays, never changes them, so one
-// handed out (laneStretches) stays as it was.
+// A lane's stripes graphic, its boxes and overlap stretches as the last
+// refresh found them, the stripes last drawn, and the ▲▼ control's groups:
+// null until read after a refresh, then worked out from those boxes (so the
+// work, and any throw, comes inside the control's guard, never in a drag
+// move). Not the layer order, which is the row's child order. A refresh
+// replaces the arrays, never changes them, so one handed out (laneStretches,
+// laneGroups) stays as it was.
 interface LaneOverlaps {
   readonly stripes: Graphics;
+  boxes: readonly LaneBox[];
   stretches: readonly OverlapStretch[];
+  groups: readonly OverlapGroup[] | null;
   drawn: readonly LaneStripe[];
 }
 
@@ -155,7 +162,8 @@ export function useEventBoxes(
   // unrelated transform (zoom) forces a full re-render. Keeping it shallow
   // stores the raw instances. See AstrosPixiView.vue's shallowRef note.
   // Each lane's array is in the order its boxes were added (a replacement
-  // keeps its slot): the tie order in a stretch's ids, not the layer order.
+  // keeps its slot): the tie order in a stretch's or a group's ids, not the
+  // layer order.
   const channelEventBoxes = shallowRef<Map<string, EventBox[]>>(new Map());
   // Set once a drag moves past the threshold, so the release's tap neither
   // opens the box nor adds an event on the row it lands on. Cleared by that
@@ -164,7 +172,8 @@ export function useEventBoxes(
   const hasEventBoxDragged = ref(false);
   let drag: BoxDrag | null = null;
   let flagTimer: ReturnType<typeof setTimeout> | undefined;
-  // Each lane's stripes graphic and overlap stretches, by channel. Not
+  // Each lane's stripes graphic, boxes, overlap stretches and groups, by
+  // channel. Not
   // reactive: it holds Pixi objects, and nothing renders from it in Vue. The
   // layer order isn't kept here: the row's child order is the order.
   const lanes = new Map<string, LaneOverlaps>();
@@ -285,7 +294,7 @@ export function useEventBoxes(
       const stripes = new Graphics({ label: STRIPES_LABEL });
       stripes.eventMode = 'none';
       rowContainer.addChildAt(stripes, Math.min(1, rowContainer.children.length));
-      lane = { stripes, stretches: [], drawn: [] };
+      lane = { stripes, boxes: [], stretches: [], groups: null, drawn: [] };
       lanes.set(channelId, lane);
     }
     return lane;
@@ -322,7 +331,9 @@ export function useEventBoxes(
     const lane = lanes.get(channelId);
     if (!lane) return;
     const onLane = channelEventBoxes.value.get(channelId) ?? [];
-    lane.stretches = overlapStretches(onLane.map(laneBox));
+    lane.boxes = onLane.map(laneBox);
+    lane.stretches = overlapStretches(lane.boxes);
+    lane.groups = null;
     const stripes = overlapStripes(lane.stretches);
     if (!sameStripes(stripes, lane.drawn)) {
       lane.stripes.clear();
@@ -382,10 +393,26 @@ export function useEventBoxes(
   /**
    * The lane's overlap stretches, as last worked out ([] for an unknown
    * lane, or one with no overlaps). The next refresh replaces the array
-   * rather than changing it; don't change it, or its ids, yourself.
+   * rather than changing it; don't change it, or its ids, yourself. Kept for
+   * T-029's interface (T-030's Contract) and its tests: the view reads
+   * laneGroups.
    */
   function laneStretches(channelId: string): readonly OverlapStretch[] {
     return lanes.get(channelId)?.stretches ?? [];
+  }
+
+  /**
+   * The lane's ▲▼ groups, one for each stripe, from its boxes as the last
+   * refresh found them ([] for an unknown lane, or one with no overlaps).
+   * Worked out on the first read after a refresh, then kept until the next,
+   * which replaces the array rather than changing it. Throws for a lane
+   * holding one event id twice.
+   */
+  function laneGroups(channelId: string): readonly OverlapGroup[] {
+    const lane = lanes.get(channelId);
+    if (!lane) return [];
+    lane.groups ??= overlapGroups(lane.boxes);
+    return lane.groups;
   }
 
   /** The event ids on the lane's row, bottom to top, read from its children. */
@@ -686,6 +713,7 @@ export function useEventBoxes(
     raiseEventBox,
     isDraggingEventBox,
     laneStretches,
+    laneGroups,
     laneLayerOrder,
   };
 }

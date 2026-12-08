@@ -10,9 +10,9 @@
 - **Jeff's calls:**
   - the control sits on the stack (option A);
   - hovering anywhere over an overlap shows it, over the boxes as well as the stripe;
-  - it acts on the boxes under the pointer, never a whole chain.
+  - it acts on the boxes under the pointer, never a whole chain. (Replaced by Jeff, 2026-12-08, during the QA walk: it acts on every box on the stripe under the pointer, one control for each stripe. See the checklist.)
 - **My calls in the spec:**
-  - one control for each stretch where the same boxes are under the pointer;
+  - one control for each stretch where the same boxes are under the pointer (replaced by Jeff's call, 2026-12-08: one for each stripe);
   - it keeps its boxes while the pointer is on it;
   - ▲ brings up the next box in time order, ▼ the previous, wrapping.
 - **Today:**
@@ -40,11 +40,12 @@ export function cycleLayer(
   direction: 'up' | 'down',
 ): string;
 // The control's left x: centred on the stretch's visible part, then kept inside the visible lane.
+// (Since 2026-12-08 it is handed a group's stripe, and the parameter is named `stripe`.)
 export function layerControlX(stretch: LaneStripe, controlWidth: number, visible: LaneStripe): number;
 ```
 
 - `layerPosition` and `cycleLayer` ignore any id in `layerOrder` that isn't in `timeOrderIds`.
-- Both throw if no id in `timeOrderIds` is in `layerOrder`. That is a caller bug, and `useLayerControl` re-reads the stretch first.
+- Both throw if no id in `timeOrderIds` is in `layerOrder`. That is a caller bug, and `useLayerControl` re-reads the stretch (the group, since 2026-12-08) first.
 
 ### `astros_vue/src/composables/useLayerControl.ts` (TDD, with fakes): the hover and the cycling, with no Pixi in it
 
@@ -55,7 +56,7 @@ export interface LayerControlView {
   hide(): void;
 }
 export function useLayerControl(deps: {
-  laneStretches: (channelId: string) => readonly OverlapStretch[];
+  laneStretches: (channelId: string) => readonly OverlapStretch[]; // laneGroups: … OverlapGroup[] since 2026-12-08
   laneLayerOrder: (channelId: string) => readonly string[];
   raiseEventBox: (channelId: string, eventId: string) => void;
   visibleLaneRange: () => LaneStripe; // the lanes' visible x range, in row px
@@ -71,9 +72,11 @@ export function useLayerControl(deps: {
 };
 ```
 
+Since 2026-12-08 (Jeff, during the QA walk), the control's "stretch" in the bullets below is the group under the pointer, one for each stripe (`OverlapGroup`, `groupAt`, `sameGroup`); see the checklist.
+
 - **`pointerOverLane`:**
   - if `isBusy()`, it hides;
-  - otherwise it finds `stretchAt(laneStretches(channelId), x)` and hides when there is none;
+  - otherwise it finds `stretchAt(laneStretches(channelId), x)` (`groupAt(laneGroups(channelId), x)` since 2026-12-08) and hides when there is none;
   - when that is the stretch already shown (same lane, `left`, `right` and ids), it does nothing;
   - otherwise it calls `showAt` with `layerControlX(…)`, *n* from `layerPosition` and *m* = `ids.length`.
   - It remembers the lane and x.
@@ -131,7 +134,7 @@ export class PixiLayerControl extends Container {
     - ▲ → the 8.0 s point on top, "1 of 2". ▲ again → back, "2 of 2".
     - A press on the control opens no dialog, adds no event and starts no drag; a middle press doesn't pan.
   - **A point on a span's end:** hover → ▲ → the bar on top. Drag its end handle: the span resizes.
-  - **The farthest zoom, a chain A–B–C:** over the A–B stripe, "of 2" cycles A and B. Move to B–C: the control moves and cycles B and C.
+  - **The farthest zoom, a chain A–B–C** with a gap between its A–B and B–C stripes: over the A–B stripe, "of 2" cycles A and B. Move to B–C: the control moves and cycles B and C. (Since 2026-12-08, a chain whose overlaps run together is one group: QA case 49, steps 9–10.)
   - **Three points at the same time:** ▲ three times reaches each one, "1 of 3" to "3 of 3".
   - **An overlap at either end of the visible lane** (scroll so it is half out of view): the control stays fully in view.
   - **The control hides** when the pointer leaves the overlap, moves to the channel list or off the canvas, and while a drag or a pan is in progress.
@@ -249,4 +252,13 @@ export class PixiLayerControl extends Container {
   - **Docs:** QA cases 47 (close the menu with Esc), 48 (an end drag under 30 px, so case 54 keeps the overlap), 49, 51 (the thumb drag as a Pass line, and the page-load and window-size conditions for sharpness), 52 (the channel list and the ruler from overlaps beside them, the scrollbar's edge, a dialog over the lanes, the docked developer tools closed and reopened) and 53 (a window height range); the bullets; the spec's As built line.
   - Review (per-commit) of the fix pass: nothing Critical. Its two Important items, fixed: QA case 52's step past the scrollbar couldn't fail (a 30 px overlap, half past the lane's edge, has none of it past the canvas; now at the 30 s ruler, with a 10–20 px sliver showing); and the re-hover's flag was unpinned (its set, its clear in the callback and the leave's cancel each survived a mutant: now pinned, each caught, with the guard's dedupe key). Its minors, done: a guard that fails the contract spec if the view's source ever has a `//` in a string or a block comment; the four ways a press lets go each checked for taking its listeners away; ▼'s height in the hit test; Infinity beside NaN for the control's place; comments on Pixi's `EventsTicker` replay (it would read as off the canvas, if a `dynamic` object is ever added), on the `?.` before `nativeEvent`, and on the leave's cancel (Pixi's pointer after a fast exit can be the canvas's own leave); and wording ("the canvas's box"; the spec's zoom parenthetical; the Backlog heading).
   - For the Backlog: the canvas is stretched when the scripter is a fraction of a pixel in size; the `wheel` listener's removal (with the `mouseup` one); the control's frame-long absence on each wheel step and the half device pixel at a fractional scale (both Minor, from earlier rounds); `raiseEventBox` saying nothing for an unknown id.
+- [x] Jeff, 2026-12-08, during the QA walk: one control for each stripe, over every box on it (spec § 4). Zoomed out, QA gpio's first four events make one stripe whose stretches hold 2 or 3 boxes, and the control read "of 3" and "of 2" by turns along it. Jeff picked one group for each stripe over one for every box linked by overlaps (where a gap between stripes wouldn't split a group).
+  - `laneLayers.ts`: `OverlapGroup`, `overlapGroups(boxes)` (the stretches joined as `overlapStripes` joins them, with every box in them, in time order, ties as given) and `groupAt`; `stretchAt` and `groupAt` share one binary search. `useEventBoxes` hands them out with `laneGroups`; `useLayerControl` takes `laneGroups` in place of `laneStretches`. T-029's interfaces are unchanged (the Contract); `stretchAt` and `laneStretches` stay for it and its tests, with no reader in the view now.
+  - Tests first, seen failing: the helpers (QA gpio's cluster, a chain with a gap, a group put in time order where a bar first appears after a later point, a tie across stretches, the extents equal to the stripes, a thousand touching boxes, `groupAt`), `laneGroups` (worked out again on a remove and a zoom, replaced and not changed, up to date when the layers callback runs), the composable on a group whose stretches hold different boxes ("3 of 3" over a chain joined into one stripe, and "3 of 4" over QA gpio's cluster, whose first and last boxes never overlap; ▲ reaching a box not under the pointer), and a contract pin that the view hands the control the groups. Ten mutants, each caught.
+  - Probe: 35 checks. New: at the farthest zoom, along QA gpio's stripe the control stays put reading "3 of 4", and ▲ goes round all four in time order.
+  - QA: the Stacks intro, case 49 (retitled, with QA gpio's cluster added), case 53, the control cases' fail list and the tests summary.
+  - Pre-push review (five agents, `git diff develop`): nothing Critical. Important, for Jeff: on a busy lane zoomed far out one stripe can run across the lane ("60 of 60" for keyframes every 2 s at the 30 s ruler; up to 26 presses of ▲ to reach the box under the pointer; ▼ raising a box scrolled out of view). Jeff kept the rule as is: zoomed out is for an overview (spec § 4; a Backlog note to revisit after real use). Important, fixed: the groups weren't checked on a refresh that leaves the stripe the same (a test now adds and removes a third point at 8 s); the random-span spec still stated the old rule; QA case 53 asked for counts a tester can't make at the farthest zoom (now: a nudge of the mouse leaves the control as it is).
+  - Its minors, done: the groups are worked out on the first read after a refresh, from the boxes that refresh found, so a drag move sorts the ends only once, as before the change, and any throw comes inside the control's guard; `overlapGroups` builds each group from the stripe `overlapStripes` draws, so its extent is the stripe by construction, and throws for a lane holding one id twice; `OverlapGroup` is readonly and branded, so handing the control the stretches is a type error (checked: the type check fails with the view mutated to do it); ▲/▼ read the lane again after the raise, not the group from before it; the view throws for the visible lanes with no app (the guard logs it, where a zero-width canvas placed the control silently) and reads the renderer inside the re-hover's guard; `layerControlX`'s parameter is `stripe`; three fixtures that couldn't happen replaced; the x the control remembers tested (at a change, and after ▲); the names and comments that said stretch or "a gap in the stripe". Fifteen mutants, each caught; the brand checked by the type check.
+  - PLAN.md Backlog: the two items this branch's earlier review added folded into the older T-024 entries they repeated; the dense-load entry updated.
+  - Review (per-commit) of the change and its fix pass: nothing Critical or Important. Its minors, done: QA case 49's last step sent the tester straight up to ▼ (the control sits at the lane's left edge), now left along the control to ▲; a third fixture that couldn't happen (both chain boxes moved between two callbacks; now B alone dragged); the remembered x named as the pointer's last x over the group; comment wording.
 - [ ] By hand with Jeff: the control QA cases; after raising and dragging, save and reload (times unchanged, the default order back, no 400).

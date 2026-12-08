@@ -89,6 +89,12 @@ function stretches() {
     .map((s) => ({ left: px(s.left), right: px(s.right), ids: s.ids }));
 }
 
+function groups() {
+  return boxes
+    .laneGroups(CHANNEL)
+    .map((g) => ({ left: px(g.left), right: px(g.right), ids: g.ids }));
+}
+
 function stripes(onRow = row): Graphics {
   const g = onRow.getChildByLabel('overlap-stripes');
   if (!(g instanceof Graphics)) throw new Error('no stripes graphic');
@@ -369,6 +375,7 @@ describe('useEventBoxes: the layers on a lane', () => {
 
     it('gives none for a lane it doesn’t know', () => {
       expect(boxes.laneStretches('nowhere')).toEqual([]);
+      expect(boxes.laneGroups('nowhere')).toEqual([]);
       expect(boxes.laneLayerOrder('nowhere')).toEqual([]);
     });
   });
@@ -492,6 +499,7 @@ describe('useEventBoxes: the layers on a lane', () => {
       expect(row.children).toHaveLength(1);
       expect(row.children[0]).toBe(background);
       expect(boxes.laneStretches(CHANNEL)).toEqual([]);
+      expect(boxes.laneGroups(CHANNEL)).toEqual([]);
     });
 
     it('goes directly above the background, under anything already on the row, as does the lane’s first box', () => {
@@ -784,6 +792,93 @@ describe('useEventBoxes: the layers on a lane', () => {
       press('s', 400, 1);
 
       expect(boxes.isDraggingEventBox()).toBe(false);
+    });
+
+    // One group for each stripe, holding every box in any of its stretches
+    // (Jeff, 2026-12-08).
+    it('gives one group for each stripe, with every box on it: points at 100, 110 and 120 s at the farthest zoom', () => {
+      width.value = FARTHEST;
+      add(point('A', 100));
+      add(point('B', 110));
+      add(point('C', 120));
+
+      expect(groups()).toEqual([{ left: 245, right: 305, ids: ['A', 'B', 'C'] }]);
+    });
+
+    it('keeps groups apart across the gap between stripes: points at 100, 120 and 140 s at the farthest zoom', () => {
+      width.value = FARTHEST;
+      add(point('A', 100));
+      add(point('B', 120));
+      add(point('C', 140));
+
+      expect(groups()).toEqual([
+        { left: 270, right: 280, ids: ['A', 'B'] },
+        { left: 320, right: 330, ids: ['B', 'C'] },
+      ]);
+    });
+
+    it.each([
+      [
+        'a remove',
+        () => boxes.removeEventBox(CHANNEL, 'B'),
+        [{ left: 246.25, right: 280, ids: ['A', 'C'] }],
+      ],
+      [
+        'a zoom in',
+        () => ((width.value = CLOSEST), boxes.updateAllEventBoxPositions()),
+        [{ left: 6600, right: 6630, ids: ['B', 'C'] }],
+      ],
+    ])('works the groups out again after %s', (_name, act, expected) => {
+      width.value = FARTHEST;
+      add(point('A', 100));
+      add(point('B', 110));
+      add(point('C', 110.5));
+
+      act();
+
+      expect(groups()).toEqual(expected);
+    });
+
+    // The stripe stays [450, 510] as a third point at 8 s joins, and as it
+    // goes: the groups are read before each change, so a kept array shows.
+    it('works the groups out again when a box joins or leaves an overlap whose stripe stays the same', () => {
+      add(point('p', 8));
+      add(point('p2', 8));
+      expect(groups()).toEqual([{ left: 450, right: 510, ids: ['p', 'p2'] }]);
+
+      add(point('p3', 8));
+      expect(groups()).toEqual([{ left: 450, right: 510, ids: ['p', 'p2', 'p3'] }]);
+
+      boxes.removeEventBox(CHANNEL, 'p3');
+      expect(groups()).toEqual([{ left: 450, right: 510, ids: ['p', 'p2'] }]);
+    });
+
+    it('hands out groups the next refresh replaces, never changes', () => {
+      add(point('p8', 8));
+      add(point('p85', 8.5));
+      const before = boxes.laneGroups(CHANNEL);
+      const copy = structuredClone(before);
+
+      add(point('p9', 9));
+
+      expect(before).toEqual(copy);
+      expect(boxes.laneGroups(CHANNEL)).not.toBe(before);
+      expect(groups()).toEqual([{ left: 480, right: 540, ids: ['p8', 'p85', 'p9'] }]);
+    });
+
+    // The groups are read before the add, so groups kept from before it
+    // would show in the callback.
+    it('calls the layers callback with the lane’s new groups', () => {
+      const onLayersChanged = withLayersCallback();
+      add(point('p8', 8));
+      add(point('p85', 8.5));
+      expect(groups()).toEqual([{ left: 480, right: 510, ids: ['p8', 'p85'] }]);
+      const seen: unknown[] = [];
+      onLayersChanged.mockImplementation(() => seen.push(groups()));
+
+      add(point('p9', 9));
+
+      expect(seen).toEqual([[{ left: 480, right: 540, ids: ['p8', 'p85', 'p9'] }]]);
     });
 
     it('calls the layers callback at the end of each add, with the lane’s new stretches', () => {

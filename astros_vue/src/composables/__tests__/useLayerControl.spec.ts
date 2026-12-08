@@ -1,17 +1,26 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import type { LaneStripe, OverlapStretch } from '@/utils/laneLayers';
+import type { LaneStripe, OverlapGroup } from '@/utils/laneLayers';
 import { useLayerControl, type LayerControlView } from '@/composables/useLayerControl';
 
 // The ▲▼ control's hover and cycling (T-030), with fakes for the lanes and
-// the view. The stretches are T-029's: points at 8.0 and 8.5 s at 60 px/s
-// share [480, 510]; points at 100, 120 and 140 s at 2.5 px/s make a chain,
-// A–B on [270, 280] and B–C on [320, 330]; three points at 11 s at 60 px/s
-// share [630, 690]. Each lane's order is bottom to top, as T-029's default
-// puts them: the later on top, and of points at the same time, the newer.
+// the view. A lane's groups are one for each stripe, with every box in any
+// of its stretches (Jeff, 2026-12-08), from T-029's cases: points at 8.0 and
+// 8.5 s at 60 px/s share [480, 510]; points at 100, 120 and 140 s at
+// 2.5 px/s make two stripes with a gap between them, A–B on [270, 280] and
+// B–C on [320, 330]; points at 100, 110 and 120 s at 2.5 px/s make one stripe,
+// [245, 305], A–B then A–B–C then B–C; three points at 11 s at 60 px/s share
+// [630, 690]. Each lane's order is bottom to top, as T-029's default puts
+// them: a bar under a point, the later on top, and of points at the same
+// time, the newer.
 
 interface FakeLane {
-  stretches: OverlapStretch[];
+  groups: OverlapGroup[];
   order: string[];
+}
+
+// Only overlapGroups makes a group; the fakes stand in for it.
+function group(left: number, right: number, ids: readonly string[]): OverlapGroup {
+  return { left, right, ids } as OverlapGroup;
 }
 
 type ViewCall = ['showAt', string, number, number, number] | ['hide'];
@@ -28,21 +37,32 @@ let visible: LaneStripe;
 let control: ReturnType<typeof useLayerControl>;
 
 function stack8s(): FakeLane {
-  return { stretches: [{ left: 480, right: 510, ids: ['p8', 'p85'] }], order: ['p8', 'p85'] };
+  return { groups: [group(480, 510, ['p8', 'p85'])], order: ['p8', 'p85'] };
 }
 
 function chain(): FakeLane {
   return {
-    stretches: [
-      { left: 270, right: 280, ids: ['A', 'B'] },
-      { left: 320, right: 330, ids: ['B', 'C'] },
-    ],
+    groups: [group(270, 280, ['A', 'B']), group(320, 330, ['B', 'C'])],
     order: ['A', 'B', 'C'],
   };
 }
 
+function joined(): FakeLane {
+  return { groups: [group(245, 305, ['A', 'B', 'C'])], order: ['A', 'B', 'C'] };
+}
+
+// QA gpio's first four events on the QA copy at the farthest zoom: points at
+// 5 and 20 s, and bars from 5.1 and 20.1 s drawn 56 px wide. Its stretches
+// hold 2, 3, 2, 3 and 2 boxes; one stripe, [12.75, 80].
+function qaGpioCluster(): FakeLane {
+  return {
+    groups: [group(12.75, 80, ['p5', 's51', 'p20', 's201'])],
+    order: ['s51', 's201', 'p5', 'p20'],
+  };
+}
+
 function sameTime(): FakeLane {
-  return { stretches: [{ left: 630, right: 690, ids: ['a', 'b', 'c'] }], order: ['a', 'b', 'c'] };
+  return { groups: [group(630, 690, ['a', 'b', 'c'])], order: ['a', 'b', 'c'] };
 }
 
 beforeEach(() => {
@@ -58,7 +78,7 @@ beforeEach(() => {
     hide: () => calls.push(['hide']),
   };
   control = useLayerControl({
-    laneStretches: (channelId) => lanes[channelId]?.stretches ?? [],
+    laneGroups: (channelId) => lanes[channelId]?.groups ?? [],
     laneLayerOrder: (channelId) => lanes[channelId]?.order ?? [],
     raiseEventBox: (channelId, eventId) => {
       raised.push([channelId, eventId]);
@@ -131,24 +151,24 @@ describe('useLayerControl', () => {
       expect(shown()).toEqual(['ch1', 453, 1, 2]);
     });
 
-    it('moves to another stretch under the control: a stretch at the pointer comes first', () => {
+    // Two points at 8 s share [450, 510], and the control over them covers
+    // [438, 522); two points at 9.0833 s share [515, 575], under it.
+    it('moves to another group under the control: a group at the pointer comes first', () => {
       lanes.ch1 = {
-        stretches: [
-          { left: 480, right: 510, ids: ['p8', 'p85'] },
-          { left: 510, right: 540, ids: ['p85', 'p9'] },
-        ],
-        order: ['p8', 'p85', 'p9'],
+        groups: [group(450, 510, ['a1', 'a2']), group(515, 575, ['b1', 'b2'])],
+        order: ['a1', 'a2', 'b1', 'b2'],
       };
-      control.pointerOverLane('ch1', 495);
+      control.pointerOverLane('ch1', 480);
+      expect(shown()).toEqual(['ch1', 438, 2, 2]);
 
-      control.pointerOverLane('ch1', 515);
+      control.pointerOverLane('ch1', 516);
 
-      expect(shown()).toEqual(['ch1', 483, 2, 2]);
+      expect(shown()).toEqual(['ch1', 503, 2, 2]);
     });
 
     it('keeps it only on its own lane: under it on another lane, with no overlap, it hides', () => {
       lanes.ch1 = stack8s();
-      lanes.ch2 = { stretches: [], order: [] };
+      lanes.ch2 = { groups: [], order: [] };
       control.pointerOverLane('ch1', 495);
 
       control.pointerOverLane('ch2', 470);
@@ -166,7 +186,7 @@ describe('useLayerControl', () => {
       expect(shown()).toBeNull();
     });
 
-    it('moves to the next stretch of a chain: x 275 shows A–B, x 325 shows B–C', () => {
+    it('moves to the next group across the gap between stripes: x 275 shows A–B, x 325 shows B–C', () => {
       lanes.ch1 = chain();
 
       control.pointerOverLane('ch1', 275);
@@ -176,12 +196,12 @@ describe('useLayerControl', () => {
       expect(shown()).toEqual(['ch1', 283, 2, 2]);
     });
 
-    it('does nothing on a move within the stretch already shown, even one handed out again', () => {
+    it('does nothing on a move within the group already shown, even one handed out again', () => {
       lanes.ch1 = chain();
       control.pointerOverLane('ch1', 275);
       expect(shown()).toEqual(['ch1', 233, 2, 2]);
-      // A refresh replaces the lane's stretches with equal ones.
-      lanes.ch1.stretches = chain().stretches;
+      // A refresh replaces the lane's groups with equal ones.
+      lanes.ch1.groups = chain().groups;
       const before = calls.length;
 
       control.pointerOverLane('ch1', 278);
@@ -189,7 +209,7 @@ describe('useLayerControl', () => {
       expect(calls).toHaveLength(before);
     });
 
-    it('shows the same stretch again on another lane', () => {
+    it('shows the same group again on another lane', () => {
       lanes.ch1 = stack8s();
       lanes.ch2 = stack8s();
       control.pointerOverLane('ch1', 495);
@@ -199,40 +219,40 @@ describe('useLayerControl', () => {
       expect(shown()).toEqual(['ch2', 453, 2, 2]);
     });
 
-    // A long bar A and a shorter bar B inside it, with a point C in the
-    // middle: A–B on both sides of A–B–C. A fast move can jump from one A–B
-    // to the other.
-    it('moves to another stretch of the same boxes elsewhere on the lane', () => {
-      lanes.ch1 = {
-        stretches: [
-          { left: 100, right: 150, ids: ['A', 'B'] },
-          { left: 150, right: 200, ids: ['A', 'B', 'C'] },
-          { left: 200, right: 260, ids: ['A', 'B'] },
-        ],
-        order: ['A', 'B', 'C'],
-      };
-      control.pointerOverLane('ch1', 120);
-      expect(shown()).toEqual(['ch1', 83, 2, 2]);
+    // A drag that slides one of the boxes changes the stripe and keeps its
+    // boxes; the control moves to the new middle.
+    it.each([
+      ['its left end', { left: 470, right: 510 }, 448],
+      ['its right end', { left: 480, right: 530 }, 463],
+    ])(
+      'shows again where the group’s stripe changed at %s, with the same boxes',
+      (_name, extent, left) => {
+        lanes.ch1 = stack8s();
+        control.pointerOverLane('ch1', 495);
+        expect(shown()).toEqual(['ch1', 453, 2, 2]);
 
-      control.pointerOverLane('ch1', 230);
+        lanes.ch1.groups = [group(extent.left, extent.right, ['p8', 'p85'])];
+        control.pointerOverLane('ch1', 495);
 
-      expect(shown()).toEqual(['ch1', 188, 2, 2]);
-    });
+        expect(shown()).toEqual(['ch1', left, 2, 2]);
+      },
+    );
 
-    it('shows again when the boxes under the pointer change at the same place', () => {
-      lanes.ch1 = stack8s();
-      control.pointerOverLane('ch1', 495);
-      expect(shown()).toEqual(['ch1', 453, 2, 2]);
+    // Two points at 8 s share [450, 510]; a third at 8 s leaves the stripe.
+    it('shows again when the group’s boxes change at the same place', () => {
+      lanes.ch1 = { groups: [group(450, 510, ['a', 'b'])], order: ['a', 'b'] };
+      control.pointerOverLane('ch1', 480);
+      expect(shown()).toEqual(['ch1', 438, 2, 2]);
 
-      lanes.ch1.stretches = [{ left: 480, right: 510, ids: ['p8', 'p85', 'p9'] }];
-      lanes.ch1.order.push('p9');
-      control.pointerOverLane('ch1', 495);
+      lanes.ch1.groups = [group(450, 510, ['a', 'b', 'c'])];
+      lanes.ch1.order.push('c');
+      control.pointerOverLane('ch1', 480);
 
-      expect(shown()).toEqual(['ch1', 453, 3, 3]);
+      expect(shown()).toEqual(['ch1', 438, 3, 3]);
     });
 
     // A place that isn't a number would draw nothing while the control
-    // counted as shown, and a move within the stretch would not try again.
+    // counted as shown, and a move within the group would not try again.
     it.each([NaN, Infinity])(
       'throws, and shows and keeps nothing, when the control’s place is %d',
       (edge) => {
@@ -306,6 +326,56 @@ describe('useLayerControl', () => {
     });
   });
 
+  // One control for each stripe, over every box on it (Jeff, 2026-12-08).
+  describe('a group whose stretches hold different boxes', () => {
+    it('shows "3 of 3" centred on the whole stripe, and stays put along it, where its stretches hold different boxes', () => {
+      lanes.ch1 = joined();
+
+      control.pointerOverLane('ch1', 250); // A and B under the pointer
+      expect(calls).toEqual([['showAt', 'ch1', 233, 3, 3]]);
+
+      control.pointerOverLane('ch1', 275); // A, B and C
+      control.pointerOverLane('ch1', 300); // B and C
+      expect(calls).toHaveLength(1);
+    });
+
+    // p5 and s201 never overlap each other.
+    it('shows "3 of 4" over QA gpio’s cluster at the farthest zoom, wherever the pointer is on its stripe', () => {
+      lanes.ch1 = qaGpioCluster();
+
+      for (const x of [15, 30, 45, 60, 75]) control.pointerOverLane('ch1', x);
+
+      expect(calls).toEqual([['showAt', 'ch1', 4.375, 3, 4]]);
+    });
+
+    it('▲ reaches every box of the group, one not under the pointer included: C from x 250, over A and B', () => {
+      lanes.ch1 = joined();
+      control.pointerOverLane('ch1', 250);
+
+      const ns: number[] = [];
+      for (let i = 0; i < 3; i++) {
+        control.cycle('up');
+        ns.push(shown()![2]);
+      }
+
+      expect(raised.map(([, id]) => id)).toEqual(['A', 'B', 'C']);
+      expect(ns).toEqual([1, 2, 3]);
+    });
+
+    it('▲ and ▼ go round QA gpio’s cluster in time order, each raise one box', () => {
+      lanes.ch1 = qaGpioCluster();
+      control.pointerOverLane('ch1', 15);
+
+      for (let i = 0; i < 4; i++) control.cycle('up');
+      expect(raised.map(([, id]) => id)).toEqual(['s201', 'p5', 's51', 'p20']);
+      expect(shown()).toEqual(['ch1', 4.375, 3, 4]);
+
+      control.cycle('down');
+      expect(raised[raised.length - 1]).toEqual(['ch1', 's51']);
+      expect(shown()).toEqual(['ch1', 4.375, 2, 4]);
+    });
+  });
+
   describe('cycling', () => {
     it('▲ on the 8 s stack brings up the 8.0 s point, "1 of 2", and ▲ again the 8.5 s one, "2 of 2"', () => {
       lanes.ch1 = stack8s();
@@ -352,7 +422,7 @@ describe('useLayerControl', () => {
       expect(ns).toEqual([1, 2, 3]);
     });
 
-    it('cycles only the boxes under the pointer: over A–B, A then B, never C', () => {
+    it('cycles only the group under the pointer: over A–B, A then B, never C past the gap', () => {
       lanes.ch1 = chain();
       control.pointerOverLane('ch1', 275);
 
@@ -372,11 +442,11 @@ describe('useLayerControl', () => {
       expect(shown()).toEqual(['ch1', 233, 1, 2]);
     });
 
-    it('re-reads the stretch first, so it never raises a box removed since', () => {
+    it('re-reads the group first, so it never raises a box removed since', () => {
       lanes.ch1 = sameTime();
       control.pointerOverLane('ch1', 660);
       // c deleted, and nothing told the control
-      lanes.ch1 = { stretches: [{ left: 630, right: 690, ids: ['a', 'b'] }], order: ['a', 'b'] };
+      lanes.ch1 = { groups: [group(630, 690, ['a', 'b'])], order: ['a', 'b'] };
 
       control.cycle('up');
 
@@ -388,7 +458,7 @@ describe('useLayerControl', () => {
       lanes.ch1 = stack8s();
       control.pointerOverLane('ch1', 495);
       expect(shown()).toEqual(['ch1', 453, 2, 2]);
-      lanes.ch1 = { stretches: [], order: ['p8', 'p85'] };
+      lanes.ch1 = { groups: [], order: ['p8', 'p85'] };
 
       control.cycle('up');
 
@@ -406,11 +476,26 @@ describe('useLayerControl', () => {
       expect(shown()).toEqual(['ch1', 453, 1, 2]);
     });
 
+    // A raise doesn't change the groups today; this one moves the
+    // stripe's right end and says nothing, and the control still shows the
+    // lane as it is after the raise, not the group read before it.
+    it('shows the group as the lane has it after the raise, not the one read before', () => {
+      lanes.ch1 = stack8s();
+      control.pointerOverLane('ch1', 495);
+      onRaise = () => {
+        lanes.ch1!.groups = [group(480, 520, ['p8', 'p85'])];
+      };
+
+      control.cycle('up');
+
+      expect(shown()).toEqual(['ch1', 458, 1, 2]);
+    });
+
     it('stays hidden when the raise’s layersChanged finds no overlap at x', () => {
       lanes.ch1 = stack8s();
       control.pointerOverLane('ch1', 495);
       onRaise = () => {
-        lanes.ch1!.stretches = [];
+        lanes.ch1!.groups = [];
         control.layersChanged('ch1');
       };
 
@@ -435,15 +520,15 @@ describe('useLayerControl', () => {
   });
 
   describe('a lane that changes under a still pointer', () => {
-    it('shows the new stretch once a box is removed, and hides when none is left at x', () => {
+    it('shows the new group once a box is removed, and hides when none is left at x', () => {
       lanes.ch1 = sameTime();
       control.pointerOverLane('ch1', 660);
 
-      lanes.ch1 = { stretches: [{ left: 630, right: 690, ids: ['a', 'b'] }], order: ['a', 'b'] };
+      lanes.ch1 = { groups: [group(630, 690, ['a', 'b'])], order: ['a', 'b'] };
       control.layersChanged('ch1');
       expect(shown()).toEqual(['ch1', 618, 2, 2]);
 
-      lanes.ch1 = { stretches: [], order: ['a'] };
+      lanes.ch1 = { groups: [], order: ['a'] };
       control.layersChanged('ch1');
       expect(shown()).toBeNull();
     });
@@ -458,16 +543,41 @@ describe('useLayerControl', () => {
       expect(shown()).toEqual(['ch1', 453, 1, 2]);
     });
 
-    it('re-reads at the latest x on the lane, moving with the stretch', () => {
+    it('re-reads at the latest x on the lane, moving with the group', () => {
       lanes.ch1 = chain();
       control.pointerOverLane('ch1', 271);
       control.pointerOverLane('ch1', 279);
 
-      // The A–B stretch now starts at 276: the pointer at 279 is still in it.
-      lanes.ch1.stretches = [{ left: 276, right: 290, ids: ['A', 'B'] }];
+      // B dragged to 122.4 s, [276, 336]: the A–B group is now [276, 280],
+      // the pointer at 279 still in it, at 271 not.
+      lanes.ch1.groups = [group(276, 280, ['A', 'B']), group(320, 336, ['B', 'C'])];
       control.layersChanged('ch1');
 
-      expect(shown()).toEqual(['ch1', 241, 2, 2]);
+      expect(shown()).toEqual(['ch1', 236, 2, 2]);
+    });
+
+    // The pointer at x 300 on the joined stripe; then A goes, and B–C's
+    // stripe is [270, 305]: still under the pointer, though not at the old left.
+    it('re-reads at the pointer’s last x over the group, not at the group’s left', () => {
+      lanes.ch1 = joined();
+      control.pointerOverLane('ch1', 300);
+
+      lanes.ch1 = { groups: [group(270, 305, ['B', 'C'])], order: ['B', 'C'] };
+      control.layersChanged('ch1');
+
+      expect(shown()).toEqual(['ch1', 245.5, 2, 2]);
+    });
+
+    it('keeps that x through a press on ▲', () => {
+      lanes.ch1 = joined();
+      control.pointerOverLane('ch1', 300);
+      control.cycle('up');
+
+      // ▲ raised A (order B, C, A); then A goes.
+      lanes.ch1 = { groups: [group(270, 305, ['B', 'C'])], order: ['B', 'C'] };
+      control.layersChanged('ch1');
+
+      expect(shown()).toEqual(['ch1', 245.5, 2, 2]);
     });
 
     it('ignores a change on another lane', () => {

@@ -1,16 +1,17 @@
 import {
   cycleLayer,
+  groupAt,
   layerControlX,
   layerPosition,
-  stretchAt,
   type LaneStripe,
-  type OverlapStretch,
+  type OverlapGroup,
 } from '@/utils/laneLayers';
 
 // The ▲▼ control over an overlap (the timeline event layers spec, § 4;
-// T-030): which stretch it shows, from the pointer, and what ▲ and ▼ bring to
-// the top. No Pixi here: the view draws the control and says where the
-// pointer is.
+// T-030): which group it shows, from the pointer, and what ▲ and ▼ bring to
+// the top. A group is a stripe and every box in any of its stretches (Jeff,
+// 2026-12-08), so the control covers the whole stripe under the pointer. No
+// Pixi here: the view draws the control and says where the pointer is.
 
 /** The control as drawn: placed by its left edge in the lane's row, in row px. */
 export interface LayerControlView {
@@ -19,17 +20,17 @@ export interface LayerControlView {
   hide(): void;
 }
 
-// The stretch on show, where the control is (its left, row px), and the
-// pointer's last x over the stretch (row px): where a change under a still
+// The group on show, where the control is (its left, row px), and the
+// pointer's last x over the group (row px): where a change under a still
 // pointer, or a press on ▲ or ▼, reads the lane again.
 interface Shown {
   channelId: string;
   x: number;
   left: number;
-  stretch: OverlapStretch;
+  group: OverlapGroup;
 }
 
-function sameStretch(a: OverlapStretch, b: OverlapStretch): boolean {
+function sameGroup(a: OverlapGroup, b: OverlapGroup): boolean {
   return (
     a.left === b.left &&
     a.right === b.right &&
@@ -39,7 +40,7 @@ function sameStretch(a: OverlapStretch, b: OverlapStretch): boolean {
 }
 
 export function useLayerControl(deps: {
-  laneStretches: (channelId: string) => readonly OverlapStretch[];
+  laneGroups: (channelId: string) => readonly OverlapGroup[];
   laneLayerOrder: (channelId: string) => readonly string[];
   raiseEventBox: (channelId: string, eventId: string) => void;
   /** the lanes' visible x range, in row px */
@@ -50,45 +51,45 @@ export function useLayerControl(deps: {
 }) {
   let shown: Shown | null = null;
 
-  function show(channelId: string, x: number, stretch: OverlapStretch) {
-    const n = layerPosition(stretch.ids, deps.laneLayerOrder(channelId));
-    const left = layerControlX(stretch, deps.view.width, deps.visibleLaneRange());
+  function show(channelId: string, x: number, group: OverlapGroup) {
+    const n = layerPosition(group.ids, deps.laneLayerOrder(channelId));
+    const left = layerControlX(group, deps.view.width, deps.visibleLaneRange());
     // Drawn at NaN it would show nothing while counting as shown.
     if (!Number.isFinite(left)) {
       throw new Error(`No place for the ▲▼ control on ${channelId}: left ${left}`);
     }
-    deps.view.showAt(channelId, left, n, stretch.ids.length);
-    shown = { channelId, x, left, stretch };
+    deps.view.showAt(channelId, left, n, group.ids.length);
+    shown = { channelId, x, left, group };
   }
 
-  // The lane under the control: the control is wider than a narrow overlap,
-  // so the way from the overlap up to ▲ or ▼ crosses lane where no boxes
+  // The lane under the control: the control is wider than a narrow stripe,
+  // so the way from the stripe up to ▲ or ▼ crosses lane where no boxes
   // overlap (the spec leaves this grace to the builder).
   function underControl(channelId: string, x: number): boolean {
     return shown?.channelId === channelId && x >= shown.left && x < shown.left + deps.view.width;
   }
 
-  /** Hides the control and forgets its stretch. */
+  /** Hides the control and forgets its group. */
   function hide() {
     deps.view.hide();
     shown = null;
   }
 
-  // The stretch at the shown x, read from the lane as it is now; hides the
+  // The group at the shown x, read from the lane as it is now; hides the
   // control when there is none, or while a drag or a pan is in progress.
   function rereadShown(): Shown | null {
     if (!shown) return null;
-    const stretch = deps.isBusy() ? null : stretchAt(deps.laneStretches(shown.channelId), shown.x);
-    if (!stretch) {
+    const group = deps.isBusy() ? null : groupAt(deps.laneGroups(shown.channelId), shown.x);
+    if (!group) {
       hide();
       return null;
     }
-    return { ...shown, stretch };
+    return { ...shown, group };
   }
 
   /**
    * The pointer is over a lane, at x in its row: shows the control on the
-   * stretch there, or moves it to a new one. Where no boxes overlap it hides,
+   * group there, or moves it to a new one. Where no boxes overlap it hides,
    * unless the pointer is under the control on its way to it, and it hides
    * while a drag or a pan is in progress.
    */
@@ -97,17 +98,17 @@ export function useLayerControl(deps: {
       hide();
       return;
     }
-    const stretch = stretchAt(deps.laneStretches(channelId), x);
-    if (!stretch) {
-      // Under the control the stretch stays, and so does the last x in it.
+    const group = groupAt(deps.laneGroups(channelId), x);
+    if (!group) {
+      // Under the control the group stays, and so does the last x in it.
       if (!underControl(channelId, x)) hide();
       return;
     }
-    if (shown && shown.channelId === channelId && sameStretch(shown.stretch, stretch)) {
+    if (shown && shown.channelId === channelId && sameGroup(shown.group, group)) {
       shown.x = x;
       return;
     }
-    show(channelId, x, stretch);
+    show(channelId, x, group);
   }
 
   /** The pointer left a lane's row: hides the control if it is on that lane. */
@@ -117,7 +118,7 @@ export function useLayerControl(deps: {
 
   /**
    * A lane's boxes changed (an add, an edit, a delete, a drag or a raise):
-   * if the control is on that lane, it shows the stretch at the last x the
+   * if the control is on that lane, it shows the group at the last x the
    * pointer had over it again, with the new n, m and place, or hides (as it
    * does while busy). A zoom moves that x, which is in row px, so after a
    * wheel zoom the view hides the control and places it again from the
@@ -126,28 +127,28 @@ export function useLayerControl(deps: {
   function layersChanged(channelId: string) {
     if (shown?.channelId !== channelId) return;
     const now = rereadShown();
-    if (now) show(now.channelId, now.x, now.stretch);
+    if (now) show(now.channelId, now.x, now.group);
   }
 
   /**
-   * ▲ (up) brings the next box in time order to the top, ▼ (down) the
-   * previous one, wrapping. The stretch is read again first, so a box gone
-   * since the control was placed is never raised.
+   * ▲ (up) brings the group's next box in time order to the top, ▼ (down)
+   * the previous one, wrapping: one box each press. The group is read again
+   * first, so a box gone since the control was placed is never raised.
    */
   function cycle(direction: 'up' | 'down') {
     const now = rereadShown();
     if (!now) return;
-    const { channelId, stretch } = now;
-    deps.raiseEventBox(
-      channelId,
-      cycleLayer(stretch.ids, deps.laneLayerOrder(channelId), direction),
-    );
-    // The raise may have come back through layersChanged; once hidden, stay so.
-    if (shown) show(channelId, now.x, stretch);
+    const { channelId, group } = now;
+    deps.raiseEventBox(channelId, cycleLayer(group.ids, deps.laneLayerOrder(channelId), direction));
+    // The raise may have come back through layersChanged; once hidden, stay
+    // so. Otherwise the lane is read again: a raise doesn't change the
+    // groups today, but a show must never put back an older group.
+    const after = rereadShown();
+    if (after) show(after.channelId, after.x, after.group);
   }
 
   // The pointer on the control itself needs no call: the control keeps the
-  // boxes it opened with, even past its stretch's ends, until the pointer is
+  // boxes it opened with, even past its stripe's ends, until the pointer is
   // back over a lane or leaves it.
   return { pointerOverLane, pointerLeftLane, layersChanged, cycle, hide };
 }

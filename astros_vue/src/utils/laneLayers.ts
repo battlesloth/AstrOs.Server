@@ -1,7 +1,7 @@
 // Where boxes on one lane of the timeline overlap at the current zoom, and the
 // order they go in by default (the timeline event layers spec, § 2 and § 3;
-// T-029), and the ▲▼ control's arithmetic (§ 4; T-030, below). Pure:
-// useEventBoxes gives it the lane's boxes and draws the result, and
+// T-029), and the ▲▼ control's groups and arithmetic (§ 4; T-030, below).
+// Pure: useEventBoxes gives it the lane's boxes and draws the result, and
 // useLayerControl places the control and picks the box to raise.
 
 /** A box on a lane as drawn at the current zoom. */
@@ -81,27 +81,33 @@ export function overlapStripes(stretches: readonly OverlapStretch[]): LaneStripe
   return stripes;
 }
 
-/**
- * The stretch under x, its left end included and its right end not, or null.
- * The stretches are overlapStretches' result: left to right, not
- * overlapping (neighbours may share an end).
- */
-export function stretchAt(stretches: readonly OverlapStretch[], x: number): OverlapStretch | null {
-  // The last stretch starting at or left of x.
+// The extent under x, its left end included and its right end not, or null,
+// from extents left to right that don't overlap (neighbours may share an end).
+function extentAt<T extends LaneStripe>(extents: readonly T[], x: number): T | null {
+  // The last extent starting at or left of x.
   let lo = 0;
-  let hi = stretches.length - 1;
+  let hi = extents.length - 1;
   let found = -1;
   while (lo <= hi) {
     const mid = (lo + hi) >> 1;
-    if (stretches[mid]!.left <= x) {
+    if (extents[mid]!.left <= x) {
       found = mid;
       lo = mid + 1;
     } else {
       hi = mid - 1;
     }
   }
-  const stretch = stretches[found];
-  return stretch && x < stretch.right ? stretch : null;
+  const extent = extents[found];
+  return extent && x < extent.right ? extent : null;
+}
+
+/**
+ * The stretch under x, its left end included and its right end not, or null.
+ * The stretches are overlapStretches' result: left to right, not
+ * overlapping (neighbours may share an end).
+ */
+export function stretchAt(stretches: readonly OverlapStretch[], x: number): OverlapStretch | null {
+  return extentAt(stretches, x);
 }
 
 /**
@@ -119,10 +125,77 @@ export function compareDefaultLayer(
   return a.time < b.time ? -1 : a.time > b.time ? 1 : 0;
 }
 
-// The ▲▼ control on a stretch (the timeline event layers spec, § 4; T-030).
-// A stretch's ids are its boxes in time order; a lane's layer order is its
+// The ▲▼ control on a group (the timeline event layers spec, § 4; T-030).
+// A group's ids are its boxes in time order; a lane's layer order is its
 // ids bottom to top (laneLayerOrder), which may hold boxes outside the
-// stretch.
+// group.
+
+// Type-only: no such field exists at run time.
+declare const overlapGroupBrand: unique symbol;
+
+/**
+ * What one ▲▼ control covers: a stripe, and every box in any of its
+ * stretches (Jeff, 2026-12-08). Its boxes need not all overlap each other:
+ * in a chain A–B, B–C whose stretches touch, A and C are in one group. Only
+ * overlapGroups makes one: a group has the shape of an OverlapStretch, and
+ * the brand keeps a stretch from being passed as one.
+ */
+export interface OverlapGroup {
+  /** the stripe's extent, in row px */
+  readonly left: number;
+  readonly right: number;
+  /** its boxes in time order, ties in the order they were given; two or more */
+  readonly ids: readonly string[];
+  readonly [overlapGroupBrand]: true;
+}
+
+function asGroup(left: number, right: number, ids: readonly string[]): OverlapGroup {
+  return { left, right, ids } as OverlapGroup;
+}
+
+/**
+ * One group for each stripe overlapStripes draws from these boxes' stretches,
+ * left to right, with every box in any of them: each group spans exactly its
+ * stripe. Groups never share an end (touching stretches join); a box can be
+ * in two groups, over the gap between their stripes. A lane's box ids are
+ * unique: one given twice throws.
+ */
+export function overlapGroups(boxes: readonly LaneBox[]): OverlapGroup[] {
+  // Where each box was given, for time order with ties as given.
+  const place = new Map<string, number>();
+  boxes.forEach((box, i) => {
+    if (place.has(box.id)) throw new Error(`Box ${box.id} is on the lane twice`);
+    place.set(box.id, i);
+  });
+  const byTime = (a: string, b: string) => {
+    const i = place.get(a)!;
+    const j = place.get(b)!;
+    const ta = boxes[i]!.time;
+    const tb = boxes[j]!.time;
+    return ta < tb ? -1 : ta > tb ? 1 : i - j;
+  };
+
+  // Each stripe takes the stretches it was drawn from, in order: a stretch
+  // lies inside one stripe, and the next stripe starts past this one's end.
+  const stretches = overlapStretches(boxes);
+  let next = 0;
+  return overlapStripes(stretches).map(({ left, right }) => {
+    const ids = new Set<string>();
+    while (next < stretches.length && stretches[next]!.left < right) {
+      for (const id of stretches[next]!.ids) ids.add(id);
+      next++;
+    }
+    return asGroup(left, right, [...ids].sort(byTime));
+  });
+}
+
+/**
+ * The group under x, its left end included and its right end not, or null.
+ * The groups are overlapGroups' result: left to right, never sharing an end.
+ */
+export function groupAt(groups: readonly OverlapGroup[], x: number): OverlapGroup | null {
+  return extentAt(groups, x);
+}
 
 // The place, in timeOrderIds, of the one highest in layerOrder, from 0.
 function topIndex(timeOrderIds: readonly string[], layerOrder: readonly string[]): number {
@@ -139,7 +212,7 @@ function topIndex(timeOrderIds: readonly string[], layerOrder: readonly string[]
  * n in "n of m": the place, counted from 1 in timeOrderIds, of the one
  * highest in layerOrder. Ids in layerOrder that aren't in timeOrderIds are
  * ignored. Throws if none of timeOrderIds is in layerOrder (a caller bug:
- * the stretch is out of date).
+ * the group is out of date).
  */
 export function layerPosition(
   timeOrderIds: readonly string[],
@@ -164,17 +237,17 @@ export function cycleLayer(
 }
 
 /**
- * The control's left x, in row px: centred on the part of the stretch inside
- * the visible lane, then moved to stay inside it. A lane narrower than the
- * control keeps the control's left end in view.
+ * The control's left x, in row px: centred on the part of the stripe (its
+ * group's extent) inside the visible lane, then moved to stay inside it. A
+ * lane narrower than the control keeps the control's left end in view.
  */
 export function layerControlX(
-  stretch: LaneStripe,
+  stripe: LaneStripe,
   controlWidth: number,
   visible: LaneStripe,
 ): number {
-  const left = Math.max(stretch.left, visible.left);
-  const right = Math.min(stretch.right, visible.right);
+  const left = Math.max(stripe.left, visible.left);
+  const right = Math.min(stripe.right, visible.right);
   const centred = (left + right) / 2 - controlWidth / 2;
   return Math.max(visible.left, Math.min(centred, visible.right - controlWidth));
 }

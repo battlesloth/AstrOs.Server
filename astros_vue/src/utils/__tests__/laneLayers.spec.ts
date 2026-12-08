@@ -2,8 +2,10 @@ import { describe, it, expect } from 'vitest';
 import {
   compareDefaultLayer,
   cycleLayer,
+  groupAt,
   layerControlX,
   layerPosition,
+  overlapGroups,
   overlapStretches,
   overlapStripes,
   stretchAt,
@@ -272,10 +274,10 @@ describe('compareDefaultLayer', () => {
 });
 
 // The ▲▼ control (T-030): n of m, counted in time order, and which box ▲ or ▼
-// brings up. The time order is a stretch's ids; the layer order is the lane's
-// ids bottom to top, and may hold ids from outside the stretch.
+// brings up. The time order is a group's ids; the layer order is the lane's
+// ids bottom to top, and may hold ids from outside the group.
 describe('layerPosition', () => {
-  it('counts the top box’s place in time order, ignoring ids outside the stretch: [a, b] under [x, a, b] → 2', () => {
+  it('counts the top box’s place in time order, ignoring ids outside the group: [a, b] under [x, a, b] → 2', () => {
     expect(layerPosition(['a', 'b'], ['x', 'a', 'b'])).toBe(2);
   });
 
@@ -283,7 +285,7 @@ describe('layerPosition', () => {
     expect(layerPosition(['a', 'b', 'c'], ['b', 'c', 'a'])).toBe(1);
   });
 
-  it('reads the top box from the end of the layer order, past ids outside the stretch: [a, b] under [b, a, x] → 1', () => {
+  it('reads the top box from the end of the layer order, past ids outside the group: [a, b] under [b, a, x] → 1', () => {
     expect(layerPosition(['a', 'b'], ['b', 'a', 'x'])).toBe(1);
   });
 
@@ -318,7 +320,7 @@ describe('cycleLayer', () => {
 
 describe('layerControlX', () => {
   it.each([
-    ['centred on the stretch', { left: 480, right: 510 }, { left: 0, right: 1000 }, 453],
+    ['centred on the stripe', { left: 480, right: 510 }, { left: 0, right: 1000 }, 453],
     ['kept inside the lane’s left end', { left: 0, right: 30 }, { left: 0, right: 1000 }, 0],
     [
       'centred on the visible part, kept inside the right end',
@@ -327,28 +329,190 @@ describe('layerControlX', () => {
       916,
     ],
     [
-      'centred on the visible part of a stretch scrolled half out of view, kept inside',
+      'centred on the visible part of a stripe scrolled half out of view, kept inside',
       { left: 450, right: 520 },
       { left: 500, right: 1500 },
       500,
     ],
     [
-      'centred on the visible part of a stretch past the left end, not on the whole stretch',
+      'centred on the visible part of a stripe past the left end, not on the whole stripe',
       { left: 400, right: 700 },
       { left: 500, right: 1500 },
       558,
     ],
     [
-      'centred on the visible part of a stretch past the right end, not on the whole stretch',
+      'centred on the visible part of a stripe past the right end, not on the whole stripe',
       { left: 900, right: 1300 },
       { left: 0, right: 1000 },
       908,
     ],
-  ])('%s', (_name, stretch, visible, x) => {
-    expect(layerControlX(stretch, 84, visible)).toBe(x);
+  ])('%s', (_name, stripe, visible, x) => {
+    expect(layerControlX(stripe, 84, visible)).toBe(x);
   });
 
   it('keeps the control’s left end in view when the lane is narrower than the control', () => {
     expect(layerControlX({ left: 100, right: 120 }, 84, { left: 100, right: 150 })).toBe(100);
+  });
+});
+
+// The ▲▼ control's groups (Jeff, 2026-12-08): one for each stripe, holding
+// every box in any of its stretches.
+describe('overlapGroups', () => {
+  // QA gpio's first four events on the QA copy at the farthest zoom, 2.5 px/s:
+  // points at 5 and 20 s, and bars from 5.1 and 20.1 s drawn 56 px wide.
+  function qaGpioCluster(): LaneBox[] {
+    return [
+      pointBox('p5', 5, 2.5),
+      spanBox('s51', 5.1, 12.75, 68.75),
+      pointBox('p20', 20, 2.5),
+      spanBox('s201', 20.1, 50.25, 106.25),
+    ];
+  }
+
+  it('gives one stretch as one group, with its boxes: points at 8.0 and 8.5 s at 60 px/s', () => {
+    expect(overlapGroups([pointBox('p8', 8, 60), pointBox('p85', 8.5, 60)])).toEqual([
+      { left: 480, right: 510, ids: ['p8', 'p85'] },
+    ]);
+  });
+
+  it('joins stretches that touch into one group of every box in them: points at 100, 110 and 120 s at 2.5 px/s', () => {
+    const boxes = [pointBox('A', 100, 2.5), pointBox('B', 110, 2.5), pointBox('C', 120, 2.5)];
+
+    expect(overlapGroups(boxes)).toEqual([{ left: 245, right: 305, ids: ['A', 'B', 'C'] }]);
+  });
+
+  it('makes one group of 4 from QA gpio’s cluster, where the stretches hold 2 or 3 boxes', () => {
+    const boxes = qaGpioCluster();
+    expect(overlapStretches(boxes).map((s) => s.ids.length)).toEqual([2, 3, 2, 3, 2]);
+
+    expect(overlapGroups(boxes)).toEqual([
+      { left: 12.75, right: 80, ids: ['p5', 's51', 'p20', 's201'] },
+    ]);
+  });
+
+  it('keeps groups apart across the gap between stripes, a box in both: points at 100, 120 and 140 s at 2.5 px/s', () => {
+    const boxes = [pointBox('A', 100, 2.5), pointBox('B', 120, 2.5), pointBox('C', 140, 2.5)];
+
+    expect(overlapGroups(boxes)).toEqual([
+      { left: 270, right: 280, ids: ['A', 'B'] },
+      { left: 320, right: 330, ids: ['B', 'C'] },
+    ]);
+  });
+
+  it('puts a group in time order, not in the order its boxes first appear left to right', () => {
+    // At 60 px/s the 8.4 s point's box starts at 474, left of the bar from
+    // 8.2 s (drawn 56 px from 492), so the bar first appears after it.
+    const boxes = [pointBox('W', 7.9, 60), pointBox('X', 8.4, 60), spanBox('Z', 8.2, 492, 548)];
+    expect(overlapStretches(boxes).map((s) => s.ids)).toEqual([
+      ['W', 'X'],
+      ['W', 'Z', 'X'],
+      ['Z', 'X'],
+    ]);
+
+    expect(overlapGroups(boxes)).toEqual([{ left: 474, right: 534, ids: ['W', 'Z', 'X'] }]);
+  });
+
+  it('keeps boxes at the same time in the order they were given', () => {
+    // b and a at 11 s share [630, 690]; c at 11.5 s overlaps both.
+    const boxes = [pointBox('b', 11, 60), pointBox('a', 11, 60), pointBox('c', 11.5, 60)];
+
+    expect(overlapGroups(boxes)).toEqual([{ left: 630, right: 690, ids: ['b', 'a', 'c'] }]);
+  });
+
+  it('keeps a tie in time in the order given when the tied boxes first appear in different stretches', () => {
+    // At 60 px/s: Q at 10.6 s [606, 666]; P at 11 s [630, 690]; a bar S from
+    // 11 s drawn 56 px [660, 716], given first. P first appears left of S.
+    const boxes = [spanBox('S', 11, 660, 716), pointBox('P', 11, 60), pointBox('Q', 10.6, 60)];
+
+    expect(overlapGroups(boxes)).toEqual([{ left: 630, right: 690, ids: ['Q', 'S', 'P'] }]);
+  });
+
+  // Event ids are unique; two boxes with one id would make a group of one.
+  it('throws for a lane holding one id twice, rather than count the two boxes as one', () => {
+    const boxes = [pointBox('x', 8, 60), pointBox('x', 8.5, 60), pointBox('y', 8.2, 60)];
+
+    expect(() => overlapGroups(boxes)).toThrow('Box x is on the lane twice');
+  });
+
+  it('leaves out a box whose extent covers nothing', () => {
+    const boxes = [
+      pointBox('p8', 8, 60),
+      { id: 'bad', kind: 'point' as const, time: 8.2, left: NaN, right: NaN },
+      pointBox('p85', 8.5, 60),
+    ];
+
+    expect(overlapGroups(boxes)).toEqual([{ left: 480, right: 510, ids: ['p8', 'p85'] }]);
+  });
+
+  it('gives no groups where no boxes overlap', () => {
+    expect(overlapGroups([pointBox('a', 6, 60), pointBox('b', 8.5, 60)])).toEqual([]);
+    expect(overlapGroups([])).toEqual([]);
+  });
+
+  it.each([
+    [
+      'the joined chain',
+      [pointBox('A', 100, 2.5), pointBox('B', 110, 2.5), pointBox('C', 120, 2.5)],
+    ],
+    [
+      'the chain with gaps',
+      [pointBox('A', 100, 2.5), pointBox('B', 120, 2.5), pointBox('C', 140, 2.5)],
+    ],
+    ['QA gpio’s cluster', qaGpioCluster()],
+  ])('spans exactly the stripes drawn, so the control centres on a stripe: %s', (_name, boxes) => {
+    const stripes = overlapStripes(overlapStretches(boxes));
+
+    expect(overlapGroups(boxes).map(({ left, right }) => ({ left, right }))).toEqual(stripes);
+  });
+
+  it('makes one group of a thousand boxes whose stretches all touch (a size check, not a timing one)', () => {
+    // 10 s apart at 2.5 px/s: each box overlaps the next two, so no gap.
+    const boxes = Array.from({ length: 1000 }, (_, i) => pointBox(`p${i}`, i * 10, 2.5));
+
+    const groups = overlapGroups(boxes);
+
+    expect(groups).toHaveLength(1);
+    expect(groups[0]!.ids).toEqual(boxes.map((b) => b.id));
+  });
+});
+
+describe('groupAt', () => {
+  const groups = overlapGroups([
+    pointBox('A', 100, 2.5),
+    pointBox('B', 120, 2.5),
+    pointBox('C', 140, 2.5),
+  ]);
+
+  it.each([
+    [270, ['A', 'B']],
+    [279.9, ['A', 'B']],
+    [320, ['B', 'C']],
+    [329.9, ['B', 'C']],
+  ])('gives the group under x %s, its left included', (x, ids) => {
+    expect(groupAt(groups, x)?.ids).toEqual(ids);
+  });
+
+  it.each([
+    ['its right end', 280],
+    ['the gap between groups', 300],
+    ['just left of the first group', 269.9],
+    ['far past the last', 10_000],
+    ['NaN', NaN],
+  ])('gives null at %s', (_name, x) => {
+    expect(groupAt(groups, x)).toBeNull();
+  });
+
+  it('gives the whole group anywhere along a stripe whose stretches hold different boxes', () => {
+    const joined = overlapGroups([
+      pointBox('A', 100, 2.5),
+      pointBox('B', 110, 2.5),
+      pointBox('C', 120, 2.5),
+    ]);
+
+    for (const x of [245, 275, 304.9]) expect(groupAt(joined, x)?.ids).toEqual(['A', 'B', 'C']);
+  });
+
+  it('gives null on a lane with no groups', () => {
+    expect(groupAt([], 100)).toBeNull();
   });
 });

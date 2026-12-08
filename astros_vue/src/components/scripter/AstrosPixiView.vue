@@ -241,7 +241,7 @@ const {
   endEventBoxDrag,
   raiseEventBox,
   isDraggingEventBox,
-  laneStretches,
+  laneGroups,
   laneLayerOrder,
 } = useEventBoxes(
   TIMELINE_WIDTH,
@@ -271,15 +271,17 @@ const layerControlPixi = new PixiLayerControl({
 });
 
 const layerControl = useLayerControl({
-  laneStretches,
+  laneGroups,
   laneLayerOrder,
   raiseEventBox,
   // The rows' own x runs along the timeline, so the visible part of a lane
   // starts at the scroll position and is as wide as the canvas between the
   // channel list and the vertical scrollbar.
+  // No app means no lanes on screen: the guard logs it and hides.
   visibleLaneRange: () => {
+    if (!app.value) throw new Error('No canvas for the ▲▼ control to place itself in');
     const left = currentWorldX.value;
-    const width = (app.value?.screen.width ?? 0) - CHANNEL_LIST_WIDTH - VERTICAL_SCROLL_BAR_WIDTH;
+    const width = app.value.screen.width - CHANNEL_LIST_WIDTH - VERTICAL_SCROLL_BAR_WIDTH;
     return { left, right: left + width };
   },
   // A scrollbar thumb dragged across the lanes counts too.
@@ -1359,8 +1361,10 @@ function rehoverLayerControl() {
     () => {
       if (!rehoverPending || !app.value) return;
       rehoverPending = false;
-      const { events } = app.value.renderer;
+      const pixiApp = app.value;
+      // Inside the guard: a throw here would otherwise stop the ticker.
       guardLayerControl('follow the wheel', () => {
+        const { events } = pixiApp.renderer;
         const { pointer } = events;
         // No nativeEvent until Pixi hears its first pointer event: hidden then.
         trackLayerHover(
