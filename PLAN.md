@@ -4,11 +4,11 @@ Workflow rules: `CLAUDE.md` (Workflow section). Rationale and templates: `.docs/
 
 ## Status
 
-Active:  The AstrOs.ESP v1.3.0 release regression, now that the timeline event layers (T-028–T-030, all merged) are in: they were the last server work ahead of it. Random span events' Phase B (the scripter UI) is done: T-021–T-025 and T-027 merged; its Phase C is the release. Per-channel servo release time has no server tasks left (T-012–T-016 merged); its joint bench runs in the ESP release regression
-Now:     no task in progress. T-030 merged (PR #156), so the timeline event layers (T-028–T-030) are done. Next is the ESP v1.3.0 release regression (Jeff, 2026-12-06: it waited for T-030). The bench boards run AstrOs.ESP `develop` `b7806f4` (`1.3.0-dev.187`, with T-013).
-Next:    the ESP release regression (the per-channel joint bench and the random-span end-to-end bench) → ESP v1.3.0 → the server release (it carries migrations 9 and `m010` with T-017's check). After the server release: T-018 → T-019; T-020. Inserting spans by SQL for a bench: also set `scripts.duration_ds` to `MAX(COALESCE(end_time, time))` (or open and save the script once, since `duration_ds` is only recomputed on save), and keep each span row within `0 ≤ time < end_time ≤ 6000` ds, because since T-009 a stored span outside that makes every save of its script answer 400. Check: `SELECT id FROM script_events WHERE end_time IS NOT NULL AND (end_time <= time OR time < 0 OR end_time > 6000)` returns nothing
+Active:  Random span speed range (with AstrOs.ESP T-014), the last change before the release (Jeff, 2026-12-09). After it, the AstrOs.ESP v1.3.0 release regression. Random span events' Phase B (the scripter UI) and the timeline event layers (T-028–T-030) are done. Per-channel servo release time has no server tasks left (T-012–T-016 merged); its joint bench runs in the ESP release regression
+Now:     no task in progress. The random span speed range spec is approved (2026-12-09). Its task files, T-032 here and AstrOs.ESP T-014, are written and wait on Jeff's review of the plan. The bench boards run AstrOs.ESP `develop` `b7806f4` (`1.3.0-dev.187`, with T-013).
+Next:    AstrOs.ESP T-014 → T-032 (its QA walk carries T-014's bench) → the ESP release regression (the per-channel joint bench and the random-span end-to-end bench) → ESP v1.3.0 → the server release (it carries migrations 9, `m010` and `m011`, with T-017's check). After the server release: T-018 → T-019; T-020. Inserting spans by SQL for a bench: also set `scripts.duration_ds` to `MAX(COALESCE(end_time, time))` (or open and save the script once, since `duration_ds` is only recomputed on save), and keep each span row within `0 ≤ time < end_time ≤ 6000` ds, because since T-009 a stored span outside that makes every save of its script answer 400. Check: `SELECT id FROM script_events WHERE end_time IS NOT NULL AND (end_time <= time OR time < 0 OR end_time > 6000)` returns nothing
 Blocked: `develop` now carries T-014, so no server release from `develop` until AstrOs.ESP v1.3.0 is published: its gate refuses config sync to anything older
-Last:    2026-12-08 — T-030 merged (PR #156; hovering an overlap shows ▲ *n* of *m* ▼, one control for each stripe, which brings any box on it to the top; Copilot: one finding, fixed: the control stayed up during a box press whose first move landed on it, and the release there opened the add dialog) and closed out; T-030 implemented, reviewed and QA-walked with Jeff (cases 47–54 pass); during the walk Jeff changed the control to one for each stripe, over every box on it, and accepted that a busy lane zoomed far out can make one long stripe (Backlog). Before that, T-029 merged (PR #155) and closed out.
+Last:    2026-12-09: the random span speed range spec was approved (Jeff). Each move draws its own speed, acceleration is 0, and speed 0 counts only as a pair. Type 6 grows to 14 fields, with a migration. Task files: T-032 here and AstrOs.ESP T-014. 2026-12-08 — T-030 merged (PR #156; hovering an overlap shows ▲ *n* of *m* ▼, one control for each stripe, which brings any box on it to the top; Copilot: one finding, fixed: the control stayed up during a box press whose first move landed on it, and the release there opened the add dialog) and closed out; T-030 implemented, reviewed and QA-walked with Jeff (cases 47–54 pass); during the walk Jeff changed the control to one for each stripe, over every box on it, and accepted that a busy lane zoomed far out can make one long stripe (Backlog). Before that, T-029 merged (PR #155) and closed out.
 
 ## Random span events
 
@@ -82,6 +82,33 @@ Spec: `.docs/specs/20261122-0847-per-channel-servo-release-design.md` (approved 
 - [x] T-013 — Store a release time for each Maestro channel (`.docs/tasks/completed/T-013-maestro-release-ms.md`, branch `feature/T-013-maestro-release-ms`; merged 2026-11-27, PR #141; by-hand Verification on a dev-DB copy 2026-11-26; QA plan `.docs/qa/maestro-channel-release.md`) — needs T-012
 - [x] T-014 — Send release times, and refuse config sync to firmware older than 1.3.0 (`.docs/tasks/completed/T-014-config-sync-gate.md`, branch `feature/T-014-config-sync-gate`; merged 2026-12-01, PR #143; benched with ESP T-010 and QA-walked with Jeff 2026-11-30, `firmware-version-gating.md` cases 1–2, 3a, 3 step 7 and 9–14, and `maestro-channel-release.md` case 11)
 - [x] T-015 — Edit a Maestro servo channel's release time (`.docs/tasks/completed/T-015-release-time-field.md`, branch `feature/T-015-release-time-field`; merged 2026-12-01, PR #144; benched with ESP T-010 and QA-walked with Jeff 2026-12-01, `maestro-channel-release.md` cases 13–20) — needs T-013
+
+## Random span speed range
+
+Spec: `.docs/specs/20261209-0745-random-span-speed-range-design.md` (approved by Jeff, 2026-12-09) · wire format: `.docs/protocol.md` § C (both repos) · firmware: AstrOs.ESP `PLAN.md` § Random span speed range (its T-014)
+
+Plan: AstrOs.ESP T-014 first, then T-032 here. T-014's bench runs in T-032's QA walk. Execution: waiting on Jeff's review of the plan.
+
+**What changes:**
+- **A speed range.** A random servo span takes a Speed Min and Max. The firmware draws each move's speed from that range, and the move's travel estimate uses the drawn speed.
+- **No acceleration.** It leaves the random dialog, and the server always sends 0.
+- **The wire format.** Type 6 grows to 14 fields: `…|maxMove|minSpeed|maxSpeed|accel`.
+- **Saved spans.** They migrate to Min = Max = their old speed (`m011`).
+
+**Rules for every task:**
+- **The speed rule.** `minSpeed = maxSpeed = 0` (unlimited), or `1 ≤ minSpeed ≤ maxSpeed ≤ 255`. The dialog, the API and the firmware enforce the same rule.
+- **§ C stays identical in both repos.** Each task's Contract pins the same text.
+- **Timing.** Both tasks land before v1.3.0-RC.1. There's no version gate, because nothing released reads type 6.
+- **Bench boards.** A board on pre-T-014 firmware skips every Maestro random span, servo and digital. After flashing T-014, re-upload every script.
+
+**Review focus** (inputs the spec implies that its own cases don't exercise; each has its test in the task named):
+1. **An unreadable span row during `m011`** (`not json`, `[1]`). The migration skips and logs it, and never fails. A failure would leave the server read-only. (T-032, `skips unreadable data`)
+2. **An old-shape payload after the upgrade**, from a stale browser tab's save or a row inserted by hand. The upload skips that span, naming `minSpeed`. The dialog opens it with blank speed fields and the error, not a crash. (T-032: the converter and `useRandomSpanForm` tests)
+3. **A 13-field type 6 on T-014 firmware**, from a script stored on the SD card before reflashing. The firmware logs a `FIELD_COUNT` error and skips the command, keeping its delta. (ESP T-014)
+4. **Min = Max uses no random draw**, so a fixed-speed span plays exactly as before. (ESP T-014: `TableServoFixedSpeedDrawsNoSpeed`, plus the existing tests unchanged)
+5. **0 mixed with a non-zero speed** (0 and 50, 50 and 0) is refused in the dialog, the API and the firmware. (T-032: the dialog and API tests; ESP T-014: the commands tests)
+
+- [ ] T-032 — Give random servo spans a speed range (`.docs/tasks/T-032-random-speed-range.md`, branch `feature/T-032-random-speed-range`; Jeff, 2026-12-09) — after AstrOs.ESP T-014; its QA walk carries T-014's bench (ESP QA case 13)
 
 ## Standalone tasks
 
