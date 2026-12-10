@@ -860,8 +860,8 @@ export class ScriptConverter {
           maxPos: span.maxPos,
           minMove: span.minMove,
           maxMove: span.maxMove,
-          speed: span.speed,
-          acceleration: span.acceleration,
+          minSpeed: span.minSpeed,
+          maxSpeed: span.maxSpeed,
         };
 
         const problems = randomSpanProblems(spanMs, sent, isServo);
@@ -887,9 +887,10 @@ export class ScriptConverter {
     return `${CommandType.gpioRandom}|${this.toMsStr(next)}|${gpioChannel}|${this.toMsStr(spanMs)}|${this.toMsStr(evt.minGapMs)}|${this.toMsStr(evt.maxGapMs)};`;
   }
 
-  // |___|_________|____|___|______|________|________|______|______|_______|_______|_____|_____;
-  //  evt time_till ctrl ch  spanMs minGapMs maxGapMs minPos maxPos minMove maxMove speed accel
-  // A digital channel sends the six fields after maxGapMs as 0; maxMove null is sent as 0.
+  // |___|_________|____|___|______|________|________|______|______|_______|_______|________|________|_____;
+  //  evt time_till ctrl ch  spanMs minGapMs maxGapMs minPos maxPos minMove maxMove minSpeed maxSpeed accel
+  // A digital channel sends the seven fields after maxGapMs as 0. maxMove null is
+  // sent as 0, and accel is always 0: the firmware draws each move's speed from the range.
   randomMaestroAsString(
     evt: RandomMaestroEvent,
     uart: IUartValues,
@@ -897,8 +898,8 @@ export class ScriptConverter {
     next: number,
   ): string {
     const servoFields = evt.isServo
-      ? [evt.minPos, evt.maxPos, evt.minMove, evt.maxMove ?? 0, evt.speed, evt.acceleration]
-      : [0, 0, 0, 0, 0, 0];
+      ? [evt.minPos, evt.maxPos, evt.minMove, evt.maxMove ?? 0, evt.minSpeed, evt.maxSpeed, 0]
+      : [0, 0, 0, 0, 0, 0, 0];
 
     return `${CommandType.maestroRandom}|${this.toMsStr(next)}|${uart.idx}|${evt.channel}|${this.toMsStr(spanMs)}|${this.toMsStr(evt.minGapMs)}|${this.toMsStr(evt.maxGapMs)}|${servoFields.join('|')};`;
   }

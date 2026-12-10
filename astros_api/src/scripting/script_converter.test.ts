@@ -361,23 +361,23 @@ describe('GPIO and random span conversion', () => {
       maxPos: 100,
       minMove: 15,
       maxMove: 60,
-      speed: 0,
-      acceleration: 0,
+      minSpeed: 0,
+      maxSpeed: 0,
     } as RandomMaestroEvent);
 
     const result = await convert(maestroCh);
 
-    expect(result.get(coreLocId)).toBe('6|14000|3|4|14000|400|2000|20|100|15|60|0|0;0|0|0');
+    expect(result.get(coreLocId)).toBe('6|14000|3|4|14000|400|2000|20|100|15|60|0|0|0;0|0|0');
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
-  it('maestro random span sends speed and acceleration', async () => {
+  it('maestro random span sends its speed range, then accel 0', async () => {
     const maestroCh = coreMaestroScriptCh(true);
-    addEvent(maestroCh, 0, 14, servoSpan({ speed: 30, acceleration: 7 }));
+    addEvent(maestroCh, 0, 14, servoSpan({ minSpeed: 20, maxSpeed: 60 }));
 
     const result = await convert(maestroCh);
 
-    expect(result.get(coreLocId)).toBe('6|14000|3|4|14000|400|2000|20|100|15|60|30|7;0|0|0');
+    expect(result.get(coreLocId)).toBe('6|14000|3|4|14000|400|2000|20|100|15|60|20|60|0;0|0|0');
   });
 
   it('null maxMove is sent as 0', async () => {
@@ -386,7 +386,7 @@ describe('GPIO and random span conversion', () => {
 
     const result = await convert(maestroCh);
 
-    expect(result.get(coreLocId)).toBe('6|14000|3|4|14000|400|2000|20|100|15|0|0|0;0|0|0');
+    expect(result.get(coreLocId)).toBe('6|14000|3|4|14000|400|2000|20|100|15|0|0|0|0;0|0|0');
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
@@ -420,7 +420,7 @@ describe('GPIO and random span conversion', () => {
 
     const result = await convert(maestroCh);
 
-    expect(result.get(coreLocId)).toBe('6|14000|3|4|14000|2010|2030|20|100|15|60|0|0;0|0|0');
+    expect(result.get(coreLocId)).toBe('6|14000|3|4|14000|2010|2030|20|100|15|60|0|0|0;0|0|0');
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
@@ -437,11 +437,11 @@ describe('GPIO and random span conversion', () => {
 
   it('digital maestro span zeroes the servo fields', async () => {
     const maestroCh = coreMaestroScriptCh(false);
-    addEvent(maestroCh, 0, 14, servoSpan({ isServo: false, speed: 30, acceleration: 7 }));
+    addEvent(maestroCh, 0, 14, servoSpan({ isServo: false, minSpeed: 30, maxSpeed: 7 }));
 
     const result = await convert(maestroCh);
 
-    expect(result.get(coreLocId)).toBe('6|14000|3|4|14000|400|2000|0|0|0|0|0|0;0|0|0');
+    expect(result.get(coreLocId)).toBe('6|14000|3|4|14000|400|2000|0|0|0|0|0|0|0;0|0|0');
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
@@ -626,7 +626,7 @@ describe('GPIO and random span conversion', () => {
 
     const result = await convert(maestroCh);
 
-    expect(result.get(coreLocId)).toBe('6|14000|3|4|14000|400|2000|20|100|15|60|0|0;0|0|0');
+    expect(result.get(coreLocId)).toBe('6|14000|3|4|14000|400|2000|20|100|15|60|0|0|0;0|0|0');
   });
 
   it('a gpio span followed by a point sends the delta to the point, not its span length', async () => {
@@ -649,7 +649,7 @@ describe('GPIO and random span conversion', () => {
     const result = await convert(gpioCh, maestroCh);
 
     expect(result.get(coreLocId)).toBe(
-      '0|2000|0;6|0|3|4|8000|400|2000|20|100|15|60|0|0;7|3000|5|14000|50|400;5|11000|5|1;0|0|0',
+      '0|2000|0;6|0|3|4|8000|400|2000|20|100|15|60|0|0|0;7|3000|5|14000|50|400;5|11000|5|1;0|0|0',
     );
     expect(warnSpy).not.toHaveBeenCalled();
   });
@@ -663,7 +663,7 @@ describe('GPIO and random span conversion', () => {
     const result = await convert(gpioCh, maestroCh);
 
     expect(result.get(coreLocId)).toBe(
-      '0|1000|0;6|0|3|4|4000|400|2000|20|100|15|60|0|0;5|4000|5|1;0|0|0',
+      '0|1000|0;6|0|3|4|4000|400|2000|20|100|15|60|0|0|0;5|4000|5|1;0|0|0',
     );
   });
 
@@ -689,7 +689,7 @@ describe('GPIO and random span conversion', () => {
 
     const result = await convert(maestroCh);
 
-    expect(result.get(coreLocId)).toBe('6|14000|3|4|14000|20|50|0|0|0|0|0|0;0|0|0');
+    expect(result.get(coreLocId)).toBe('6|14000|3|4|14000|20|50|0|0|0|0|0|0|0;0|0|0');
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
@@ -790,11 +790,11 @@ describe('GPIO and random span conversion', () => {
 
   it("a maestro span follows the channel's servo/digital setting, not the payload's", async () => {
     const maestroCh = coreMaestroScriptCh(false);
-    addEvent(maestroCh, 0, 14, servoSpan({ isServo: true, speed: 30, acceleration: 7 }));
+    addEvent(maestroCh, 0, 14, servoSpan({ isServo: true, minSpeed: 30, maxSpeed: 70 }));
 
     const result = await convert(maestroCh);
 
-    expect(result.get(coreLocId)).toBe('6|14000|3|4|14000|400|2000|0|0|0|0|0|0;0|0|0');
+    expect(result.get(coreLocId)).toBe('6|14000|3|4|14000|400|2000|0|0|0|0|0|0|0;0|0|0');
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
@@ -860,7 +860,7 @@ describe('GPIO and random span conversion', () => {
       const result = await convertWith(converter, [gpioCh, maestroCh]);
 
       expect(result.get(coreLocId)).toBe(
-        '6|2000|3|4|14000|400|2000|20|100|15|60|0|0;7|14000|5|14000|50|400;0|0|0',
+        '6|2000|3|4|14000|400|2000|20|100|15|60|0|0|0;7|14000|5|14000|50|400;0|0|0',
       );
       expect(converter.skippedSpans()).toEqual([]);
     });
@@ -900,6 +900,23 @@ describe('GPIO and random span conversion', () => {
       const span = addEvent(maestroCh, 0, 14, servoSpan());
 
       expect(await skipsFor(maestroCh)).toEqual([skip(span, maestroCh, 'SPAN_CHANNEL_NOT_FOUND')]);
+    });
+
+    // A stale browser tab, or a span row inserted by hand in the old shape: the
+    // migration converted the saved ones once, and nothing reads both shapes.
+    it('an old-shape maestro payload reports SPAN_PARAMETERS_INVALID, naming minSpeed', async () => {
+      const maestroCh = coreMaestroScriptCh(true);
+      const oldShape = {
+        ...omit(servoSpan(), 'minSpeed', 'maxSpeed'),
+        speed: 30,
+        acceleration: 0,
+      } as unknown as RandomMaestroEvent;
+      const span = addEvent(maestroCh, 0, 14, oldShape);
+
+      expect(await skipsFor(maestroCh)).toEqual([skip(span, maestroCh, 'SPAN_PARAMETERS_INVALID')]);
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringMatching(new RegExp(`${span.id}.*minSpeed undefined is not an integer`)),
+      );
     });
 
     it('a span breaking a span rule reports SPAN_PARAMETERS_INVALID', async () => {
@@ -1780,10 +1797,19 @@ function servoSpan(overrides: Partial<RandomMaestroEvent> = {}): RandomMaestroEv
     maxPos: 100,
     minMove: 15,
     maxMove: 60,
-    speed: 0,
-    acceleration: 0,
+    minSpeed: 0,
+    maxSpeed: 0,
     ...overrides,
   };
+}
+
+// A copy of obj without the named keys.
+function omit(obj: object, ...keys: string[]): Record<string, unknown> {
+  const copy: Record<string, unknown> = { ...obj };
+  for (const key of keys) {
+    delete copy[key];
+  }
+  return copy;
 }
 
 // A servo span payload that breaks exactly one span rule, minMove ≤ range (81

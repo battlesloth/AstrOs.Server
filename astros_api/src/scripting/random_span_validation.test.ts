@@ -18,14 +18,23 @@ function servo(overrides: Partial<RandomMaestroEvent> = {}): RandomMaestroEvent 
     maxPos: 100,
     minMove: 15,
     maxMove: 60,
-    speed: 0,
-    acceleration: 0,
+    minSpeed: 0,
+    maxSpeed: 0,
     ...overrides,
   };
 }
 
 function gpio(overrides: Partial<RandomGpioEvent> = {}): RandomGpioEvent {
   return { minGapMs: 50, maxGapMs: 400, ...overrides };
+}
+
+// A copy of obj without the named keys.
+function omit(obj: object, ...keys: string[]): Record<string, unknown> {
+  const copy: Record<string, unknown> = { ...obj };
+  for (const key of keys) {
+    delete copy[key];
+  }
+  return copy;
 }
 
 // Each message starts with the field it is about.
@@ -156,32 +165,49 @@ describe('randomSpanProblems', () => {
     );
   });
 
-  it('speed outside 0–255 is rejected', () => {
-    expect(randomSpanProblems(SPAN_MS, servo({ speed: 255 }), true)).toEqual([]);
-    expect(randomSpanProblems(SPAN_MS, servo({ speed: 256 }), true)).toEqual(
-      oneProblemNaming('speed'),
-    );
-    expect(randomSpanProblems(SPAN_MS, servo({ speed: -1 }), true)).toEqual(
-      oneProblemNaming('speed'),
-    );
+  // 0 and 0 is unlimited; any real range is 1–255 with min ≤ max (T-032).
+  it.each([
+    [0, 0],
+    [1, 1],
+    [20, 60],
+    [1, 255],
+    [255, 255],
+  ])('speed range %i–%i is valid', (minSpeed, maxSpeed) => {
+    expect(randomSpanProblems(SPAN_MS, servo({ minSpeed, maxSpeed }), true)).toEqual([]);
   });
 
-  it('acceleration outside 0–255 is rejected', () => {
-    expect(randomSpanProblems(SPAN_MS, servo({ acceleration: 255 }), true)).toEqual([]);
-    expect(randomSpanProblems(SPAN_MS, servo({ acceleration: 256 }), true)).toEqual(
-      oneProblemNaming('acceleration'),
-    );
-    expect(randomSpanProblems(SPAN_MS, servo({ acceleration: -1 }), true)).toEqual(
-      oneProblemNaming('acceleration'),
-    );
+  it.each([
+    [0, 50],
+    [50, 0],
+    [60, 20],
+    [1, 256],
+    [-1, 5],
+  ])('speed range %i–%i gives the one speed-rule problem', (minSpeed, maxSpeed) => {
+    expect(randomSpanProblems(SPAN_MS, servo({ minSpeed, maxSpeed }), true)).toEqual([
+      `minSpeed ${minSpeed} and maxSpeed ${maxSpeed} break minSpeed = maxSpeed = 0 or 1 ≤ minSpeed ≤ maxSpeed ≤ 255`,
+    ]);
+  });
+
+  // A stale browser tab, or a span row inserted by hand in the old shape.
+  it('an old-shape payload (speed, acceleration, no minSpeed) is rejected', () => {
+    const oldShape = {
+      ...omit(servo(), 'minSpeed', 'maxSpeed'),
+      speed: 30,
+      acceleration: 0,
+    } as unknown as RandomMaestroEvent;
+
+    const problems = randomSpanProblems(SPAN_MS, oldShape, true);
+
+    expect(problems).toContain('minSpeed undefined is not an integer');
+    expect(problems).toContain('maxSpeed undefined is not an integer');
   });
 
   // Each value breaks only the integer rule.
   it.each([
     ['maxPos 99.5', { maxPos: 99.5 }],
     ['minMove 15.5', { minMove: 15.5 }],
-    ['speed 30.5', { speed: 30.5 }],
-    ['acceleration 7.5', { acceleration: 7.5 }],
+    ['minSpeed 1.5', { minSpeed: 1.5, maxSpeed: 20 }],
+    ['maxSpeed 20.5', { minSpeed: 1, maxSpeed: 20.5 }],
     ['channel 2.5', { channel: 2.5 }],
   ] as const)('a non-integer %s is rejected', (field, overrides) => {
     expect(randomSpanProblems(SPAN_MS, servo(overrides), true)).toEqual(oneProblemNaming(field));
@@ -226,7 +252,7 @@ describe('randomSpanProblems', () => {
   });
 
   it('digital maestro (isServo false) ignores the servo fields', () => {
-    // The six servo fields are sent as 0 for a digital channel, so the
+    // The seven servo fields are sent as 0 for a digital channel, so the
     // payload's values are never checked; the gap floor is 20, not 100.
     const digital = servo({
       isServo: false,
@@ -235,8 +261,8 @@ describe('randomSpanProblems', () => {
       maxPos: 2.5,
       minMove: -3,
       maxMove: 999,
-      speed: 300,
-      acceleration: 0.5,
+      minSpeed: 300,
+      maxSpeed: 0.5,
     });
     expect(randomSpanProblems(SPAN_MS, digital, false)).toEqual([]);
   });

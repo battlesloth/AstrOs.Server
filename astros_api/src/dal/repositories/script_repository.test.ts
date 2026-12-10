@@ -1348,8 +1348,8 @@ describe('Script Repository', () => {
         maxPos: 100,
         minMove: 15,
         maxMove: 60,
-        speed: 0,
-        acceleration: 0,
+        minSpeed: 0,
+        maxSpeed: 0,
       };
       const evt: ScriptEvent = {
         id: uuid(),
@@ -2179,8 +2179,8 @@ describe('Script Repository', () => {
             maxPos: 100,
             minMove: 15,
             maxMove: null,
-            speed: 0,
-            acceleration: 0,
+            minSpeed: 0,
+            maxSpeed: 0,
           } as RandomMaestroEvent,
         };
         const point: ScriptEvent = {

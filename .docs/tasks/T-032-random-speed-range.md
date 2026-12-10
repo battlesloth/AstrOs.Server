@@ -189,9 +189,9 @@ The migration rewrites stored data, and a failed or half-done migration has cras
 
 <!-- Added when work STARTS (2026-12-10, native execution, after AstrOs.ESP T-014 381e255). Check off + commit as work proceeds. -->
 
-- [ ] API migration: the six `m011` tests (red), then `m011_random_span_speed_range.ts`, its export and its `PRODUCTION_MIGRATIONS` entry (green); `dal/database.test.ts` if it pins the list
-- [ ] API validation: the model, the speed-rule and old-shape tests (red), then `randomSpanProblems` and its doc comment (green)
-- [ ] API converter: 14-field servo, seven-0 digital and old-shape-skipped tests (red), then the `sent` copy, `randomMaestroAsString` and its layout comment (green); API fixtures updated
+- [x] API migration: the six `m011` tests (red), then `m011_random_span_speed_range.ts`, its export and its `PRODUCTION_MIGRATIONS` entry (green); `dal/database.test.ts` pins only the naming rules, so it needed no change. Added: registration order, `null` and a bare number as unreadable data, and a rollback test (a trigger aborts one row's UPDATE, and no row changes). Mutants caught: no `end_time` filter, no sub-type filter, no re-run guard, throw on unreadable, no transaction
+- [x] API validation: the model, the speed-rule and old-shape tests (red), then `randomSpanProblems` and its doc comment (green)
+- [x] API converter: 14-field servo, seven-0 digital and old-shape-skipped tests (red), then the `sent` copy, `randomMaestroAsString` and its layout comment (green); API fixtures updated
 - [ ] API commit (prettier, lint, build, vitest, smoke-test typecheck, per-commit review)
 - [ ] Vue rules: the model, `spanRules` tests (red), then `SpanFields`, `SpeedRangeInvalid`, `validateSpan` and `spanMessages.ts` (green); the contract spec still reads `MAX_MOTION`
 - [ ] Vue form: `useRandomSpanForm` tests (red), then the composable and `randomSpanFields/types.ts` (green)
