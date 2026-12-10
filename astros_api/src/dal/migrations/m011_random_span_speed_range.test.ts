@@ -261,6 +261,9 @@ describe('m011_random_span_speed_range: a speed range for random Maestro spans',
     insertSpan('span-down', JSON.stringify({ ...OLD_SERVO_SPAN, speed: 25 }));
     await migrateWith(m011Provider);
     expect(JSON.parse(dataOf('span-down'))).toMatchObject({ minSpeed: 25, maxSpeed: 25 });
+    // A span without minSpeed isn't one up wrote, so down leaves it alone.
+    const foreign = JSON.stringify({ channel: 5, isServo: true, foo: 1 });
+    insertSpan('span-foreign', foreign);
 
     const result = await new Migrator({ db, provider: m011Provider }).migrateDown();
     expect(result.error).toBeUndefined();
@@ -272,5 +275,6 @@ describe('m011_random_span_speed_range: a speed range for random Maestro spans',
     expect(data).toMatchObject({ speed: 25, acceleration: 0 });
     expect(data).not.toHaveProperty('minSpeed');
     expect(data).not.toHaveProperty('maxSpeed');
+    expect(dataOf('span-foreign')).toBe(foreign);
   });
 });

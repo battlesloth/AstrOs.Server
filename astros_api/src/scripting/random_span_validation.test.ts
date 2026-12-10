@@ -213,6 +213,15 @@ describe('randomSpanProblems', () => {
     expect(randomSpanProblems(SPAN_MS, servo(overrides), true)).toEqual(oneProblemNaming(field));
   });
 
+  // The speed rule's message also starts with the field and its value, so
+  // the prefix match above can't tell the two apart.
+  it.each([
+    [{ minSpeed: 1.5, maxSpeed: 20 }, 'minSpeed 1.5 is not an integer'],
+    [{ minSpeed: 1, maxSpeed: 20.5 }, 'maxSpeed 20.5 is not an integer'],
+  ] as const)('a non-integer speed reports only the integer rule (%o)', (overrides, message) => {
+    expect(randomSpanProblems(SPAN_MS, servo(overrides), true)).toEqual([message]);
+  });
+
   it('a non-integer minPos is rejected', () => {
     expect(randomSpanProblems(SPAN_MS, servo({ minPos: 20.5 }), true)).toContainEqual(
       expect.stringContaining('minPos 20.5'),

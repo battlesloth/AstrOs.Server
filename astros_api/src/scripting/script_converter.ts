@@ -890,7 +890,7 @@ export class ScriptConverter {
   // |___|_________|____|___|______|________|________|______|______|_______|_______|________|________|_____;
   //  evt time_till ctrl ch  spanMs minGapMs maxGapMs minPos maxPos minMove maxMove minSpeed maxSpeed accel
   // A digital channel sends the seven fields after maxGapMs as 0. maxMove null is
-  // sent as 0, and accel is always 0: the firmware draws each move's speed from the range.
+  // sent as 0, and accel is always 0 (random spans have no acceleration).
   randomMaestroAsString(
     evt: RandomMaestroEvent,
     uart: IUartValues,

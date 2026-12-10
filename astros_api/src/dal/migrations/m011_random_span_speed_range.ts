@@ -4,8 +4,9 @@ import { logger } from 'src/logger.js';
 
 // Random Maestro spans trade a fixed `speed` for a range: `minSpeed` and
 // `maxSpeed`, and lose `acceleration` (always sent as 0 from now on). Each
-// saved span gets minSpeed = maxSpeed = its old speed, so it moves exactly as
-// before. Spec: .docs/specs/20261209-0745-random-span-speed-range-design.md.
+// saved span gets minSpeed = maxSpeed = its old speed, so it moves as before,
+// except that a non-zero acceleration is dropped.
+// Spec: .docs/specs/20261209-0745-random-span-speed-range-design.md.
 //
 // The row filter is frozen here: a Maestro random span is a span row
 // (end_time set) of module_sub_type 104. A later change to the enum must not
