@@ -109,8 +109,8 @@ function spanPayload(): RandomMaestroEvent {
     maxPos: 80,
     minMove: 5,
     maxMove: null,
-    speed: 0,
-    acceleration: 0,
+    minSpeed: 0,
+    maxSpeed: 0,
   };
 }
 

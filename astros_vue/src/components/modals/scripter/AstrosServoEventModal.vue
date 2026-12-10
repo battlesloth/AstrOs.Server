@@ -141,8 +141,8 @@ const saveSpan = () => {
     maxPos: span.maxPos,
     minMove: span.minMove,
     maxMove: span.maxMove,
-    speed: span.speed,
-    acceleration: span.acceleration,
+    minSpeed: span.minSpeed,
+    maxSpeed: span.maxSpeed,
   };
 
   scriptEvent.value.time = span.time;

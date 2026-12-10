@@ -339,9 +339,7 @@
       "gap_legend": "Time between moves (seconds)",
       "position_legend": "Position (%)",
       "move_legend": "Move (%)",
-      "motion_legend": "Speed and acceleration (0 to 255, 0 is unlimited)",
-      "motion_speed": "Speed",
-      "motion_acceleration": "Acceleration",
+      "speed_legend": "Speed (1 to 255, or 0 and 0 for unlimited)",
       "min": "Min",
       "max": "Max",
       "max_optional": "Max (optional)",
@@ -359,7 +357,7 @@
         "position_range_invalid": "Positions must be whole numbers from 0 to 100, with min below max.",
         "min_move_invalid": "Min move must be a whole number from 1 to the position range.",
         "max_move_invalid": "Max move must be a whole number from the min move to the position range, or blank.",
-        "motion_out_of_range": "Speed and acceleration must be whole numbers from 0 to 255.",
+        "speed_range_invalid": "Speed must be 0 and 0 (unlimited), or whole numbers from 1 to 255 with min no more than max.",
         "overlaps_event": "This overlaps another event on this channel."
       }
     },

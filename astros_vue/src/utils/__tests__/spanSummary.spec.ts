@@ -37,8 +37,8 @@ function servoSpan(overrides: Record<string, unknown> = {}): ScriptEvent {
     maxPos: 100,
     minMove: 15,
     maxMove: 60,
-    speed: 0,
-    acceleration: 0,
+    minSpeed: 0,
+    maxSpeed: 0,
     ...overrides,
   } as ScriptEventTypes);
 }

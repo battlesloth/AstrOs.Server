@@ -13,8 +13,8 @@ export interface RandomSpanForm {
   maxPos: NumberInput;
   minMove: NumberInput;
   maxMove: NumberInput | null;
-  speed: NumberInput;
-  acceleration: NumberInput;
+  minSpeed: NumberInput;
+  maxSpeed: NumberInput;
 }
 
 // The hint's numbers: `min`–`max` changes over `lengthS` seconds. `slow`

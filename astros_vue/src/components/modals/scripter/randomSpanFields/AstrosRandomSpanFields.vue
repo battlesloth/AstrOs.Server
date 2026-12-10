@@ -7,7 +7,8 @@ import { spanErrorKey, spanGroupKey } from './spanMessages';
 import type { RandomSpanForm, RandomSpanHint } from './types';
 
 // The Random fields of the servo and GPIO event dialogs (T-022): the times,
-// the gaps and, for a servo, the positions, moves, speed and acceleration.
+// the gaps and, for a servo, the positions, moves and speed range (T-032;
+// a span's acceleration is always 0, so it has no field).
 // Each error from validateSpan shows under its field, or under its row when
 // it is about both fields of the row.
 
@@ -32,7 +33,7 @@ type ErrorSlot =
   | 'position'
   | 'min-move'
   | 'max-move'
-  | 'motion';
+  | 'speed';
 
 const ERROR_SLOT: Record<SpanFieldError, ErrorSlot> = {
   [SpanFieldError.StartOutOfRange]: 'start',
@@ -45,7 +46,7 @@ const ERROR_SLOT: Record<SpanFieldError, ErrorSlot> = {
   [SpanFieldError.PositionRangeInvalid]: 'position',
   [SpanFieldError.MinMoveInvalid]: 'min-move',
   [SpanFieldError.MaxMoveInvalid]: 'max-move',
-  [SpanFieldError.MotionOutOfRange]: 'motion',
+  [SpanFieldError.SpeedRangeInvalid]: 'speed',
   [SpanFieldError.OverlapsEvent]: 'times',
 };
 
@@ -107,11 +108,11 @@ const rows = computed<Row[]>(() => {
       ],
     },
     {
-      legend: `${g}.motion_legend`,
-      slot: 'motion',
+      legend: `${g}.speed_legend`,
+      slot: 'speed',
       fields: [
-        motionField('span-speed', 'speed', `${g}.motion_speed`),
-        motionField('span-acceleration', 'acceleration', `${g}.motion_acceleration`),
+        speedField('span-min-speed', 'minSpeed', `${g}.min`),
+        speedField('span-max-speed', 'maxSpeed', `${g}.max`),
       ],
     },
   ];
@@ -129,7 +130,7 @@ function percentField(id: string, model: keyof RandomSpanForm, label: string, sl
   return { id, model, label, step: '1', min: 0, max: 100, slot };
 }
 
-function motionField(id: string, model: keyof RandomSpanForm, label: string) {
+function speedField(id: string, model: keyof RandomSpanForm, label: string) {
   return { id, model, label, step: '1', min: 0, max: 255 };
 }
 

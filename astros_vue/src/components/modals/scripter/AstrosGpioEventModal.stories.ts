@@ -112,8 +112,8 @@ function getSpanEvent(type: ModuleSubType): ScriptEvent {
     maxPos: 0,
     minMove: 0,
     maxMove: null,
-    speed: 0,
-    acceleration: 0,
+    minSpeed: 0,
+    maxSpeed: 0,
   };
   const isMaestro = type === ModuleSubType.MAESTRO;
 

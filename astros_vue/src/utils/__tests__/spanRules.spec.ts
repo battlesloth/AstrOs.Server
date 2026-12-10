@@ -514,8 +514,8 @@ describe('validateSpan', () => {
     maxPos: 100,
     minMove: 15,
     maxMove: 60,
-    speed: 0,
-    acceleration: 0,
+    minSpeed: 0,
+    maxSpeed: 0,
   };
 
   function check(kind: SpanKind, changes: Partial<SpanFields>, events: TimedEvent[] = []) {
@@ -615,7 +615,7 @@ describe('validateSpan', () => {
     });
   });
 
-  describe('servo positions, moves and motion', () => {
+  describe('servo positions, moves and speed', () => {
     it.each<[string, Partial<SpanFields>, SpanFieldError[]]>([
       ['positions 0 to 100', { minPos: 0, maxPos: 100 }, []],
       ['a min position below 0', { minPos: -1 }, [E.PositionRangeInvalid]],
@@ -656,16 +656,27 @@ describe('validateSpan', () => {
       ['a max move that is not a number', { maxMove: NaN }, [E.MaxMoveInvalid]],
       // T-022 turns an emptied input into null; '' itself is refused
       ['an emptied max move input', { maxMove: '' as unknown as number }, [E.MaxMoveInvalid]],
-      ['speed and acceleration of 255', { speed: 255, acceleration: 255 }, []],
-      ['a speed past 255', { speed: 256 }, [E.MotionOutOfRange]],
-      ['a speed below 0', { speed: -1 }, [E.MotionOutOfRange]],
-      ['an acceleration past 255', { acceleration: 256 }, [E.MotionOutOfRange]],
-      ['a fractional acceleration', { acceleration: 2.5 }, [E.MotionOutOfRange]],
-      ['a missing speed', { speed: undefined }, [E.MotionOutOfRange]],
+      ['speed 0 and 0 (unlimited)', { minSpeed: 0, maxSpeed: 0 }, []],
+      ['speed 1 and 1', { minSpeed: 1, maxSpeed: 1 }, []],
+      ['speed 20 and 60', { minSpeed: 20, maxSpeed: 60 }, []],
+      ['speed 1 and 255', { minSpeed: 1, maxSpeed: 255 }, []],
+      ['speed 255 and 255', { minSpeed: 255, maxSpeed: 255 }, []],
+      ['speed 0 and 50', { minSpeed: 0, maxSpeed: 50 }, [E.SpeedRangeInvalid]],
+      ['speed 50 and 0', { minSpeed: 50, maxSpeed: 0 }, [E.SpeedRangeInvalid]],
+      ['speed 60 and 20', { minSpeed: 60, maxSpeed: 20 }, [E.SpeedRangeInvalid]],
+      ['speed 1 and 256', { minSpeed: 1, maxSpeed: 256 }, [E.SpeedRangeInvalid]],
+      ['speed 256 and 256', { minSpeed: 256, maxSpeed: 256 }, [E.SpeedRangeInvalid]],
+      ['speed -1 and 5', { minSpeed: -1, maxSpeed: 5 }, [E.SpeedRangeInvalid]],
+      ['a fractional min speed', { minSpeed: 1.5, maxSpeed: 20 }, [E.SpeedRangeInvalid]],
+      ['a fractional max speed', { minSpeed: 1, maxSpeed: 20.5 }, [E.SpeedRangeInvalid]],
+      ['a missing min speed', { minSpeed: undefined }, [E.SpeedRangeInvalid]],
+      ['a missing max speed', { maxSpeed: undefined }, [E.SpeedRangeInvalid]],
+      ['a min speed that is not a number', { minSpeed: NaN }, [E.SpeedRangeInvalid]],
+      ['a max speed that is not a number', { maxSpeed: NaN }, [E.SpeedRangeInvalid]],
       [
-        'speed and acceleration both out of range, reported once',
-        { speed: 300, acceleration: 300 },
-        [E.MotionOutOfRange],
+        'both speeds out of range, reported once',
+        { minSpeed: 300, maxSpeed: 300 },
+        [E.SpeedRangeInvalid],
       ],
     ])('%s', (_case, changes, expected) => {
       expect(check('servo', changes)).toEqual(expected);
@@ -686,7 +697,7 @@ describe('validateSpan', () => {
     });
 
     it('ignores the servo fields on a GPIO span', () => {
-      expect(check('gpio', { minPos: 50, maxPos: 10, minMove: 0, speed: 999 })).toEqual([]);
+      expect(check('gpio', { minPos: 50, maxPos: 10, minMove: 0, minSpeed: 999 })).toEqual([]);
     });
   });
 
@@ -799,7 +810,7 @@ describe('validateSpan', () => {
           maxPos: 100,
           minMove: 0,
           maxMove: 101,
-          speed: 300,
+          minSpeed: 300,
         },
         [point('p', 600)],
       ),
@@ -809,7 +820,7 @@ describe('validateSpan', () => {
       E.MaxGapBelowMinGap,
       E.MinMoveInvalid,
       E.MaxMoveInvalid,
-      E.MotionOutOfRange,
+      E.SpeedRangeInvalid,
       E.OverlapsEvent,
     ]);
   });
@@ -871,7 +882,7 @@ describe('SpanFieldError', () => {
       'POSITION_RANGE_INVALID',
       'MIN_MOVE_INVALID',
       'MAX_MOVE_INVALID',
-      'MOTION_OUT_OF_RANGE',
+      'SPEED_RANGE_INVALID',
       'OVERLAPS_EVENT',
     ]);
   });

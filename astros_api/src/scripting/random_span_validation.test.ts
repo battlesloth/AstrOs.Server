@@ -181,6 +181,7 @@ describe('randomSpanProblems', () => {
     [50, 0],
     [60, 20],
     [1, 256],
+    [256, 256],
     [-1, 5],
   ])('speed range %i–%i gives the one speed-rule problem', (minSpeed, maxSpeed) => {
     expect(randomSpanProblems(SPAN_MS, servo({ minSpeed, maxSpeed }), true)).toEqual([

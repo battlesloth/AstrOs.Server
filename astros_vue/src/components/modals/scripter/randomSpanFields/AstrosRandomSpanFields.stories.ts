@@ -15,8 +15,8 @@ const servoForm = (): RandomSpanForm => ({
   maxPos: 100,
   minMove: 10,
   maxMove: null,
-  speed: 0,
-  acceleration: 0,
+  minSpeed: 0,
+  maxSpeed: 0,
 });
 
 const meta = {
@@ -48,15 +48,14 @@ type Story = StoryObj<typeof meta>;
 
 export const Servo: Story = {};
 
-// An error under a field (Max time) and under two rows (position, speed
-// and acceleration).
+// An error under a field (Max time) and under two rows (position, speed).
 export const ServoWithErrors: Story = {
   args: {
-    form: { ...servoForm(), maxGapS: 6, minPos: 80, maxPos: 20, speed: 300 },
+    form: { ...servoForm(), maxGapS: 6, minPos: 80, maxPos: 20, minSpeed: 60, maxSpeed: 20 },
     errors: [
       SpanFieldError.MaxGapLongerThanSpan,
       SpanFieldError.PositionRangeInvalid,
-      SpanFieldError.MotionOutOfRange,
+      SpanFieldError.SpeedRangeInvalid,
     ],
     hint: null,
   },

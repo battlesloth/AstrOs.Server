@@ -133,8 +133,8 @@ export function useEventConverter() {
       maxPos: 0,
       minMove: 0,
       maxMove: null,
-      speed: 0,
-      acceleration: 0,
+      minSpeed: 0,
+      maxSpeed: 0,
     };
   }
 

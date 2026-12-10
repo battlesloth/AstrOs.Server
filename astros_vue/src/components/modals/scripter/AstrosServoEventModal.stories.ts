@@ -98,8 +98,8 @@ const createSpanEvent = (overrides: Partial<RandomMaestroEvent> = {}): ScriptEve
     maxPos: 100,
     minMove: 15,
     maxMove: 60,
-    speed: 40,
-    acceleration: 0,
+    minSpeed: 20,
+    maxSpeed: 60,
     ...overrides,
   },
 });
@@ -118,11 +118,17 @@ export const Random: Story = {
 };
 
 // Stored values that break three rules: an error under a field (Max time)
-// and under two rows (position, speed and acceleration).
+// and under two rows (position, speed).
 export const RandomWithErrors: Story = {
   args: {
     mode: ModalMode.EDIT,
-    scriptEvent: createSpanEvent({ maxGapMs: 6000, minPos: 80, maxPos: 20, speed: 300 }),
+    scriptEvent: createSpanEvent({
+      maxGapMs: 6000,
+      minPos: 80,
+      maxPos: 20,
+      minSpeed: 60,
+      maxSpeed: 20,
+    }),
     channelEvents: [{ id: 'span-1', time: 12, endTime: 17 }],
   },
 };

@@ -110,8 +110,8 @@ function maestroSpan(id: string, isServo = false): ScriptEvent {
       maxPos: 90,
       minMove: 5,
       maxMove: 40,
-      speed: 3,
-      acceleration: 2,
+      minSpeed: 3,
+      maxSpeed: 20,
     },
   };
 }
@@ -144,8 +144,8 @@ describe('useEventConverter', () => {
             maxPos: 0,
             minMove: 0,
             maxMove: null,
-            speed: 0,
-            acceleration: 0,
+            minSpeed: 0,
+            maxSpeed: 0,
           },
         },
       });

@@ -136,8 +136,8 @@ const spanPayload = (span: SavedSpan): RandomGpioEvent | RandomMaestroEvent | nu
         maxPos: 0,
         minMove: 0,
         maxMove: null,
-        speed: 0,
-        acceleration: 0,
+        minSpeed: 0,
+        maxSpeed: 0,
       };
     default:
       return null;

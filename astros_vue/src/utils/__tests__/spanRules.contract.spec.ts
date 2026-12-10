@@ -6,9 +6,9 @@ import { SpanFieldError, validateSpan, type SpanFields } from '@/utils/spanRules
 
 // validateSpan copies the limits of the server's converter (randomSpanProblems,
 // astros_api/src/scripting/random_span_validation.ts): the gap floors and the
-// motion maximum. If they drift, the dialog could accept a span the upload
-// refuses. The API can't be imported here, so the constants are read from its
-// source; the comparisons themselves are pinned by spanRules.spec.ts.
+// speed maximum (MAX_MOTION). If they drift, the dialog could accept a span the
+// upload refuses. The API can't be imported here, so the constants are read
+// from its source; the comparisons themselves are pinned by spanRules.spec.ts.
 function apiConstant(name: string): number {
   const source = readFileSync(
     fileURLToPath(
@@ -29,8 +29,8 @@ const SERVO: SpanFields = {
   maxPos: 100,
   minMove: 10,
   maxMove: null,
-  speed: 0,
-  acceleration: 0,
+  minSpeed: 0,
+  maxSpeed: 0,
 };
 
 describe('validateSpan, against the server converter', () => {
@@ -50,11 +50,11 @@ describe('validateSpan, against the server converter', () => {
     ]);
   });
 
-  it("refuses speed and acceleration past the API's MAX_MOTION, and accepts them at it", () => {
+  it("refuses a max speed past the API's MAX_MOTION, and accepts one at it", () => {
     const max = apiConstant('MAX_MOTION');
-    expect(validateSpan({ ...SERVO, speed: max, acceleration: max }, 'servo', [])).toEqual([]);
-    expect(validateSpan({ ...SERVO, speed: max + 1 }, 'servo', [])).toEqual([
-      SpanFieldError.MotionOutOfRange,
+    expect(validateSpan({ ...SERVO, minSpeed: 1, maxSpeed: max }, 'servo', [])).toEqual([]);
+    expect(validateSpan({ ...SERVO, minSpeed: 1, maxSpeed: max + 1 }, 'servo', [])).toEqual([
+      SpanFieldError.SpeedRangeInvalid,
     ]);
   });
 });
