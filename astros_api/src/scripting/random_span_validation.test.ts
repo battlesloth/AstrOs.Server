@@ -262,8 +262,8 @@ describe('randomSpanProblems', () => {
   });
 
   it('digital maestro (isServo false) ignores the servo fields', () => {
-    // The seven servo fields are sent as 0 for a digital channel, so the
-    // payload's values are never checked; the gap floor is 20, not 100.
+    // A digital channel sends its seven servo fields (accel included) as 0, so
+    // the payload's values are never checked; the gap floor is 20, not 100.
     const digital = servo({
       isServo: false,
       minGapMs: 20,

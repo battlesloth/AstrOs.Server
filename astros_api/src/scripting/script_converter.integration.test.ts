@@ -41,8 +41,10 @@ const SERVO_SPAN: RandomMaestroEvent = {
   maxPos: 100,
   minMove: 15,
   maxMove: 60,
-  minSpeed: 0,
-  maxSpeed: 0,
+  // A range, not 0 and 0, and unlike every other value here, so a swap or
+  // cross-wire anywhere from save to wire shows.
+  minSpeed: 25,
+  maxSpeed: 70,
 };
 
 // The unit tests mock the repository, so they can only assume how
@@ -168,7 +170,7 @@ describe('script conversion, save → convert', () => {
     addEvent(maestroCh, 0, 14, { ...SERVO_SPAN });
 
     expect(await saveAndConvert(gpioCh, maestroCh)).toBe(
-      `6|1000|${maestro.idx}|6|14000|400|2000|20|100|15|60|0|0|0;5|1000|3|1;7|14000|3|14000|50|400;0|0|0`,
+      `6|1000|${maestro.idx}|6|14000|400|2000|20|100|15|60|25|70|0;5|1000|3|1;7|14000|3|14000|50|400;0|0|0`,
     );
     expect(warnSpy).not.toHaveBeenCalled();
   });

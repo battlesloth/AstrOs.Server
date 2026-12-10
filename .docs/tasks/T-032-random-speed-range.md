@@ -95,7 +95,7 @@
   - **Migration** (`m011_random_span_speed_range.test.ts`, following m010's test; spy on `logger` via `src/logger.js`, the specifier the migration imports):
     - **`rewrites a servo span`:** a span `{…,"speed":30,"acceleration":5}` becomes `minSpeed 30, maxSpeed 30`, with no `speed` or `acceleration` key and every other key equal.
     - **`defaults a missing speed`:** a span without `speed` becomes 0 and 0.
-    - **`leaves non-span rows alone`:** a Maestro point event (`end_time` null) and a GPIO span, each byte-for-byte unchanged.
+    - **`leaves points and GPIO spans alone`:** a Maestro point event (`end_time` null) and a GPIO span, each byte-for-byte unchanged.
     - **`is safe to re-run`:** running `up` twice gives the same rows; a row that already has `minSpeed` is unchanged.
     - **`skips unreadable data`:** span rows with data `not json` and `[1]`. `up` resolves, both rows are unchanged, and `logger.warn` was called once, naming both ids.
     - **`down restores the old shape`:** `speed` = `minSpeed`, `acceleration` 0, no `minSpeed` or `maxSpeed`.

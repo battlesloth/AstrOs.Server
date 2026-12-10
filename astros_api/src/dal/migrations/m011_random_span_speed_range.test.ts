@@ -179,7 +179,7 @@ describe('m011_random_span_speed_range: a speed range for random Maestro spans',
     }
   });
 
-  it('leaves non-span rows alone', async () => {
+  it('leaves points and GPIO spans alone', async () => {
     await migrateWith(m010Provider);
     seedScript();
     // A Maestro point event (end_time null) and a GPIO span (module_sub_type 301).
@@ -197,9 +197,12 @@ describe('m011_random_span_speed_range: a speed range for random Maestro spans',
   it('is safe to re-run', async () => {
     await migrateWith(m010Provider);
     seedScript();
-    // A row already in the new shape: a re-run, or the dialog saved it.
+    // A row already in the new shape: a re-run, or a row planted by hand in the new shape.
     const already = '{"channel":4,"isServo":true,"minSpeed":20,"maxSpeed":60,"speed":9}';
+    // 0 and 0 (unlimited), the most common saved pair: the guard is "has the key", not truthiness.
+    const alreadyZero = '{"channel":5,"isServo":true,"minSpeed":0,"maxSpeed":0,"speed":9}';
     insertSpan('span-new', already);
+    insertSpan('span-zero', alreadyZero);
     insertSpan('span-old', JSON.stringify(OLD_SERVO_SPAN));
 
     await migrateWith(m011Provider);
@@ -207,8 +210,23 @@ describe('m011_random_span_speed_range: a speed range for random Maestro spans',
     await migration_m011.up(db);
 
     expect(dataOf('span-new')).toBe(already);
+    expect(dataOf('span-zero')).toBe(alreadyZero);
     expect(dataOf('span-old')).toBe(afterFirst);
     expect(JSON.parse(afterFirst)).toMatchObject({ minSpeed: 30, maxSpeed: 30 });
+  });
+
+  // The converter skips a span that breaks the speed rule, naming why; a cleanup
+  // here (say, 0 for anything odd) would make it play at unlimited speed.
+  it('copies a speed that breaks the rule as it is', async () => {
+    await migrateWith(m010Provider);
+    seedScript();
+    insertSpan('span-300', JSON.stringify({ ...OLD_SERVO_SPAN, speed: 300 }));
+    insertSpan('span-text', JSON.stringify({ ...OLD_SERVO_SPAN, speed: 'fast' }));
+
+    await migrateWith(m011Provider);
+
+    expect(JSON.parse(dataOf('span-300'))).toMatchObject({ minSpeed: 300, maxSpeed: 300 });
+    expect(JSON.parse(dataOf('span-text'))).toMatchObject({ minSpeed: 'fast', maxSpeed: 'fast' });
   });
 
   it('skips unreadable data', async () => {
@@ -231,9 +249,11 @@ describe('m011_random_span_speed_range: a speed range for random Maestro spans',
     expect(warnSpy).toHaveBeenCalledTimes(1);
     const message = String(warnSpy.mock.calls[0][0]);
     expect(message).toContain('m011_random_span_speed_range');
+    // Each row with its script, so the operator can find it, and what to do.
     for (const id of ['bad-text', 'bad-array', 'bad-null', 'bad-number']) {
-      expect(message).toContain(id);
+      expect(message).toContain(`${id} (script s-1)`);
     }
+    expect(message).toContain('fix or delete');
     expect(message).not.toContain('good');
   });
 
@@ -261,6 +281,8 @@ describe('m011_random_span_speed_range: a speed range for random Maestro spans',
     insertSpan('span-down', JSON.stringify({ ...OLD_SERVO_SPAN, speed: 25 }));
     await migrateWith(m011Provider);
     expect(JSON.parse(dataOf('span-down'))).toMatchObject({ minSpeed: 25, maxSpeed: 25 });
+    // A range set after the migration: down keeps its minimum as the speed.
+    insertSpan('span-range', '{"channel":4,"isServo":true,"minSpeed":20,"maxSpeed":60}');
     // A span without minSpeed isn't one up wrote, so down leaves it alone.
     const foreign = JSON.stringify({ channel: 5, isServo: true, foo: 1 });
     insertSpan('span-foreign', foreign);
@@ -275,6 +297,12 @@ describe('m011_random_span_speed_range: a speed range for random Maestro spans',
     expect(data).toMatchObject({ speed: 25, acceleration: 0 });
     expect(data).not.toHaveProperty('minSpeed');
     expect(data).not.toHaveProperty('maxSpeed');
+    expect(JSON.parse(dataOf('span-range'))).toEqual({
+      channel: 4,
+      isServo: true,
+      speed: 20,
+      acceleration: 0,
+    });
     expect(dataOf('span-foreign')).toBe(foreign);
   });
 });

@@ -821,6 +821,25 @@ describe('AstrosServoEventModal — labels, copy and steps', () => {
     expect(w.find('#span-max-gap').attributes('step')).toBe('0.01');
   });
 
+  it('labels the speed inputs Min then Max', async () => {
+    const w = mountServo(servoPoint(12));
+    await chooseRandom(w);
+    expect(w.find('label[for="span-min-speed"]').text()).toBe(servoText.min);
+    expect(w.find('label[for="span-max-speed"]').text()).toBe(servoText.max);
+  });
+
+  it('names the speed row and its error with their own copy', async () => {
+    const w = mountServo(servoPoint(12));
+    await chooseRandom(w);
+    const legend = w.find('#span-min-speed').element.closest('fieldset')?.querySelector('legend');
+    expect(legend?.textContent?.trim()).toBe(servoText.speed_legend);
+    await w.find('#span-min-speed').setValue('60');
+    await w.find('#span-max-speed').setValue('20');
+    expect(w.find('#span-speed-errors [data-code="SPEED_RANGE_INVALID"]').text()).toBe(
+      servoText.span_errors.speed_range_invalid,
+    );
+  });
+
   it('limits both speed inputs to whole numbers from 0 to 255', async () => {
     const w = mountServo(servoPoint(12));
     await chooseRandom(w);

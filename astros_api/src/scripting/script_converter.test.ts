@@ -445,6 +445,23 @@ describe('GPIO and random span conversion', () => {
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
+  // A stale tab's payload (speed/acceleration, no minSpeed) on a toggle still
+  // plays: a digital channel sends seven 0s whatever the payload holds.
+  it('an old-shape digital maestro span still plays as seven 0s', async () => {
+    const maestroCh = coreMaestroScriptCh(false);
+    const oldShape = {
+      ...omit(servoSpan({ isServo: false }), 'minSpeed', 'maxSpeed'),
+      speed: 30,
+      acceleration: 0,
+    } as unknown as RandomMaestroEvent;
+    addEvent(maestroCh, 0, 14, oldShape);
+
+    const result = await convert(maestroCh);
+
+    expect(result.get(coreLocId)).toBe('6|14000|3|4|14000|400|2000|0|0|0|0|0|0|0;0|0|0');
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
   it("a span's end extends every location's end buffer", async () => {
     const domeCh = domeSerialScriptCh();
     addEvent(domeCh, 5, null, { value: 'dome 5' } as GenericSerialEvent);

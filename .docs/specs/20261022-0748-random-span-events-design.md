@@ -18,7 +18,7 @@ Today this means hand-placing dozens of point events, and they play the same way
 1. A random span event on **GPIO** channels and **servo** channels, with these parameters:
    - start time and end time
    - min time and max time between changes, **both required (Jeff)**
-   - for servos only: min and max position, a required min move % and an optional max move % **(Jeff)**, plus speed and acceleration
+   - for servos only: min and max position, a required min move % and an optional max move % **(Jeff)**, plus speed and acceleration (Replaced 2026-12-10 by `20261209-0745-random-span-speed-range-design.md`: a min and max speed, and no acceleration.)
 2. The scripter draws the event as a **bar across its whole span (Jeff)**, using the "labelled bar" look (mockup option A).
 3. **No other event on that channel can be placed inside the span (Jeff).**
 4. Dragging the bar's body moves the span without resizing it. Dragging an edge lengthens or shortens the span in that direction **(Jeff)**.
@@ -284,6 +284,8 @@ These are two new command types, mirroring the existing `1` (Maestro) / `5` (GPI
 6|<delta>|<maestroIdx>|<channel>|<spanMs>|<minGapMs>|<maxGapMs>|<minPos>|<maxPos>|<minMove>|<maxMove>|<speed>|<accel>
 7|<delta>|<gpioChannel>|<spanMs>|<minGapMs>|<maxGapMs>
 ```
+
+(Replaced 2026-12-10 by `20261209-0745-random-span-speed-range-design.md`: type 6 ends `…|<maxMove>|<minSpeed>|<maxSpeed>|<accel>`, 14 fields, with accel always 0. `.docs/protocol.md` § C is the current format.)
 
 - `6` = **MAESTRO_RANDOM**:
   - `maxMove` = `0` means "no max".

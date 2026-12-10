@@ -18,8 +18,8 @@ function isMaestroPayload(
  * passes here and the firmware still rejects it. The time fields must already be rounded to whole ms.
  *
  * Pass isServo false for a GPIO span (no servo fields) and for a digital
- * Maestro span (its seven servo fields are sent as 0, so the payload's copies
- * aren't checked). Without isServo, a payload counts as Maestro, and its
+ * Maestro span (it sends seven servo fields, accel included, all as 0, so the
+ * payload's copies aren't checked). Without isServo, a payload counts as Maestro, and its
  * channel is checked, only if it has a channel key. The UART idx and the GPIO
  * channel number aren't in the payload; the converter checks those.
  */
