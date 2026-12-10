@@ -187,4 +187,17 @@ The migration rewrites stored data, and a failed or half-done migration has cras
 
 ## Implementation checklist
 
-<!-- Added when work starts. -->
+<!-- Added when work STARTS (2026-12-10, native execution, after AstrOs.ESP T-014 381e255). Check off + commit as work proceeds. -->
+
+- [ ] API migration: the six `m011` tests (red), then `m011_random_span_speed_range.ts`, its export and its `PRODUCTION_MIGRATIONS` entry (green); `dal/database.test.ts` if it pins the list
+- [ ] API validation: the model, the speed-rule and old-shape tests (red), then `randomSpanProblems` and its doc comment (green)
+- [ ] API converter: 14-field servo, seven-0 digital and old-shape-skipped tests (red), then the `sent` copy, `randomMaestroAsString` and its layout comment (green); API fixtures updated
+- [ ] API commit (prettier, lint, build, vitest, smoke-test typecheck, per-commit review)
+- [ ] Vue rules: the model, `spanRules` tests (red), then `SpanFields`, `SpeedRangeInvalid`, `validateSpan` and `spanMessages.ts` (green); the contract spec still reads `MAX_MOTION`
+- [ ] Vue form: `useRandomSpanForm` tests (red), then the composable and `randomSpanFields/types.ts` (green)
+- [ ] Vue modals and converter: servo-modal random save, GPIO → Maestro digital swaps (red), then `AstrosServoEventModal.vue`, `AstrosGpioEventModal.vue`, `useEventConverter.ts` (green)
+- [ ] Vue dialog row (UI layout, tests after): `AstrosRandomSpanFields.vue` speed row, `enUS.json` keys, stories; Vue fixtures updated
+- [ ] Docs: § C (same script as AstrOs.ESP T-014), the old random-span spec's replaced lines, the QA plan (updated cases, 55–58), the PLAN Status line on SQL inserts
+- [ ] Vue + docs commit (format, lint, build, vitest, per-commit review)
+- [ ] Verification: API and Vue suites and builds, smoke-test typecheck, no `motion_` keys, § C diff against AstrOs.ESP T-014, the migration on a scratch copy of the QA database
+- [ ] QA walk (human-gated): cases 55–58 and the updated cases, with AstrOs.ESP T-014 flashed for 58
