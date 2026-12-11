@@ -105,6 +105,8 @@ All implementation work goes on a feature branch that merges into `develop` via 
 - Task files commit to the feature branch too — the "commit the task file first" rule in the Workflow section still applies.
 - Open the PR with `gh pr create --base develop` when the work is ready. PR title: `T-NNN: <task title>`; body carries the verification evidence.
 
+**Exception — project branch:** when `PLAN.md` names a project branch for a project (so a release cut mid-project ships none of it), each of its tasks branches off the latest project branch instead of `develop` and opens its PR with `--base <project branch>`. The project branch merges to `develop` by its own PR once every task is done; run the pre-push review against the project branch for each task PR, and against `develop` for the project PR. Merge `develop` into the project branch as it moves, and check migration numbers at the project PR: "merge time" (above) is when the project branch reaches `develop`, so renumber a migration that `develop` has taken meanwhile. Create the branch with `--no-track` (as for any feature branch), so VS Code doesn't push it to `develop`.
+
 **Exception — doc-only changes:** A "doc-only" branch is one whose entire diff is limited to `CLAUDE.md`, `README.md`, `PLAN.md`, `.docs/`, or other prose files — with no `.ts`/`.tsx`/`.vue`/`.css`/`.json` config or asset changes. A task file committed alongside implementation work does NOT make a branch doc-only. Doc-only branches may be committed directly to `develop` and skip the pre-push toolkit; PR overhead isn't justified for pure meta edits.
 
 ## Pre-push branch review
