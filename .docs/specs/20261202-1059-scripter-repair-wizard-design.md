@@ -65,7 +65,7 @@ Text sketch (look to be settled with the build):
 - **Step order:** by location (body, core, dome), then channel name.
 - **The Scripts page flags a script that needs repair** (a badge), and a playlist holding one warns: its own task in the 1.4.0 project, after the wizard.
 - **No special handling for a stale tab** (a channel deleted while its script is open in another tab).
-- **"Disabled" means "never moves":** an AstrOs.ESP task makes a disabled Maestro channel ignore point commands (today `MaestroModule::QueueCommand` ignores `enabled`; AstrOs.ESP Backlog, `MaestroModule` hygiene). The server then refuses an upload with point events on a disabled Maestro channel, as it already does for a disabled GPIO channel (T-026).
+- **"Disabled" means "never moves":** an AstrOs.ESP task makes a disabled Maestro channel ignore point commands (today `MaestroModule::QueueCommand` ignores `enabled`; AstrOs.ESP Backlog, `MaestroModule` hygiene). The server then refuses an upload with point events on a disabled Maestro channel, as it already does for a disabled GPIO channel (T-026), in the upload-messages task, not before. AstrOs.ESP T-015 ships in ESP v1.3.0 (Jeff: hold RC.1 for it), so until the server's 1.4.0 such an upload succeeds and those points don't play. The test slider still moves a disabled channel (Jeff: scripts only), and a reload that disables a driven output turns it off.
 
 ## My calls (from the builder check, 2026-12-02; Jeff can overrule at planning)
 
