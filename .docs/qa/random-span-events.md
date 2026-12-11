@@ -298,7 +298,7 @@ A lane click lands on the nearest 0.1 s, so each step types the time before choo
 7. **Pass:** a bar from 10 to 15 s.
 8. Click the servo lane, set Event Time to 20, and choose Random.
 9. **Pass:**
-   - Start 20 and End 25. Min 0.1 and Max 1. Position 0 to 100. Min move 10, Max move blank. Speed Min 0 and Max 0, and no Acceleration field.
+   - Start 20 and End 25. Min 0.1 and Max 1. Range 0 to 100. Min move 10, Max move blank. Speed Min 0 and Max 0, and no Acceleration field.
    - The hint reads "About 5–50 moves over 5 s."
 10. Save. Then click the digital lane, set Event Time to 30, choose Random (the GPIO fields, with Min 0.02), and save.
 11. Save the script.
@@ -345,7 +345,7 @@ A lane click lands on the nearest 0.1 s, so each step types the time before choo
 | Max 0.05 | Max | Max time must be at least the min time. |
 | Max 6 | Max | Max time can't be longer than the span. |
 | Min 0.5, Max 0.5, End 21.3 | Min, and Max | Min time can't be longer than the span. / Max time can't be longer than the span. |
-| Position Min 80, Max 20 | the position row | Positions must be whole numbers from 0 to 100, with min below max. |
+| Range Min 80, Max 20 | the Range row | Range must be whole numbers from 0 to 100, with min below max. |
 | Min move 101 | Min move | Min move must be a whole number from 1 to the position range. |
 | Max move 5 | Max move | Max move must be a whole number from the min move to the position range, or blank. |
 | Speed Min 60, Max 20 | the speed row | Speed must be 0 and 0 (unlimited), or whole numbers from 1 to 255 with min no more than max. |
@@ -395,7 +395,7 @@ T-023: a span draws as a bar from its start to its end, with the random glyph, t
 ### 22. Each kind of span draws as a bar
 
 1. Click the digital lane in empty space, set Event Time to 40, choose Random (the GPIO fields, with Min 0.02) and save.
-2. Open the servo span. Set Start 21, End 25, Min 0.4, Max 2, Position 20 to 100, Min move 15 and Max move 60. Save.
+2. Open the servo span. Set Start 21, End 25, Min 0.4, Max 2, Range 20 to 100, Min move 15 and Max move 60. Save.
 3. Open the GPIO span. Set Min 0.05 and Max 0.4. Save.
 4. **Pass:** each span is a light bar with a dark border, like a point box's, that runs from its start's tick to its end's. (Case 19's 0.3 s span at 40 s is the exception: it is drawn 56 px wide, over its point at 40.3 s, with an amber stripe where they overlap. Added in the dialog after the point, it stays on top until the page reloads (T-029). Case 23 step 6 checks it in the default order, after a reload.) Its left edge is on the start, not half a box before it, as a point box would be.
 5. **Pass:** each bar has a light handle with a grip of two dark lines inside each end (T-028), and an icon zone just inside the start handle, split from the text by a thin grey line:
@@ -406,7 +406,7 @@ T-023: a span draws as a bar from its start to its end, with the random glyph, t
    - GPIO: "Random · toggle every 0.05–0.40 s";
    - digital: "Random · toggle every …", with its own gaps, written like the GPIO one.
 7. **Pass:** the servo bar has a pale blue band with darker top and bottom lines, in the icon zone behind the die and the servo icon; the summary is clear of it. Its top is just inside the bar's top edge (100 %) and its bottom about three quarters of the way down (20 %). The GPIO and digital bars have no band.
-8. Open the servo span, empty Max move, set Position 40 to 60 and Min move 10, and save.
+8. Open the servo span, empty Max move, set Range 40 to 60 and Min move 10, and save.
 9. **Pass:** the summary ends "· move ≥10%", and the band narrows to the middle fifth of the bar's height.
 10. **Fail:** a raw key such as `scripter_view.span_summary.servo`, a bar centred on its start, a band under the summary, or a band on a GPIO bar.
 
@@ -626,7 +626,7 @@ T-027: a servo span's min move may be anything from 1 to the position range (max
 
 1. Create a script and add the Right Pan channel. Save and reopen it (Preconditions, A new script's id): its id, used below as `<case 38 script id>`, is the last part of the scripter's URL.
 2. Click the Right Pan lane in empty space, set Event Time 10, and choose Random.
-3. **Pass:** the servo defaults: Position 0 to 100, Min move 10, Max move blank.
+3. **Pass:** the servo defaults: Range 0 to 100, Min move 10, Max move blank.
 4. Set Min move 70.
 5. **Pass:** no error under Min move. (Before T-027: "Min move must be a whole number from 1 to half the position range.")
 6. Set Min move 101.
@@ -634,7 +634,7 @@ T-027: a servo span's min move may be anything from 1 to the position range (max
 8. Set Min move 70 and save. Then save the script.
 9. **Pass:** the save toast shows, with no 400. `sqlite3 $DB "SELECT time, end_time, data FROM script_events WHERE script_id = '<case 38 script id>'"` prints `100|150|` with `"minPos":0,"maxPos":100,"minMove":70,"maxMove":null`.
 10. Reload the page and click the bar.
-11. **Pass:** the bar's summary ends "· move ≥70%". The dialog opens in Random with Start 10, End 15, Position 0 to 100, Min move 70 and Max move blank, and no errors. Close.
+11. **Pass:** the bar's summary ends "· move ≥70%". The dialog opens in Random with Start 10, End 15, Range 0 to 100, Min move 70 and Max move blank, and no errors. Close.
 12. Upload the script from the Scripts page.
 13. **Pass:** only "Script upload started!": the reply's `skipped` is `[]` (DevTools → Network, the `upload?id=…` request), the API log has no `skipping random span` line, and body acks.
 14. **Fail:** an error at Min move 70 or 100, no error at 101, a 400 on save, a min move that doesn't survive the reload, or a span-skip warning on upload.
@@ -861,7 +861,7 @@ T-032: a servo span has a Speed row with Min and Max in place of Speed and Accel
 
 Needs every board flashed with AstrOs.ESP T-014 firmware and the built API from this branch, with the bench's modules responding.
 
-1. Open the **Short B** script. On its **Right Pan** lane, add a span: click the lane in empty space, set Event Time 5 and choose Random. Set End 25, Min 0.4 and Max 1.5, Position 0 to 100, Min move 20 with Max move blank, and Speed Min 20 and Max 80. Save, then save the script.
+1. Open the **Short B** script. On its **Right Pan** lane, add a span: click the lane in empty space, set Event Time 5 and choose Random. Set End 25, Min 0.4 and Max 1.5, Range 0 to 100, Min move 20 with Max move blank, and Speed Min 20 and Max 80. Save, then save the script.
 2. Upload Short B from the Scripts page, wait for the master's `Saved /sdcard/scripts/<id>`, and run it.
 3. **Pass:** AstrOs.ESP QA case 13's step 2: `Random span started: Maestro M ch 1 servo, …, speed 20-80, accel 0`, moves that visibly vary in speed with none cut off, and `Queueing servo command => 1|0|M|1|pct|speed|0` speeds within 20–80.
 4. Set the span's Speed to Min 0 and Max 0, save it and the script, re-upload and run it again.
