@@ -142,7 +142,7 @@
 - [ ] Single mode, GPIO spans and the skip-and-report path are unchanged.
 - [ ] § C carries the pinned text, the same as AstrOs.ESP T-014's.
 - [ ] QA plan updated as listed.
-- [ ] QA walk (human-gated): cases 55–58 and the updated cases pass.
+- [x] QA walk (human-gated): cases 55–58 and the updated cases pass. (2026-12-10: 55–58, 16–18 and 35 pass; 8 and 10 not walked, since they need a script planted by SQL and `script_converter.test.ts` pins both strings.)
 
 ## Out of scope
 
@@ -200,4 +200,4 @@ The migration rewrites stored data, and a failed or half-done migration has cras
 - [x] Docs: § C (same script as AstrOs.ESP T-014), the old random-span spec's replaced lines, the QA plan (updated cases, 55–58), the PLAN Status line on SQL inserts
 - [x] Vue + docs commit (format, lint, build, vitest, per-commit review): the review's seven minors fixed before it (the walk on a T-032 copy so the QA copy stays at m010, case 8's and case 58's wording, the same speed pairs in both test tables, the old spec's sentence, a round-trip test that can fail, the speed inputs' attributes pinned; both new tests mutation-verified)
 - [x] Verification: API and Vue suites and builds, smoke-test typecheck, no `motion_` keys, § C diff against AstrOs.ESP T-014, the migration on a scratch copy of the QA database (2026-12-10: API 1569/1569, Vue 2003/2003, both builds, smoke typecheck; `grep motion_` empty; § C diff empty; m011 via `initializeDatabase` on a scratch copy: backup-m010 line, success, a planted speed 30 / accel 5 became 30 / 30, every non-span row byte-identical, the original still at m010)
-- [ ] QA walk (human-gated): cases 55–58 and the updated cases, with AstrOs.ESP T-014 flashed for 58
+- [x] QA walk (human-gated): cases 55–58 and the updated cases, with AstrOs.ESP T-014 flashed for 58 (2026-12-10, with Jeff: the built API on a fresh T-032 copy, `/tmp/astros-span-t032`; both boards flashed with AstrOs.ESP T-014 8b6a473, `1.3.0-dev.194`. 57 steps 1–7 run by Claude before the API's first start (backup-m010 line, m011 success, no warning; the planted speed 30 / accel 5 became 30 / 30; no point with `minSpeed`), steps 8–10 by Jeff. 55, 56, 57, 16–18, 35 and 58 (AstrOs.ESP case 13) pass. 8 and 10 not walked: they need a script planted by SQL, and the converter tests pin both strings. During the walk Jeff renamed the random servo rows: Position (%) → Range (%), Move (%) → Move Distance (%), and the position error now starts "Range must be" (7d445558). The bench hub dropped once mid-walk; the API kept its port closed until restarted (Backlog: the API never reopens a closed serial port).)
