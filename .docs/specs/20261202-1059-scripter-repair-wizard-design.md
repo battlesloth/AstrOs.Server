@@ -1,6 +1,6 @@
 # Scripter repair wizard — design (1.4.0)
 
-Status: **captured 2026-12-02, parked for 1.4.0** (Jeff: "let's capture it now, but I need to get 1.3.0 out"). Scheduled after T-025. A builder check ran on 2026-12-02, and Jeff's answers to it are under Decisions. Before implementing, run a seam-discovery session to split this into task files (CLAUDE.md, project tier), and settle the open questions at the end.
+Status: **captured 2026-12-02, parked for 1.4.0** (Jeff: "let's capture it now, but I need to get 1.3.0 out"). Scheduled after T-025. A builder check ran on 2026-12-02, and Jeff's answers to it are under Decisions; the open questions were settled at the 1.4.0 sizing, 2026-12-11, except the builder's call on the wire shape. Before implementing, run a seam-discovery session to split this into task files (CLAUDE.md, project tier), and settle the open questions at the end.
 
 ## Intent
 
@@ -48,11 +48,24 @@ Text sketch (look to be settled with the build):
   - **Label:** each script channel stores the channel name, location and module name, written whenever the script is saved (a migration adds the column or columns). A missing channel's step reads like "Right Pan · body · Maestro ch 1".
   - **Fallback, where there is no label:** show what's left. That is the type, the event count, the Maestro channel number from the events, and a read-only preview of the event times.
 - **After the wizard, the changes are unsaved** until the user presses Save. The user sees the result on the timeline before it is written, and leaving prompts about unsaved changes as usual.
-- **Remove asks for confirmation**, since the channel's events are lost.
+- ~~**Remove asks for confirmation**, since the channel's events are lost~~ → the summary is the confirmation (2026-12-11, below).
 - **Cancel returns to the Scripts page.**
 - **Follow-up: a deleted module gets its own message.** Today T-010's channel warning and T-026's `SCRIPT_CHANNEL_UNAVAILABLE` refusal both say "check the Modules page", for a deleted module too. Once the wizard exists, a deleted module should say "open the script to fix it", because the Modules page can't. This is its own task in the 1.4.0 project, after the wizard. It appends a code to T-026's `ScriptUploadProblem`, which is append-only, plus a toast.
   - Today `getScript` throws for a missing channel row before the converter runs, so the refusal is `SCRIPT_CONVERSION_FAILED`. The upload's strict load must report the missing channel by name instead.
   - Spans on a deleted module never reach T-010's span path today: the whole script fails to load first. Whether `SpanSkipReason` needs a matching code is that task's question.
+
+## Decisions (Jeff, 2026-12-11, at the 1.4.0 sizing)
+
+- **No compatible free channel:** the step says so and offers only Remove.
+- **Back and a summary:** the user can go Back through the steps. A step's choice is collected, not applied. The last screen is a summary of every choice, with Apply and Cancel. Apply makes the changes in the scripter, where they stay unsaved until Save (above).
+- **The summary is the confirmation:** Remove doesn't confirm on its step; Apply on the summary confirms every choice at once.
+- **Cancel from any step,** the summary included: it returns to the Scripts page with nothing changed.
+- **A type-changed channel's step offers Reassign or Remove only.** It doesn't suggest switching the channel back on the Modules page: "a user should know their droid well enough to decide that on their own."
+- **A type-changed channel's upload refusal says to open the script to fix it,** as the deleted module's will (the follow-up above): fixing the script is the correct action.
+- **Step order:** by location (body, core, dome), then channel name.
+- **The Scripts page flags a script that needs repair** (a badge), and a playlist holding one warns: its own task in the 1.4.0 project, after the wizard.
+- **No special handling for a stale tab** (a channel deleted while its script is open in another tab).
+- **"Disabled" means "never moves":** an AstrOs.ESP task makes a disabled Maestro channel ignore point commands (today `MaestroModule::QueueCommand` ignores `enabled`; AstrOs.ESP Backlog, `MaestroModule` hygiene). The server then refuses an upload with point events on a disabled Maestro channel, as it already does for a disabled GPIO channel (T-026).
 
 ## My calls (from the builder check, 2026-12-02; Jeff can overrule at planning)
 
@@ -81,18 +94,12 @@ Text sketch (look to be settled with the build):
 
 ## Constraints
 
-- **Safety:** never drop events silently. Remove is explicit and confirmed; reassign moves every event (Jeff's all-or-nothing rule, T-026).
+- **Safety:** never drop events silently. Remove is explicit and confirmed by the summary's Apply; reassign moves every event (Jeff's all-or-nothing rule, T-026).
 - **Accessibility:** CLAUDE.md requires moving focus to the new content when a wizard step changes, an accessible name on every control, and `role="alert"` or `aria-live` for status text.
 - **i18n:** every string from `enUS.json`.
 - **Components:** one component per folder, named `Astros<Domain><Type>` (memory).
 - **Spans:** they stay best-effort (T-010). A reassigned channel's spans convert through T-025.
 
-## Open questions (settle at 1.4.0 planning)
+## Open questions (settle at 1.4.0 planning; Jeff's are all settled, 2026-12-11)
 
-- **No compatible free channel:** presumably Reassign is disabled with a reason, and Remove and Cancel remain.
-- **Order and navigation:** by location, then name? Is there a Back between steps, or a summary before applying?
-- **Should the Scripts page flag a script that needs repair** (a badge), so the problem is visible before opening it? And should playlists containing such a script warn?
-- **A channel that is both missing and referenced by another script open in another tab:** the usual stale-tab story. Probably no special handling.
-- **Wire shape** of a channel's state (`disabled` / `missing` / `typeChanged`) from the server, and whether resources should include disabled channels flagged rather than skip them.
-- **Cancel and the upload message for a type-changed channel.** It can be fixed on the Modules page by switching it back, as a disabled channel can be re-enabled. Treated like a deleted module (2026-12-05), does its step still say so, and does its upload refusal say "open the script to fix it", as the deleted-module follow-up will?
-- **Points on a disabled Maestro channel** still move in firmware (`MaestroModule::QueueCommand` ignores `enabled`; PLAN.md Backlog). If 1.4.0 makes "disabled" mean "never moves", the wizard's "disabled" case and T-026's refusal follow suit.
+- **Wire shape** of a channel's state (`disabled` / `missing` / `typeChanged`) from the server, and whether resources should include disabled channels flagged rather than skip them. The builder's call, not Jeff's. Leaning: the API works out each channel's state with one function that the scripter's load and the upload's refusal share, and sends it with the script; the browser only shows it.

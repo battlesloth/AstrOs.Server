@@ -1,6 +1,6 @@
 # T-032: Give random servo spans a speed range
 
-<!-- File: .docs/tasks/T-032-random-speed-range.md. Branch: feature/T-032-random-speed-range. PR title: "T-032: Give random servo spans a speed range". -->
+<!-- File: .docs/tasks/completed/T-032-random-speed-range.md (completed 2026-12-11; PR #157, with AstrOs.ESP PR #70). Branch: feature/T-032-random-speed-range. PR title: "T-032: Give random servo spans a speed range". -->
 
 ## Context
 
