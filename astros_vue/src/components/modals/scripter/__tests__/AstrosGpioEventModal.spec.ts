@@ -57,8 +57,8 @@ function digitalSpan(time: number, endTime: number): ScriptEvent {
     maxPos: 0,
     minMove: 0,
     maxMove: null,
-    speed: 0,
-    acceleration: 0,
+    minSpeed: 0,
+    maxSpeed: 0,
   };
   return { ...digitalPoint(time, 'span-1'), endTime, event: payload };
 }
@@ -159,7 +159,8 @@ describe('AstrosGpioEventModal — the Single / Random switch', () => {
     expect(value(w, '#span-min-gap')).toBe('0.02');
     expect(value(w, '#span-max-gap')).toBe('1');
     expect(w.find('#span-min-pos').exists()).toBe(false);
-    expect(w.find('#span-speed').exists()).toBe(false);
+    expect(w.find('#span-min-speed').exists()).toBe(false);
+    expect(w.find('#span-max-speed').exists()).toBe(false);
     expect(allCodes(w)).toEqual([]);
   });
 
@@ -500,8 +501,8 @@ describe('AstrosGpioEventModal — Save in Random mode', () => {
       maxPos: 0,
       minMove: 0,
       maxMove: null,
-      speed: 0,
-      acceleration: 0,
+      minSpeed: 0,
+      maxSpeed: 0,
     });
   });
 

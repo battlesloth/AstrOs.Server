@@ -42,7 +42,7 @@ const HIDES_HINT: Record<SpanFieldError, boolean> = {
   [SpanFieldError.PositionRangeInvalid]: false,
   [SpanFieldError.MinMoveInvalid]: false,
   [SpanFieldError.MaxMoveInvalid]: false,
-  [SpanFieldError.MotionOutOfRange]: false,
+  [SpanFieldError.SpeedRangeInvalid]: false,
   [SpanFieldError.OverlapsEvent]: false,
 };
 
@@ -82,8 +82,8 @@ function blankForm(): RandomSpanForm {
     maxPos: 0,
     minMove: 0,
     maxMove: null,
-    speed: 0,
-    acceleration: 0,
+    minSpeed: 0,
+    maxSpeed: 0,
   };
 }
 
@@ -98,8 +98,8 @@ export interface SavedSpan {
   maxPos: number;
   minMove: number;
   maxMove: number | null;
-  speed: number;
-  acceleration: number;
+  minSpeed: number;
+  maxSpeed: number;
 }
 
 export interface RandomSpanFormOptions {
@@ -153,8 +153,8 @@ export function useRandomSpanForm(options: RandomSpanFormOptions) {
       maxPos: asNumber(f.maxPos),
       minMove: asNumber(f.minMove),
       maxMove: f.maxMove === null || f.maxMove === '' ? null : f.maxMove,
-      speed: asNumber(f.speed),
-      acceleration: asNumber(f.acceleration),
+      minSpeed: asNumber(f.minSpeed),
+      maxSpeed: asNumber(f.maxSpeed),
     };
   });
 
@@ -169,15 +169,17 @@ export function useRandomSpanForm(options: RandomSpanFormOptions) {
     const f = fields.value;
     const lengthS = storedLengthS(f.start, f.end);
     const { min, max } = spanHintRange(lengthS, f.minGapS, f.maxGapS);
-    const slow = kind === 'servo' && (isNonZero(f.speed) || isNonZero(f.acceleration));
+    const slow = kind === 'servo' && (isNonZero(f.minSpeed) || isNonZero(f.maxSpeed));
     return { min, max, lengthS, slow };
   });
 
   // An existing span opens in Random with its stored values. A value that
   // is missing or not a number (only a hand edit makes one) opens blank,
-  // with its error. A missing max move is no maximum, as the API reads it;
-  // one that isn't a number is NaN, since a blank max move is valid. A GPIO
-  // span has no servo values; its servo fields are never shown or read.
+  // with its error; so do both speeds of a span in the shape before T-032
+  // (speed and acceleration, no minSpeed). A missing max move is no
+  // maximum, as the API reads it; one that isn't a number is NaN, since a
+  // blank max move is valid. A GPIO span has no servo values; its servo
+  // fields are never shown or read.
   function loadSpan(event: ScriptEvent) {
     const payload = (event.event ?? {}) as Partial<Record<keyof RandomMaestroEvent, unknown>>;
     form.value = {
@@ -189,8 +191,8 @@ export function useRandomSpanForm(options: RandomSpanFormOptions) {
       maxPos: numberOrBlank(payload.maxPos),
       minMove: numberOrBlank(payload.minMove),
       maxMove: payload.maxMove == null ? null : storedMaxMove(payload.maxMove),
-      speed: numberOrBlank(payload.speed),
-      acceleration: numberOrBlank(payload.acceleration),
+      minSpeed: numberOrBlank(payload.minSpeed),
+      maxSpeed: numberOrBlank(payload.maxSpeed),
     };
     isRandom.value = true;
   }
@@ -223,8 +225,8 @@ export function useRandomSpanForm(options: RandomSpanFormOptions) {
       maxPos: 100,
       minMove: 10,
       maxMove: null,
-      speed: 0,
-      acceleration: 0,
+      minSpeed: 0,
+      maxSpeed: 0,
     };
     return true;
   }
@@ -265,20 +267,20 @@ export function useRandomSpanForm(options: RandomSpanFormOptions) {
 
   type ServoValues = Pick<
     SavedSpan,
-    'minPos' | 'maxPos' | 'minMove' | 'maxMove' | 'speed' | 'acceleration'
+    'minPos' | 'maxPos' | 'minMove' | 'maxMove' | 'minSpeed' | 'maxSpeed'
   >;
 
   function servoValues(): ServoValues | null {
     if (kind !== 'servo') {
-      return { minPos: 0, maxPos: 0, minMove: 0, maxMove: null, speed: 0, acceleration: 0 };
+      return { minPos: 0, maxPos: 0, minMove: 0, maxMove: null, minSpeed: 0, maxSpeed: 0 };
     }
-    const { minPos, maxPos, minMove, maxMove, speed, acceleration } = form.value;
+    const { minPos, maxPos, minMove, maxMove, minSpeed, maxSpeed } = form.value;
     if (
       !isFiniteNumber(minPos) ||
       !isFiniteNumber(maxPos) ||
       !isFiniteNumber(minMove) ||
-      !isFiniteNumber(speed) ||
-      !isFiniteNumber(acceleration)
+      !isFiniteNumber(minSpeed) ||
+      !isFiniteNumber(maxSpeed)
     ) {
       return null;
     }
@@ -287,8 +289,8 @@ export function useRandomSpanForm(options: RandomSpanFormOptions) {
       maxPos,
       minMove,
       maxMove: maxMove === '' ? null : maxMove,
-      speed,
-      acceleration,
+      minSpeed,
+      maxSpeed,
     };
   }
 

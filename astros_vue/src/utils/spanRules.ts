@@ -49,8 +49,8 @@ export interface SpanFields {
   maxPos?: number;
   minMove?: number;
   maxMove?: number | null;
-  speed?: number;
-  acceleration?: number;
+  minSpeed?: number;
+  maxSpeed?: number;
 }
 
 // What validateSpan found wrong; the dialog maps each to an i18n key.
@@ -72,8 +72,8 @@ export enum SpanFieldError {
   MinMoveInvalid = 'MIN_MOVE_INVALID',
   // set, and not minMove ≤ maxMove ≤ range, in whole percent
   MaxMoveInvalid = 'MAX_MOVE_INVALID',
-  // speed or acceleration not a whole number in 0–255
-  MotionOutOfRange = 'MOTION_OUT_OF_RANGE',
+  // not minSpeed = maxSpeed = 0, nor whole numbers with 1 ≤ minSpeed ≤ maxSpeed ≤ 255
+  SpeedRangeInvalid = 'SPEED_RANGE_INVALID',
   // the span collides with another event on the channel (findOverlap)
   OverlapsEvent = 'OVERLAPS_EVENT',
 }
@@ -432,7 +432,7 @@ function isNumber(value: unknown): value is number {
 }
 
 // The server's converter (randomSpanProblems) skips a span whose positions,
-// moves, speed or acceleration aren't whole numbers.
+// moves or speeds aren't whole numbers.
 function isWhole(value: unknown): value is number {
   return Number.isInteger(value);
 }
@@ -498,7 +498,7 @@ function gapFloorMs(kind: SpanKind): number {
 }
 
 function servoErrors(fields: SpanFields): SpanFieldError[] {
-  const { minPos, maxPos, minMove, maxMove, speed, acceleration } = fields;
+  const { minPos, maxPos, minMove, maxMove, minSpeed, maxSpeed } = fields;
   const errors: SpanFieldError[] = [];
   const range =
     isWhole(minPos) && isWhole(maxPos) && 0 <= minPos && minPos < maxPos && maxPos <= POSITION_MAX
@@ -517,9 +517,13 @@ function servoErrors(fields: SpanFields): SpanFieldError[] {
   ) {
     errors.push(SpanFieldError.MaxMoveInvalid);
   }
-  if (![speed, acceleration].every((v) => isWhole(v) && v >= 0 && v <= MOTION_MAX)) {
-    errors.push(SpanFieldError.MotionOutOfRange);
-  }
+  // 0 (unlimited) only as a pair: a range from 0 would mix "unlimited" into it.
+  const speedValid =
+    isWhole(minSpeed) &&
+    isWhole(maxSpeed) &&
+    ((minSpeed === 0 && maxSpeed === 0) ||
+      (minSpeed >= 1 && minSpeed <= maxSpeed && maxSpeed <= MOTION_MAX));
+  if (!speedValid) errors.push(SpanFieldError.SpeedRangeInvalid);
 
   return errors;
 }

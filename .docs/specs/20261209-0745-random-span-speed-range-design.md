@@ -106,12 +106,12 @@ Type 6 becomes 14 fields:
 Random mode, servo channel:
 
 ```
-Time       Start [20  ]   End [25  ]
-Gap (s)    Min   [0.1 ]   Max [1   ]
-Position   Min   [0   ]   Max [100 ]
-Move (%)   Min   [10  ]   Max [    ]  (optional)
-Speed      Min   [0   ]   Max [0   ]
-           1 to 255, or 0 and 0 for unlimited
+Time               Start [20  ]   End [25  ]
+Gap (s)            Min   [0.1 ]   Max [1   ]
+Range (%)          Min   [0   ]   Max [100 ]
+Move Distance (%)  Min   [10  ]   Max [    ]  (optional)
+Speed              Min   [0   ]   Max [0   ]
+                   1 to 255, or 0 and 0 for unlimited
 ```
 
 - The motion row becomes a speed row: legend, then Min and Max fields (`AstrosRandomSpanFields.vue`, `randomSpanFields/types.ts`), each a whole number from 0 to 255 like today's motion fields. The Acceleration field goes.

@@ -95,7 +95,7 @@
   - **Migration** (`m011_random_span_speed_range.test.ts`, following m010's test; spy on `logger` via `src/logger.js`, the specifier the migration imports):
     - **`rewrites a servo span`:** a span `{…,"speed":30,"acceleration":5}` becomes `minSpeed 30, maxSpeed 30`, with no `speed` or `acceleration` key and every other key equal.
     - **`defaults a missing speed`:** a span without `speed` becomes 0 and 0.
-    - **`leaves non-span rows alone`:** a Maestro point event (`end_time` null) and a GPIO span, each byte-for-byte unchanged.
+    - **`leaves points and GPIO spans alone`:** a Maestro point event (`end_time` null) and a GPIO span, each byte-for-byte unchanged.
     - **`is safe to re-run`:** running `up` twice gives the same rows; a row that already has `minSpeed` is unchanged.
     - **`skips unreadable data`:** span rows with data `not json` and `[1]`. `up` resolves, both rows are unchanged, and `logger.warn` was called once, naming both ids.
     - **`down restores the old shape`:** `speed` = `minSpeed`, `acceleration` 0, no `minSpeed` or `maxSpeed`.
@@ -142,7 +142,7 @@
 - [ ] Single mode, GPIO spans and the skip-and-report path are unchanged.
 - [ ] § C carries the pinned text, the same as AstrOs.ESP T-014's.
 - [ ] QA plan updated as listed.
-- [ ] QA walk (human-gated): cases 55–58 and the updated cases pass.
+- [x] QA walk (human-gated): cases 55–58 and the updated cases pass. (2026-12-10: 55–58, 16–18 and 35 pass; 8 and 10 not walked, since they need a script planted by SQL and `script_converter.test.ts` pins both strings.)
 
 ## Out of scope
 
@@ -187,4 +187,17 @@ The migration rewrites stored data, and a failed or half-done migration has cras
 
 ## Implementation checklist
 
-<!-- Added when work starts. -->
+<!-- Added when work STARTS (2026-12-10, native execution, after AstrOs.ESP T-014 381e255). Check off + commit as work proceeds. -->
+
+- [x] API migration: the six `m011` tests (red), then `m011_random_span_speed_range.ts`, its export and its `PRODUCTION_MIGRATIONS` entry (green); `dal/database.test.ts` pins only the naming rules, so it needed no change. Added: registration order, `null` and a bare number as unreadable data, and a rollback test (a trigger aborts one row's UPDATE, and no row changes). Mutants caught: no `end_time` filter, no sub-type filter, no re-run guard, throw on unreadable, no transaction
+- [x] API validation: the model, the speed-rule and old-shape tests (red), then `randomSpanProblems` and its doc comment (green)
+- [x] API converter: 14-field servo, seven-0 digital and old-shape-skipped tests (red), then the `sent` copy, `randomMaestroAsString` and its layout comment (green); API fixtures updated
+- [x] API commit (prettier, lint, build, vitest, smoke-test typecheck, per-commit review): 6c5aa6f2, then f933ca95 for the review's four minors (two comments, the `down` guard test, a full-text non-integer speed test)
+- [x] Vue rules: the model, `spanRules` tests (red), then `SpanFields`, `SpeedRangeInvalid`, `validateSpan` and `spanMessages.ts` (green); the contract spec still reads `MAX_MOTION`
+- [x] Vue form: `useRandomSpanForm` tests (red), then the composable and `randomSpanFields/types.ts` (green)
+- [x] Vue modals and converter: servo-modal random save, GPIO → Maestro digital swaps (red), then `AstrosServoEventModal.vue`, `AstrosGpioEventModal.vue`, `useEventConverter.ts` (green)
+- [x] Vue dialog row (UI layout, tests after): `AstrosRandomSpanFields.vue` speed row, `enUS.json` keys, stories; Vue fixtures updated
+- [x] Docs: § C (same script as AstrOs.ESP T-014), the old random-span spec's replaced lines, the QA plan (updated cases, 55–58), the PLAN Status line on SQL inserts
+- [x] Vue + docs commit (format, lint, build, vitest, per-commit review): the review's seven minors fixed before it (the walk on a T-032 copy so the QA copy stays at m010, case 8's and case 58's wording, the same speed pairs in both test tables, the old spec's sentence, a round-trip test that can fail, the speed inputs' attributes pinned; both new tests mutation-verified)
+- [x] Verification: API and Vue suites and builds, smoke-test typecheck, no `motion_` keys, § C diff against AstrOs.ESP T-014, the migration on a scratch copy of the QA database (2026-12-10: API 1569/1569, Vue 2003/2003, both builds, smoke typecheck; `grep motion_` empty; § C diff empty; m011 via `initializeDatabase` on a scratch copy: backup-m010 line, success, a planted speed 30 / accel 5 became 30 / 30, every non-span row byte-identical, the original still at m010)
+- [x] QA walk (human-gated): cases 55–58 and the updated cases, with AstrOs.ESP T-014 flashed for 58 (2026-12-10, with Jeff: the built API on a fresh T-032 copy, `/tmp/astros-span-t032`; both boards flashed with AstrOs.ESP T-014 8b6a473, `1.3.0-dev.194`. 57 steps 1–7 run by Claude before the API's first start (backup-m010 line, m011 success, no warning; the planted speed 30 / accel 5 became 30 / 30; no point with `minSpeed`), steps 8–10 by Jeff. 55, 56, 57, 16–18, 35 and 58 (AstrOs.ESP case 13) pass. 8 and 10 not walked: they need a script planted by SQL, and the converter tests pin both strings. During the walk Jeff renamed the random servo rows: Position (%) → Range (%), Move (%) → Move Distance (%), and the position error now starts "Range must be" (7d445558). The bench hub dropped once mid-walk; the API kept its port closed until restarted (Backlog: the API never reopens a closed serial port).)

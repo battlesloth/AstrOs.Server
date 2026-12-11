@@ -2,7 +2,7 @@ import { RandomGpioEvent, RandomMaestroEvent } from '../models/index.js';
 
 const MIN_GAP_MS = 20;
 const MIN_SERVO_GAP_MS = 100;
-// speed and acceleration share the Maestro's 0–255 range
+// the Maestro's 0–255 speed range
 const MAX_MOTION = 255;
 
 function isMaestroPayload(
@@ -18,8 +18,8 @@ function isMaestroPayload(
  * passes here and the firmware still rejects it. The time fields must already be rounded to whole ms.
  *
  * Pass isServo false for a GPIO span (no servo fields) and for a digital
- * Maestro span (its six servo fields are sent as 0, so the payload's copies
- * aren't checked). Without isServo, a payload counts as Maestro, and its
+ * Maestro span (it sends seven servo fields, accel included, all as 0, so the
+ * payload's copies aren't checked). Without isServo, a payload counts as Maestro, and its
  * channel is checked, only if it has a channel key. The UART idx and the GPIO
  * channel number aren't in the payload; the converter checks those.
  */
@@ -41,8 +41,8 @@ export function randomSpanProblems(
     sent.channel = maestro.channel;
   }
   if (servo !== undefined) {
-    const { minPos, maxPos, minMove, maxMove, speed, acceleration } = servo;
-    Object.assign(sent, { minPos, maxPos, minMove, speed, acceleration });
+    const { minPos, maxPos, minMove, maxMove, minSpeed, maxSpeed } = servo;
+    Object.assign(sent, { minPos, maxPos, minMove, minSpeed, maxSpeed });
     // A missing maxMove is read like null: no max, sent as 0.
     if (maxMove != null) {
       sent.maxMove = maxMove;
@@ -72,7 +72,7 @@ export function randomSpanProblems(
     return problems;
   }
 
-  const { minPos, maxPos, minMove, maxMove, speed, acceleration } = servo;
+  const { minPos, maxPos, minMove, maxMove, minSpeed, maxSpeed } = servo;
   const range = maxPos - minPos;
 
   if (!(minGapMs >= MIN_SERVO_GAP_MS)) {
@@ -87,10 +87,12 @@ export function randomSpanProblems(
   if (maxMove != null && !(maxMove >= minMove && maxMove <= range)) {
     problems.push(`maxMove ${maxMove} is not between minMove ${minMove} and the range ${range}`);
   }
-  for (const [field, value] of Object.entries({ speed, acceleration })) {
-    if (!(value >= 0 && value <= MAX_MOTION)) {
-      problems.push(`${field} ${value} is not between 0 and ${MAX_MOTION}`);
-    }
+  // 0 (unlimited) only as a pair: a range from 0 would mix "unlimited" into it.
+  const unlimited = minSpeed === 0 && maxSpeed === 0;
+  if (!(unlimited || (minSpeed >= 1 && minSpeed <= maxSpeed && maxSpeed <= MAX_MOTION))) {
+    problems.push(
+      `minSpeed ${minSpeed} and maxSpeed ${maxSpeed} break minSpeed = maxSpeed = 0 or 1 ≤ minSpeed ≤ maxSpeed ≤ ${MAX_MOTION}`,
+    );
   }
 
   return problems;

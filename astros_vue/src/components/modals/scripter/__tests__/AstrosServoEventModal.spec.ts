@@ -53,8 +53,8 @@ function servoSpan(
       maxPos: 80,
       minMove: 5,
       maxMove: null,
-      speed: 10,
-      acceleration: 3,
+      minSpeed: 10,
+      maxSpeed: 20,
       ...overrides,
     },
   };
@@ -141,8 +141,9 @@ describe('AstrosServoEventModal — the Single / Random switch', () => {
     expect(value(w, '#span-max-pos')).toBe('80');
     expect(value(w, '#span-min-move')).toBe('5');
     expect(value(w, '#span-max-move')).toBe('');
-    expect(value(w, '#span-speed')).toBe('10');
-    expect(value(w, '#span-acceleration')).toBe('3');
+    expect(value(w, '#span-min-speed')).toBe('10');
+    expect(value(w, '#span-max-speed')).toBe('20');
+    expect(w.find('#span-acceleration').exists()).toBe(false);
   });
 
   it('switching to Random fills the defaults, starting at the Single time', async () => {
@@ -156,8 +157,8 @@ describe('AstrosServoEventModal — the Single / Random switch', () => {
     expect(value(w, '#span-max-pos')).toBe('100');
     expect(value(w, '#span-min-move')).toBe('10');
     expect(value(w, '#span-max-move')).toBe('');
-    expect(value(w, '#span-speed')).toBe('0');
-    expect(value(w, '#span-acceleration')).toBe('0');
+    expect(value(w, '#span-min-speed')).toBe('0');
+    expect(value(w, '#span-max-speed')).toBe('0');
     expect(allCodes(w)).toEqual([]);
   });
 
@@ -301,7 +302,7 @@ describe('AstrosServoEventModal — the Single / Random switch', () => {
   });
 
   it('switching back to Random with the time unchanged restores it as it was', async () => {
-    const scriptEvent = servoSpan(21, 25, { maxMove: 40, speed: 30 });
+    const scriptEvent = servoSpan(21, 25, { maxMove: 40, maxSpeed: 30 });
     const w = mountServo(scriptEvent, { mode: ModalMode.EDIT });
     await w.find('#span-min-move').setValue('7');
     await chooseSingle(w);
@@ -310,15 +311,17 @@ describe('AstrosServoEventModal — the Single / Random switch', () => {
     expect(value(w, '#span-end')).toBe('25');
     expect(value(w, '#span-min-move')).toBe('7');
     expect(value(w, '#span-max-move')).toBe('40');
-    expect(value(w, '#span-speed')).toBe('30');
+    expect(value(w, '#span-max-speed')).toBe('30');
 
     await saveButton(w).trigger('click');
     expect(scriptEvent.endTime).toBe(25);
-    expect(scriptEvent.event).toMatchObject({ minMove: 7, maxMove: 40, speed: 30 });
+    expect(scriptEvent.event).toMatchObject({ minMove: 7, maxMove: 40, maxSpeed: 30 });
   });
 
   it('switching back to Random restores it when the time was changed and typed back', async () => {
-    const w = mountServo(servoSpan(21, 25, { maxMove: 40, speed: 30 }), { mode: ModalMode.EDIT });
+    const w = mountServo(servoSpan(21, 25, { maxMove: 40, maxSpeed: 30 }), {
+      mode: ModalMode.EDIT,
+    });
     await chooseSingle(w);
     await w.find('#time').setValue('22');
     await w.find('#time').setValue('21');
@@ -328,7 +331,9 @@ describe('AstrosServoEventModal — the Single / Random switch', () => {
   });
 
   it('switching back to Random after changing the time gives the defaults from the new time', async () => {
-    const w = mountServo(servoSpan(21, 25, { maxMove: 40, speed: 30 }), { mode: ModalMode.EDIT });
+    const w = mountServo(servoSpan(21, 25, { maxMove: 40, maxSpeed: 30 }), {
+      mode: ModalMode.EDIT,
+    });
     await chooseSingle(w);
     await w.find('#time').setValue('22');
     await chooseRandom(w);
@@ -336,7 +341,7 @@ describe('AstrosServoEventModal — the Single / Random switch', () => {
     expect(value(w, '#span-end')).toBe('27');
     expect(value(w, '#span-min-gap')).toBe('0.1');
     expect(value(w, '#span-max-move')).toBe('');
-    expect(value(w, '#span-speed')).toBe('0');
+    expect(value(w, '#span-max-speed')).toBe('0');
   });
 
   it('keeps the Single fields across a round trip to Random', async () => {
@@ -506,7 +511,11 @@ describe('AstrosServoEventModal — Random validation', () => {
       container: 'span-min-move-errors',
     },
     { code: 'MAX_MOVE_INVALID', set: { '#span-max-move': '5' }, container: 'span-max-move-errors' },
-    { code: 'MOTION_OUT_OF_RANGE', set: { '#span-speed': '256' }, container: 'span-motion-errors' },
+    {
+      code: 'SPEED_RANGE_INVALID',
+      set: { '#span-min-speed': '60', '#span-max-speed': '20' },
+      container: 'span-speed-errors',
+    },
     { code: 'OVERLAPS_EVENT', set: { '#span-end': '15' }, container: 'span-times-errors' },
   ];
 
@@ -608,17 +617,22 @@ describe('AstrosServoEventModal — the hint line', () => {
     expect(hint(w).text()).toBe('About 6–51 moves over 5.1 s.');
   });
 
-  it('adds the slow note when speed is non-zero', async () => {
+  it('adds the slow note for a speed range', async () => {
     const w = mountServo(servoPoint(12));
     await chooseRandom(w);
-    await w.find('#span-speed').setValue('10');
+    await w.find('#span-min-speed').setValue('10');
+    await w.find('#span-max-speed').setValue('20');
     expect(hint(w).text()).toBe('About 5–50 moves over 5 s. Fewer if the servo is slow.');
   });
 
-  it('adds the slow note when acceleration is non-zero', async () => {
+  // Each alone breaks the speed rule, which leaves the hint up.
+  it.each([
+    ['the min speed', '#span-min-speed'],
+    ['the max speed', '#span-max-speed'],
+  ])('adds the slow note when only %s is non-zero', async (_name, selector) => {
     const w = mountServo(servoPoint(12));
     await chooseRandom(w);
-    await w.find('#span-acceleration').setValue('3');
+    await w.find(selector).setValue('10');
     expect(hint(w).text()).toContain('Fewer if the servo is slow.');
   });
 
@@ -662,7 +676,7 @@ describe('AstrosServoEventModal — the hint line', () => {
   it.each([
     ['a position range error', '#span-min-pos', '100'],
     ['a max move error', '#span-max-move', '5'],
-    ['a speed error', '#span-speed', '256'],
+    ['a speed error', '#span-max-speed', '256'],
   ])('stays for %s, which the count does not use', async (_name, selector, input) => {
     const w = mountServo(servoPoint(12));
     await chooseRandom(w);
@@ -711,8 +725,8 @@ describe('AstrosServoEventModal — stored values and Close', () => {
       maxPos: 80,
       minMove: 5,
       maxMove: 30,
-      speed: 10,
-      acceleration: 3,
+      minSpeed: 10,
+      maxSpeed: 20,
     });
   });
 
@@ -720,16 +734,34 @@ describe('AstrosServoEventModal — stored values and Close', () => {
     const scriptEvent = servoSpan(10, 14);
     const payload = scriptEvent.event as Partial<RandomMaestroEvent>;
     delete payload.minPos;
-    delete payload.speed;
-    delete payload.acceleration;
+    delete payload.minSpeed;
+    delete payload.maxSpeed;
 
     const w = mountServo(scriptEvent, { mode: ModalMode.EDIT });
 
     expect(value(w, '#span-min-pos')).toBe('');
-    expect(value(w, '#span-speed')).toBe('');
+    expect(value(w, '#span-min-speed')).toBe('');
+    expect(value(w, '#span-max-speed')).toBe('');
     expect(allCodes(w)).toEqual(
-      expect.arrayContaining(['POSITION_RANGE_INVALID', 'MOTION_OUT_OF_RANGE']),
+      expect.arrayContaining(['POSITION_RANGE_INVALID', 'SPEED_RANGE_INVALID']),
     );
+    expect(saveButton(w).attributes('disabled')).toBeDefined();
+  });
+
+  // A tab opened before the upgrade, or a row planted by hand in the old shape.
+  it('opens a span in the shape before T-032 with blank speeds and the speed error', () => {
+    const scriptEvent = servoSpan(10, 14);
+    const payload = scriptEvent.event as unknown as Record<string, unknown>;
+    delete payload.minSpeed;
+    delete payload.maxSpeed;
+    payload.speed = 30;
+    payload.acceleration = 0;
+
+    const w = mountServo(scriptEvent, { mode: ModalMode.EDIT });
+
+    expect(value(w, '#span-min-speed')).toBe('');
+    expect(value(w, '#span-max-speed')).toBe('');
+    expect(allCodes(w)).toEqual(['SPEED_RANGE_INVALID']);
     expect(saveButton(w).attributes('disabled')).toBeDefined();
   });
 
@@ -789,6 +821,36 @@ describe('AstrosServoEventModal — labels, copy and steps', () => {
     expect(w.find('#span-max-gap').attributes('step')).toBe('0.01');
   });
 
+  it('labels the speed inputs Min then Max', async () => {
+    const w = mountServo(servoPoint(12));
+    await chooseRandom(w);
+    expect(w.find('label[for="span-min-speed"]').text()).toBe(servoText.min);
+    expect(w.find('label[for="span-max-speed"]').text()).toBe(servoText.max);
+  });
+
+  it('names the speed row and its error with their own copy', async () => {
+    const w = mountServo(servoPoint(12));
+    await chooseRandom(w);
+    const legend = w.find('#span-min-speed').element.closest('fieldset')?.querySelector('legend');
+    expect(legend?.textContent?.trim()).toBe(servoText.speed_legend);
+    await w.find('#span-min-speed').setValue('60');
+    await w.find('#span-max-speed').setValue('20');
+    expect(w.find('#span-speed-errors [data-code="SPEED_RANGE_INVALID"]').text()).toBe(
+      servoText.span_errors.speed_range_invalid,
+    );
+  });
+
+  it('limits both speed inputs to whole numbers from 0 to 255', async () => {
+    const w = mountServo(servoPoint(12));
+    await chooseRandom(w);
+    for (const id of ['#span-min-speed', '#span-max-speed']) {
+      const input = w.find(id);
+      expect(input.attributes('step'), id).toBe('1');
+      expect(input.attributes('min'), id).toBe('0');
+      expect(input.attributes('max'), id).toBe('255');
+    }
+  });
+
   it('names the 600 s timeline end in the range messages', async () => {
     const w = mountServo(servoPoint(12));
     await chooseRandom(w);
@@ -827,8 +889,8 @@ describe('AstrosServoEventModal — Save in Random mode', () => {
     await w.find('#span-max-pos').setValue('80');
     await w.find('#span-min-move').setValue('5');
     await w.find('#span-max-move').setValue('30');
-    await w.find('#span-speed').setValue('10');
-    await w.find('#span-acceleration').setValue('3');
+    await w.find('#span-min-speed').setValue('10');
+    await w.find('#span-max-speed').setValue('30');
 
     await saveButton(w).trigger('click');
 
@@ -843,8 +905,8 @@ describe('AstrosServoEventModal — Save in Random mode', () => {
       maxPos: 80,
       minMove: 5,
       maxMove: 30,
-      speed: 10,
-      acceleration: 3,
+      minSpeed: 10,
+      maxSpeed: 30,
     });
     expect(w.emitted('save')).toEqual([[12]]);
   });

@@ -263,8 +263,8 @@ describe('scripter store swapChannels keeps the event objects the timeline holds
         maxPos: 0,
         minMove: 0,
         maxMove: null,
-        speed: 0,
-        acceleration: 0,
+        minSpeed: 0,
+        maxSpeed: 0,
       },
     };
   }

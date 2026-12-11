@@ -27,7 +27,7 @@ export const SPAN_ERROR_KEYS: Record<SpanFieldError, string> = {
   [SpanFieldError.PositionRangeInvalid]: 'position_range_invalid',
   [SpanFieldError.MinMoveInvalid]: 'min_move_invalid',
   [SpanFieldError.MaxMoveInvalid]: 'max_move_invalid',
-  [SpanFieldError.MotionOutOfRange]: 'motion_out_of_range',
+  [SpanFieldError.SpeedRangeInvalid]: 'speed_range_invalid',
   [SpanFieldError.OverlapsEvent]: 'overlaps_event',
 };
 

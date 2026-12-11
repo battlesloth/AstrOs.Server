@@ -18,7 +18,7 @@ Today this means hand-placing dozens of point events, and they play the same way
 1. A random span event on **GPIO** channels and **servo** channels, with these parameters:
    - start time and end time
    - min time and max time between changes, **both required (Jeff)**
-   - for servos only: min and max position, a required min move % and an optional max move % **(Jeff)**, plus speed and acceleration
+   - for servos only: min and max position, a required min move % and an optional max move % **(Jeff)**, plus speed and acceleration (Replaced 2026-12-10 by `20261209-0745-random-span-speed-range-design.md`: a min and max speed, and no acceleration.)
 2. The scripter draws the event as a **bar across its whole span (Jeff)**, using the "labelled bar" look (mockup option A).
 3. **No other event on that channel can be placed inside the span (Jeff).**
 4. Dragging the bar's body moves the span without resizing it. Dragging an edge lengthens or shortens the span in that direction **(Jeff)**.
@@ -29,7 +29,7 @@ Today this means hand-placing dozens of point events, and they play the same way
 - **PCA9685 servos.** They are not scriptable on either side today (no converter case, no firmware path). "Servo" here means a Maestro channel configured as a servo.
 - **Other channel types.** I2C, generic serial, Kangaroo and HCR/audio do not get random events.
 - **A "run until stopped" mode.** Idle loops come from a script containing spans, played by a repeating playlist.
-- **Random speed or acceleration.** These are fixed per span (my call).
+- ~~**Random speed or acceleration.** These are fixed per span (my call).~~ (Replaced 2026-12-10 by `20261209-0745-random-span-speed-range-design.md`: each move draws its speed from a min–max range, and a span's acceleration is always 0.)
 - **Separate on and off timing for GPIO.** One gap range covers both states (my call; Jeff accepted).
 - **An automatic end-of-span state.** The channel is left where the random left it. To land in a known state, place a normal event at the span's end time (my call; Jeff accepted).
 - **Random events from the channel Test button.** The Test dialog stays Single-only (my call).
@@ -76,7 +76,7 @@ Today this means hand-placing dozens of point events, and they play the same way
 - **Min position and max position:** 0–100 %, as a percent of the channel's configured µs range. The firmware applies inversion, the same way as for a normal servo event.
 - **Min move % (required):** the smallest allowed move, except the two moves "Each move" exempts: the first move from outside the range, and the move to the farther limit (amended 2026-12-06 in T-027).
 - **Max move % (optional):** the largest allowed move.
-- **Speed and acceleration:** 0–255 in Maestro units, fixed for the whole span. These are the same fields as the servo event.
+- **Speed and acceleration:** 0–255 in Maestro units, fixed for the whole span. These are the same fields as the servo event. (Replaced 2026-12-10 by `20261209-0745-random-span-speed-range-design.md`: Min and max speed, 0 and 0 for unlimited or 1 ≤ min ≤ max ≤ 255; no acceleration.)
 
 **Each move**, where `p` is the current position, `lo`/`hi` are the span's min/max position, and `m`/`M` are the min/max move:
 
@@ -118,7 +118,7 @@ These rules keep the random behavior well defined. They are enforced in the dial
   - `0 ≤ min position < max position ≤ 100`.
   - `1 ≤ min move ≤ max position − min position` **(Jeff: "sane validations")**. (Amended 2026-12-06 in T-027, Jeff's call of 2026-12-03: the bound was half the range, the largest min move that always leaves the direction rule room. Past half, the move to the farther limit covers a position with no room either way.)
   - `min move ≤ max move ≤ max position − min position` when max move is set.
-  - Speed and acceleration are each `0–255`.
+  - Speed and acceleration are each `0–255`. (Replaced 2026-12-10 by `20261209-0745-random-span-speed-range-design.md`: minSpeed = maxSpeed = 0, or 1 ≤ minSpeed ≤ maxSpeed ≤ 255; accel is always sent as 0.)
 - The span must not contain another event on the channel (see Overlap rule).
 
 **Defensive checks outside the dialog (my call):**
@@ -185,9 +185,9 @@ These rules keep the random behavior well defined. They are enforced in the dial
 - **Fields:**
   - Start, End
   - Min/Max time between changes
-  - Servo only: Min/Max position, Min move, Max move (labelled optional), Speed, Acceleration
+  - Servo only: Min/Max position, Min move, Max move (labelled optional), Speed, Acceleration (Replaced 2026-12-10 by `20261209-0745-random-span-speed-range-design.md`: a Speed row with Min and Max; no Acceleration.)
 - **Hint line:** "About N–M moves/changes over T s". It is computed from the span length and the gap range: ~~`floor(T / max) + 1` to `floor(T / min) + 1`~~ `ceil(T / max)` to `ceil(T / min)`, counting the first change at the start (my call). (Amended 2026-12-03, Jeff, in T-021: the floor form counted a change at the end time whenever the gap divides the length exactly, and no change is issued at or after the end.)
-  - For servos, travel time can stretch gaps, so the hint adds "fewer if the servo is slow" whenever speed or acceleration is non-zero. The dialog does not model travel itself (my call).
+  - For servos, travel time can stretch gaps, so the hint adds "fewer if the servo is slow" whenever speed or acceleration is non-zero (Replaced 2026-12-10 by `20261209-0745-random-span-speed-range-design.md`: whenever min or max speed is non-zero). The dialog does not model travel itself (my call).
 - **i18n and a11y:**
   - All strings come from `enUS.json` under the existing `modals.servo_event.*` / `modals.gpio_event.*` groups. New copy does not repeat the existing hardcoded "Event time cannot be larger than…" error.
   - Every input has a `<label>`.
@@ -223,7 +223,7 @@ These rules keep the random behavior well defined. They are enforced in the dial
 **Random parameters** ride in the existing `data` JSON blob, as two new payload types. `moduleSubTypeToScriptEventTypes` selects between them using the sub-type plus `endTime !== null`:
 
 - `RandomGpioEvent { minGapMs, maxGapMs }`, for ESP GPIO.
-- `RandomMaestroEvent { channel, isServo, minGapMs, maxGapMs, minPos, maxPos, minMove, maxMove: number | null, speed, acceleration }`, for Maestro servo and digital channels. When the channel is digital, the position-range, move, speed and acceleration fields are unused. The payload's `isServo` is a copy; the converter reads the channel's current setting (T-008 amendment, 2026-10-27).
+- `RandomMaestroEvent { channel, isServo, minGapMs, maxGapMs, minPos, maxPos, minMove, maxMove: number | null, speed, acceleration }`, for Maestro servo and digital channels. When the channel is digital, the position-range, move, speed and acceleration fields are unused. The payload's `isServo` is a copy; the converter reads the channel's current setting (T-008 amendment, 2026-10-27). (Replaced 2026-12-10 by `20261209-0745-random-span-speed-range-design.md`: `speed, acceleration` became `minSpeed, maxSpeed`, unused on a digital channel too; migration m011 rewrote saved spans.)
   - The repository's existing rule that overwrites `channel` with the module channel number on save (`saveScriptChannel`) covers this type as well; since T-009 it also overwrites a span's `isServo` with the stored channel's (not the request's).
 - **Spans only on GPIO and Maestro channels (Jeff, 2026-10-27, during T-007).** The server never saves a span on any other sub-type: the save fails. A span on another sub-type that was coded by hand is left out of the loaded script (with a warning in the log), so neither the scripter nor the converter sees it, and the scripter's next save deletes the row. Both checks use the event's own sub-type; T-009 (decided 2026-10-28, from PR #135's review) also refuses or drops a span whose sub-type differs from its channel's, as stored in the database.
 
@@ -284,6 +284,8 @@ These are two new command types, mirroring the existing `1` (Maestro) / `5` (GPI
 6|<delta>|<maestroIdx>|<channel>|<spanMs>|<minGapMs>|<maxGapMs>|<minPos>|<maxPos>|<minMove>|<maxMove>|<speed>|<accel>
 7|<delta>|<gpioChannel>|<spanMs>|<minGapMs>|<maxGapMs>
 ```
+
+(Replaced 2026-12-10 by `20261209-0745-random-span-speed-range-design.md`: type 6 ends `…|<maxMove>|<minSpeed>|<maxSpeed>|<accel>`, 14 fields, with accel always 0. `.docs/protocol.md` § C is the current format.)
 
 - `6` = **MAESTRO_RANDOM**:
   - `maxMove` = `0` means "no max".

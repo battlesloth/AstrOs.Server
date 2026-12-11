@@ -2,7 +2,7 @@
 
 Tests for random span events: a script event with an end time, inside which the ESP improvises GPIO toggles or servo moves. Spec: `.docs/specs/20261022-0748-random-span-events-design.md`.
 
-The plan grows with the project. T-007 added the data model, so this file starts with the upgrade path. Until T-022 the scripter couldn't create a span, so the earlier span cases plant rows by hand SQL. T-008 converts a span to command 6 (Maestro) or 7 (GPIO). Without T-008, the converter has no span case. A Maestro span uploads as a point command with `position` `undefined`, which reboots the controller. A script with any GPIO event (span or point) built in the Vue scripter fails to convert at all, so every controller is sent an empty script. Do not upload a script with a hand-coded span on a build without T-008. T-009 refuses a bad span on save with a 400 and the reason (Save validation). T-010 reports the spans an upload skipped, and Vue warns (Upload report). T-026 refuses an upload whose point events can't all be converted, where a throw used to send every controller an empty script (`scripts-page.md` cases 16–20); spans are still skipped and reported. T-022 makes spans in the scripter's servo and GPIO dialogs (Scripter dialog). T-023 draws a span as a bar on the timeline (Timeline bar). T-024 drags and resizes it (Span drag). T-025 converts spans when a lane swaps between ESP GPIO and Maestro digital (Channel swap). T-027 lets a servo span's min move go up to the whole position range, where it was half (Min move up to the full range). T-028 gives every bar a handle at each end, at every size (Span handles). T-029 shows where boxes overlap, with an amber stripe, and layers them (Stacks). T-030 adds the ▲▼ control that brings a box under another to the top (Stacks, cases 47–54). The bench cases from the spec (GPIO flicker, servo twitch, panel flap, panic mid-span, padawan span, idle playlist loop, old firmware) arrive with those tasks.
+The plan grows with the project. T-007 added the data model, so this file starts with the upgrade path. Until T-022 the scripter couldn't create a span, so the earlier span cases plant rows by hand SQL. T-008 converts a span to command 6 (Maestro) or 7 (GPIO). Without T-008, the converter has no span case. A Maestro span uploads as a point command with `position` `undefined`, which reboots the controller. A script with any GPIO event (span or point) built in the Vue scripter fails to convert at all, so every controller is sent an empty script. Do not upload a script with a hand-coded span on a build without T-008. T-009 refuses a bad span on save with a 400 and the reason (Save validation). T-010 reports the spans an upload skipped, and Vue warns (Upload report). T-026 refuses an upload whose point events can't all be converted, where a throw used to send every controller an empty script (`scripts-page.md` cases 16–20); spans are still skipped and reported. T-022 makes spans in the scripter's servo and GPIO dialogs (Scripter dialog). T-023 draws a span as a bar on the timeline (Timeline bar). T-024 drags and resizes it (Span drag). T-025 converts spans when a lane swaps between ESP GPIO and Maestro digital (Channel swap). T-027 lets a servo span's min move go up to the whole position range, where it was half (Min move up to the full range). T-028 gives every bar a handle at each end, at every size (Span handles). T-029 shows where boxes overlap, with an amber stripe, and layers them (Stacks). T-030 adds the ▲▼ control that brings a box under another to the top (Stacks, cases 47–54). T-032 gives a servo span a speed range, Min and Max, from which each move draws its speed, and drops its acceleration; migration m011 rewrites saved spans (Speed range, cases 55–58). The bench cases from the spec (GPIO flicker, servo twitch, panel flap, panic mid-span, padawan span, idle playlist loop, old firmware) arrive with those tasks.
 
 ## Preconditions
 
@@ -30,7 +30,7 @@ The plan grows with the project. T-007 added the data model, so this file starts
 ### 1. The upgrade applies migration 9 after a backup
 
 1. Start the API as above and watch its log.
-2. **Pass:** `Created pre-migration backup at /tmp/astros-span-upgrade/database.sqlite3.backup-8_fix_script_duration_units`, then `migration "9_add_script_event_end_time" was executed successfully` (on a build with T-013, `migration "m010_add_maestro_release_ms" was executed successfully` follows it). There is no read-only banner in the UI.
+2. **Pass:** `Created pre-migration backup at /tmp/astros-span-upgrade/database.sqlite3.backup-8_fix_script_duration_units`, then `migration "9_add_script_event_end_time" was executed successfully` (on a build with T-013, `migration "m010_add_maestro_release_ms" was executed successfully` follows it, and on one with T-032, `migration "m011_random_span_speed_range" was executed successfully`). There is no read-only banner in the UI.
 3. **Pass:** `sqlite3 $DB "SELECT count(*) FROM script_events WHERE end_time IS NOT NULL"` prints `0`.
 4. **Fail:** `Migration failed`, any read-only reason code, or a non-zero count.
 
@@ -74,7 +74,7 @@ A server built before T-007 does not know migration 9. Builds from T-006 on refu
    DATABASE_PATH=/tmp/astros-span-upgrade npm run start:tsx
    ```
    Keep the Vue dev server from this build running.
-3. **Pass:** the log has `Entering read-only mode (DB_NEWER_THAN_SERVER): database has migrations this build does not know: 9_add_script_event_end_time` (`9_add_script_event_end_time, m010_add_maestro_release_ms` when case 1 ran on a build with T-013). The open tab switches to the "Incompatible database" notice (as in `system-readonly-mode.md` case 10), and `curl -s -i localhost:3000/api/scripts` returns 503.
+3. **Pass:** the log has `Entering read-only mode (DB_NEWER_THAN_SERVER): database has migrations this build does not know: 9_add_script_event_end_time` (`9_add_script_event_end_time, m010_add_maestro_release_ms` when case 1 ran on a build with T-013, and `9_add_script_event_end_time, m010_add_maestro_release_ms, m011_random_span_speed_range` on one with T-032). The open tab switches to the "Incompatible database" notice (as in `system-readonly-mode.md` case 10), and `curl -s -i localhost:3000/api/scripts` returns 503.
 4. Stop the old API, then run `sha256sum -c /tmp/astros-span-upgrade.sha256` and `ls /tmp/astros-span-upgrade`.
 5. **Pass:** the checksum is `OK`, and the directory holds only `database.sqlite3` and the case 1 `.backup-8_fix_script_duration_units`.
 6. **Fail:** the old build boots normally, migrates or backs up, or the checksum changes.
@@ -149,13 +149,13 @@ Run it as `cd astros_api && npx tsx /tmp/astros-print-conversion.mts $DB <script
    ```bash
    sqlite3 $DB "INSERT INTO script_events (id, script_id, script_channel_id, module_type, module_sub_type, time, end_time, data) VALUES
      ('qa-t008-gpio-span', '<script id>', '<GPIO script channel id>', 3, 301, 20, 160, '{\"minGapMs\":50,\"maxGapMs\":400}'),
-     ('qa-t008-maestro-span', '<script id>', '<Maestro script channel id>', 1, 104, 0, 140, '{\"channel\":<channel number>,\"isServo\":true,\"minGapMs\":400,\"maxGapMs\":2000,\"minPos\":20,\"maxPos\":100,\"minMove\":15,\"maxMove\":60,\"speed\":0,\"acceleration\":0}');
+     ('qa-t008-maestro-span', '<script id>', '<Maestro script channel id>', 1, 104, 0, 140, '{\"channel\":<channel number>,\"isServo\":true,\"minGapMs\":400,\"maxGapMs\":2000,\"minPos\":20,\"maxPos\":100,\"minMove\":15,\"maxMove\":60,\"minSpeed\":0,\"maxSpeed\":0}');
      UPDATE scripts SET duration_ds = 160 WHERE id = '<script id>'"
    ```
 5. Run the printer for the script.
 6. **Pass:**
    - `core: 0|1000|0;5|1000|0|1;7|14000|0|14000|50|400;0|0|0`. The `5|…` is the GPIO point; before T-008 a script with any GPIO point printed `EMPTY MAP`.
-   - `body: 6|16000|<idx>|<channel number>|14000|400|2000|20|100|15|60|0|0;0|0|0`
+   - `body: 6|16000|<idx>|<channel number>|14000|400|2000|20|100|15|60|0|0|0;0|0|0`: since T-032 the three fields after max move are min speed, max speed and acceleration (always 0). A build without T-032 skips this span, since the SQL above is in T-032's shape.
    - `dome: 0|16000|0;0|0|0`. Every location's last command is at 16.0 s, the GPIO span's end.
 7. Upload the script from the Scripts page.
 8. **Pass:** the upload reports success with no warning toast, and the API log has no `skipping random span` or `Exception converting script` line.
@@ -177,7 +177,7 @@ Run it as `cd astros_api && npx tsx /tmp/astros-print-conversion.mts $DB <script
 
 1. Switch the case 8 Maestro channel to digital on the copy: `sqlite3 $DB "UPDATE maestro_channels SET is_servo = 0 WHERE id = '<Maestro module_channel_id>'"`.
 2. Run the printer.
-3. **Pass:** `body: 6|19000|<idx>|<channel number>|14000|400|2000|0|0|0|0|0|0;0|0|0`. The span's payload still says servo, but the channel is digital, so the six fields after `maxGapMs` are `0`.
+3. **Pass:** `body: 6|19000|<idx>|<channel number>|14000|400|2000|0|0|0|0|0|0|0;0|0|0`. The span's payload still says servo, but the channel is digital, so the seven fields after `maxGapMs` are `0` (six before T-032).
 4. Restore it: `sqlite3 $DB "UPDATE maestro_channels SET is_servo = 1 WHERE id = '<Maestro module_channel_id>'"`.
 5. **Fail:** the servo fields are sent for the digital channel.
 
@@ -298,13 +298,13 @@ A lane click lands on the nearest 0.1 s, so each step types the time before choo
 7. **Pass:** a bar from 10 to 15 s.
 8. Click the servo lane, set Event Time to 20, and choose Random.
 9. **Pass:**
-   - Start 20 and End 25. Min 0.1 and Max 1. Position 0 to 100. Min move 10, Max move blank. Speed 0 and Acceleration 0.
+   - Start 20 and End 25. Min 0.1 and Max 1. Range 0 to 100. Min move 10, Max move blank. Speed Min 0 and Max 0, and no Acceleration field.
    - The hint reads "About 5–50 moves over 5 s."
 10. Save. Then click the digital lane, set Event Time to 30, choose Random (the GPIO fields, with Min 0.02), and save.
 11. Save the script.
 12. **Pass:** the save toast shows. `sqlite3 $DB "SELECT time, end_time, data FROM script_events WHERE script_id = '<script id>' AND end_time IS NOT NULL ORDER BY time"` prints three rows (times in deciseconds):
     - `100|150|{"minGapMs":20,"maxGapMs":1000}`
-    - `200|250|` with `"isServo":true,"minGapMs":100,"maxGapMs":1000,"minPos":0,"maxPos":100,"minMove":10,"maxMove":null,"speed":0,"acceleration":0`, and `channel` set to the channel's number, not `-1`
+    - `200|250|` with `"isServo":true,"minGapMs":100,"maxGapMs":1000,"minPos":0,"maxPos":100,"minMove":10,"maxMove":null,"minSpeed":0,"maxSpeed":0`, and `channel` set to the channel's number, not `-1`
     - `300|350|` with `"isServo":false,"minGapMs":20,"maxGapMs":1000`
 13. Reload the page and click each bar.
 14. **Pass:** each dialog opens in Random, showing what was saved.
@@ -313,7 +313,7 @@ A lane click lands on the nearest 0.1 s, so each step types the time before choo
 
 ### 17. Edit a span, Close, and switch modes
 
-1. Open the servo span. Set Start 21, Max move 40 and Speed 30.
+1. Open the servo span. Set Start 21, Max move 40, and Speed Min 30 and Max 50.
 2. **Pass:** the hint adds "Fewer if the servo is slow."
 3. Save, then reopen the span.
 4. **Pass:** the values are kept, and the bar starts at 21 s.
@@ -324,11 +324,11 @@ A lane click lands on the nearest 0.1 s, so each step types the time before choo
 9. Save, then save the script.
 10. **Pass:** `sqlite3 $DB "SELECT end_time, data FROM script_events WHERE script_id = '<script id>' AND time = 300"` prints an empty `end_time` (NULL) and `"position":500` (Low).
 11. Open the servo span (edited in step 1), set Min move 7, choose Single, then Random again.
-12. **Pass:** Random comes back as it was: 21 to 25 s, Min move 7, Max move 40 and Speed 30. (The first build gave the defaults here, End 26 among them, and typing End 25 back and saving quietly dropped the 40 and 30.)
+12. **Pass:** Random comes back as it was: 21 to 25 s, Min move 7, Max move 40 and Speed 30 to 50. (The first build gave the defaults here, End 26 among them, and typing End 25 back and saving quietly dropped the 40 and the speed.)
 13. Choose Single, change Event Time to 22, and choose Random.
-14. **Pass:** the defaults from 22 s: End 27, Max move blank and Speed 0, since the old end and gaps were sized for the old start. Close.
+14. **Pass:** the defaults from 22 s: End 27, Max move blank and Speed 0 and 0, since the old end and gaps were sized for the old start. Close.
 15. Reopen the span.
-16. **Pass:** 21 to 25 s with Min move 10, Max move 40 and Speed 30: Close threw away the switches and the edit.
+16. **Pass:** 21 to 25 s with Min move 10, Max move 40 and Speed 30 to 50: Close threw away the switches and the edit.
 
 ### 18. Each inline error blocks Save
 
@@ -345,10 +345,10 @@ A lane click lands on the nearest 0.1 s, so each step types the time before choo
 | Max 0.05 | Max | Max time must be at least the min time. |
 | Max 6 | Max | Max time can't be longer than the span. |
 | Min 0.5, Max 0.5, End 21.3 | Min, and Max | Min time can't be longer than the span. / Max time can't be longer than the span. |
-| Position Min 80, Max 20 | the position row | Positions must be whole numbers from 0 to 100, with min below max. |
+| Range Min 80, Max 20 | the Range row | Range must be whole numbers from 0 to 100, with min below max. |
 | Min move 101 | Min move | Min move must be a whole number from 1 to the position range. |
 | Max move 5 | Max move | Max move must be a whole number from the min move to the position range, or blank. |
-| Speed 256 | the speed row | Speed and acceleration must be whole numbers from 0 to 255. |
+| Speed Min 60, Max 20 | the speed row | Speed must be 0 and 0 (unlimited), or whole numbers from 1 to 255 with min no more than max. |
 
 4. Close. Add a point on the servo lane at 27 s, reopen the span, and set End 28.
 5. **Pass:** "This overlaps another event on this channel." under the Start / End row, and on neither field alone. Close.
@@ -395,7 +395,7 @@ T-023: a span draws as a bar from its start to its end, with the random glyph, t
 ### 22. Each kind of span draws as a bar
 
 1. Click the digital lane in empty space, set Event Time to 40, choose Random (the GPIO fields, with Min 0.02) and save.
-2. Open the servo span. Set Start 21, End 25, Min 0.4, Max 2, Position 20 to 100, Min move 15 and Max move 60. Save.
+2. Open the servo span. Set Start 21, End 25, Min 0.4, Max 2, Range 20 to 100, Min move 15 and Max move 60. Save.
 3. Open the GPIO span. Set Min 0.05 and Max 0.4. Save.
 4. **Pass:** each span is a light bar with a dark border, like a point box's, that runs from its start's tick to its end's. (Case 19's 0.3 s span at 40 s is the exception: it is drawn 56 px wide, over its point at 40.3 s, with an amber stripe where they overlap. Added in the dialog after the point, it stays on top until the page reloads (T-029). Case 23 step 6 checks it in the default order, after a reload.) Its left edge is on the start, not half a box before it, as a point box would be.
 5. **Pass:** each bar has a light handle with a grip of two dark lines inside each end (T-028), and an icon zone just inside the start handle, split from the text by a thin grey line:
@@ -406,7 +406,7 @@ T-023: a span draws as a bar from its start to its end, with the random glyph, t
    - GPIO: "Random · toggle every 0.05–0.40 s";
    - digital: "Random · toggle every …", with its own gaps, written like the GPIO one.
 7. **Pass:** the servo bar has a pale blue band with darker top and bottom lines, in the icon zone behind the die and the servo icon; the summary is clear of it. Its top is just inside the bar's top edge (100 %) and its bottom about three quarters of the way down (20 %). The GPIO and digital bars have no band.
-8. Open the servo span, empty Max move, set Position 40 to 60 and Min move 10, and save.
+8. Open the servo span, empty Max move, set Range 40 to 60 and Min move 10, and save.
 9. **Pass:** the summary ends "· move ≥10%", and the band narrows to the middle fifth of the bar's height.
 10. **Fail:** a raw key such as `scripter_view.span_summary.servo`, a bar centred on its start, a band under the summary, or a band on a GPIO bar.
 
@@ -589,7 +589,7 @@ T-025: a lane's swap action converts its spans, as it already converted its poin
 8. **Pass:**
    - The save toast shows, with no 400.
    - After the reload, the bar is where you left it and the 12 s point opens as High.
-   - The rows are all 104. The span reads `{"channel":0,"isServo":false,"minGapMs":20,"maxGapMs":1000,"minPos":0,"maxPos":0,"minMove":0,"maxMove":null,"speed":0,"acceleration":0}`, at the Start and End you noted (× 10).
+   - The rows are all 104. The span reads `{"channel":0,"isServo":false,"minGapMs":20,"maxGapMs":1000,"minPos":0,"maxPos":0,"minMove":0,"maxMove":null,"minSpeed":0,"maxSpeed":0}`, at the Start and End you noted (× 10).
    - The points read `"position":2500` (2 s) and `"position":2500` (12 s, now High).
 
    (A converter that built new events, as every cross-type swap of points did before T-025, lost the move and the edit on Save: the rows kept the times from step 2, with the 12 s point Low.)
@@ -626,7 +626,7 @@ T-027: a servo span's min move may be anything from 1 to the position range (max
 
 1. Create a script and add the Right Pan channel. Save and reopen it (Preconditions, A new script's id): its id, used below as `<case 38 script id>`, is the last part of the scripter's URL.
 2. Click the Right Pan lane in empty space, set Event Time 10, and choose Random.
-3. **Pass:** the servo defaults: Position 0 to 100, Min move 10, Max move blank.
+3. **Pass:** the servo defaults: Range 0 to 100, Min move 10, Max move blank.
 4. Set Min move 70.
 5. **Pass:** no error under Min move. (Before T-027: "Min move must be a whole number from 1 to half the position range.")
 6. Set Min move 101.
@@ -634,7 +634,7 @@ T-027: a servo span's min move may be anything from 1 to the position range (max
 8. Set Min move 70 and save. Then save the script.
 9. **Pass:** the save toast shows, with no 400. `sqlite3 $DB "SELECT time, end_time, data FROM script_events WHERE script_id = '<case 38 script id>'"` prints `100|150|` with `"minPos":0,"maxPos":100,"minMove":70,"maxMove":null`.
 10. Reload the page and click the bar.
-11. **Pass:** the bar's summary ends "· move ≥70%". The dialog opens in Random with Start 10, End 15, Position 0 to 100, Min move 70 and Max move blank, and no errors. Close.
+11. **Pass:** the bar's summary ends "· move ≥70%". The dialog opens in Random with Start 10, End 15, Range 0 to 100, Min move 70 and Max move blank, and no errors. Close.
 12. Upload the script from the Scripts page.
 13. **Pass:** only "Script upload started!": the reply's `skipped` is `[]` (DevTools → Network, the `upload?id=…` request), the API log has no `skipping random span` line, and body acks.
 14. **Fail:** an error at Min move 70 or 100, no error at 101, a 400 on save, a min move that doesn't survive the reload, or a span-skip warning on upload.
@@ -806,6 +806,68 @@ T-029: wherever boxes on a lane overlap at the current zoom, an amber stripe run
 2. **Pass:** no 400; the query's rows match the times you read, case 49's and 50's points included. The order is the default again: case 47's overlap reads "2 of 2" (300.5 s on top; case 53 left 300 s on top); at the 320 s span's end, the point is on top ("2 of 2"; step 1 put the bar on top); zoomed out to the farthest, case 49's right stripe reads "2 of 2" (430 s on top; case 49 left 415 s on top, "1 of 2").
 3. **Fail, for every control case:** a control where no boxes overlap under the pointer, or one that stays after the pointer leaves the overlap; a count that doesn't match the boxes on the stripe under the pointer, where they can be told apart; ▲ or ▼ bringing up a box that isn't on that stripe, or skipping one; a press on the control that opens a dialog, adds an event, moves a box or pans; a control under the channel list or the scrollbar; a control during a drag or a pan; or a console error.
 
+## Speed range
+
+T-032: a servo span has a Speed row with Min and Max in place of Speed and Acceleration. Each move draws its speed from Min to Max; 0 and 0 is unlimited, otherwise 1 ≤ Min ≤ Max ≤ 255. A span's acceleration is always 0 (`.docs/specs/20261209-0745-random-span-speed-range-design.md`).
+
+- **Script.** The Span drag script, **T-024 QA** (`<drag id>`), on the T-032 copy below. Its **Channel 7** lane holds three servo spans: 10–12 s, 14–14.2 s and 20–25 s. **CH 1 Relay** holds digital spans.
+- **Database.** Work on a copy of the QA copy, so the QA copy stays at m010 and develop's server can still open it: this build's first start runs m011 on whatever it opens, and develop's server refuses a file with m011 until T-032 merges. Make it with `mkdir /tmp/astros-span-t032 && cp /tmp/astros-span-upgrade/database.sqlite3 /tmp/astros-span-t032/`, set `DB=/tmp/astros-span-t032/database.sqlite3` in the query shell, and check that `sqlite3 $DB "SELECT name FROM kysely_migration ORDER BY name DESC LIMIT 1"` prints `m010_add_maestro_release_ms`. Start the built API with `DATABASE_PATH=/tmp/astros-span-t032`. Until T-032 merges, every case of this walk runs on this copy, the updated cases 8, 10, 16–18 and 35 included: read their `$DB` and `/tmp/astros-span-upgrade` as the T-032 copy.
+- **Order.** Run case 57 before any case that starts this build: its step 1 must happen while the copy is at m010. If the API started first, stop it, delete `/tmp/astros-span-t032` and make the copy again. Then run 55 before 56 (56 starts from 55's 20 and 60); 58 can run any time after 57.
+- **Open tabs.** Reload every open AstrOs tab once this build is up. A tab loaded before it still has the old dialog: saving a script it loaded before this build writes its servo spans back in the old shape, as does any span saved from its old dialog, and those spans then skip at upload.
+
+### 55. A speed range saves and reopens
+
+1. Open T-024 QA and click the Channel 7 bar at 10 s.
+2. **Pass:** the dialog opens in Random. The Speed row has Min and Max fields, and there is no Acceleration field.
+3. Set Speed Min 20 and Max 60.
+4. **Pass:** no error, and the hint adds "Fewer if the servo is slow."
+5. Save, then save the script. Reload the page and click the bar at 10 s again.
+6. **Pass:** Speed Min 20 and Max 60. Close.
+7. `sqlite3 $DB "SELECT data FROM script_events WHERE script_id = '<drag id>' AND module_sub_type = 104 AND time = 100"`
+8. **Pass:** the payload has `"minSpeed":20,"maxSpeed":60`, and no `"speed"` or `"acceleration"` key.
+9. **Fail:** a 400 on save, speeds that don't survive the reload, or a stored `speed` or `acceleration`.
+
+### 56. The speed rule
+
+1. Click the Channel 7 bar at 10 s (Speed 20 and 60 after case 55).
+2. Set each pair below, one at a time.
+3. **Pass:** each pair shows "Speed must be 0 and 0 (unlimited), or whole numbers from 1 to 255 with min no more than max." under the Speed row, and on neither field alone. Save does nothing while it stands. The hint stays.
+
+| Min | Max | Why |
+|---|---|---|
+| 0 | 50 | 0 (unlimited) only as a pair |
+| 60 | 20 | min above max |
+| 0 | 256 | past 255, and 0 not as a pair |
+
+4. Set Min 1 and Max 255, then Min 0 and Max 0.
+5. **Pass:** no error for either. Close, so the span keeps 20 and 60.
+6. **Fail:** no error for a pair in the table, an error for 1 and 255 or 0 and 0, an error under one field, or a Save that closes the dialog while the error shows.
+
+### 57. Saved spans carry over
+
+1. Before the built API first starts on the T-032 copy (it is still at m010), give the Channel 7 span at 20 s an old speed and acceleration:
+   `sqlite3 $DB "UPDATE script_events SET data = json_set(data, '$.speed', 30, '$.acceleration', 5) WHERE script_id = '<drag id>' AND module_sub_type = 104 AND time = 200 AND end_time = 250"`
+2. Start the built API with `DATABASE_PATH=/tmp/astros-span-t032` and watch its log.
+3. **Pass:** `Created pre-migration backup at /tmp/astros-span-t032/database.sqlite3.backup-m010_add_maestro_release_ms`, then `migration "m011_random_span_speed_range" was executed successfully`. No line names `m011_random_span_speed_range: left`.
+4. `sqlite3 $DB "SELECT time, data FROM script_events WHERE script_id = '<drag id>' AND module_sub_type = 104 AND end_time IS NOT NULL ORDER BY time"`
+5. **Pass:** every row ends `"minSpeed":…,"maxSpeed":…}` with no `"speed"` or `"acceleration"` key. The row at `200` has `"minSpeed":30,"maxSpeed":30`; the other Channel 7 spans and the CH 1 Relay spans have 0 and 0.
+6. `sqlite3 $DB "SELECT count(*) FROM script_events WHERE module_sub_type = 104 AND end_time IS NULL AND data LIKE '%minSpeed%'"`
+7. **Pass:** `0`. Points keep their own speed and acceleration.
+8. Open T-024 QA and click the Channel 7 bar at 20 s.
+9. **Pass:** Speed Min 30 and Max 30, no errors, and the hint adds "Fewer if the servo is slow." Close. The bar at 14 s opens with 0 and 0. Close.
+10. **Fail:** a `Migration failed` line or read-only banner, an `m011` warning, a span row still holding `speed`, a point holding `minSpeed`, or a span that opens with blank speeds.
+
+### 58. Joint bench with AstrOs.ESP T-014
+
+Needs every board flashed with AstrOs.ESP T-014 firmware and the built API from this branch, with the bench's modules responding.
+
+1. Open the **Short B** script. On its **Right Pan** lane, add a span: click the lane in empty space, set Event Time 5 and choose Random. Set End 25, Min 0.4 and Max 1.5, Range 0 to 100, Min move 20 with Max move blank, and Speed Min 20 and Max 80. Save, then save the script.
+2. Upload Short B from the Scripts page, wait for the master's `Saved /sdcard/scripts/<id>`, and run it.
+3. **Pass:** AstrOs.ESP QA case 13's step 2: `Random span started: Maestro M ch 1 servo, …, speed 20-80, accel 0`, moves that visibly vary in speed with none cut off, and `Queueing servo command => 1|0|M|1|pct|speed|0` speeds within 20–80.
+4. Set the span's Speed to Min 0 and Max 0, save it and the script, re-upload and run it again.
+5. **Pass:** case 13's step 3: `… speed 0-0, accel 0`, every `Queueing servo command` carries speed 0, and the moves run at full speed.
+6. **Fail:** case 13's step 4. `Random span skipped (parse FIELD_COUNT): 6|…` with a 13-field command means the script was uploaded before the flash, or from a server without T-032: re-upload it. With a 14-field command it means the board isn't on T-014: flash it. A server log `skipping random span … minSpeed undefined is not an integer` means the span is in the old shape, saved from a tab opened before T-032 or by a hand edit: reload, reopen the span, set Speed, and save it and the script.
+
 ## Edge cases covered by tests
 
 - The dialogs (T-022; `AstrosServoEventModal.spec.ts`, `AstrosGpioEventModal.spec.ts`, `ScripterView.spans.spec.ts`):
@@ -900,3 +962,9 @@ T-029: wherever boxes on a lane overlap at the current zoom, an amber stripe run
 - A span row with an unknown sub-type or unreadable `data` fails the script read, as a point row does, rather than being dropped (`script_repository.test.ts` covers the sub-type).
 - A crash between migration 9's `ALTER TABLE` and Kysely's migration record: the next boot re-runs `up`, which finds the column and does nothing (`migration_9.test.ts`).
 - Rolling `migration_9` back drops the column and keeps the rest of each row (`migration_9.test.ts`).
+- The speed range (T-032):
+  - The rule, with the same pairs in Vue (`spanRules.spec.ts`) and the API (`random_span_validation.test.ts`): 0 and 0, 1 and 1, 20 and 60, 1 and 255, and 255 and 255 pass; 0 and 50, 50 and 0, 60 and 20, 1 and 256, 256 and 256, and −1 and 5 fail, reported once; a blank, `NaN` or fractional Min or Max fails in Vue, and a fractional or missing one in the API. `spanRules.contract.spec.ts` reads the API's `MAX_MOTION`. A non-integer speed reports only the integer rule.
+  - The form (`useRandomSpanForm.spec.ts`, `AstrosServoEventModal.spec.ts`): a new span is 0 and 0; 20 and 60 load and save back with no `speed` or `acceleration` key; an old-shape span opens with blank speeds, the speed error and Save disabled, without throwing; the slow note is off for 0 and 0, and on when either speed is non-zero, each on its own; the speed inputs are labelled Min then Max under the Speed legend; the speed error shows its own text under the Speed row and leaves the hint up.
+  - The GPIO dialog's save and the swaps (`AstrosGpioEventModal.spec.ts`, `useEventConverter.spec.ts`): a Maestro digital span is written with `minSpeed: 0, maxSpeed: 0`.
+  - The converter (`script_converter.test.ts`): a servo span sends 14 fields ending `|minSpeed|maxSpeed|0;`, and a digital one seven `0`s after the gaps. An old-shape servo payload (`speed`, no `minSpeed`) is skipped as `SPAN_PARAMETERS_INVALID`, naming `minSpeed`; an old-shape digital one still plays as seven `0`s. Through the real repository (`script_converter.integration.test.ts`), a saved 25 and 70 sends `|25|70|0;`.
+  - The migration (`m011_random_span_speed_range.test.ts`, through the real `Migrator`): it runs right after m010; a servo span gets Min = Max = its old speed (0 when missing) and loses `speed` and `acceleration`, keeping every other key; a speed that breaks the rule (300, `"fast"`) is copied as it is, for the converter to skip; points and GPIO spans are untouched; a re-run leaves converted rows alone, 0 and 0 included; unreadable or non-object data is left and named, with its script, in one warning; a failing update rolls every row back; `down` restores the old shape with Min as the speed and leaves a span without `minSpeed` alone.

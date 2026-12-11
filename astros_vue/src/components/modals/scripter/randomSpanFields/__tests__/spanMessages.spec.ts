@@ -11,7 +11,7 @@ const SERVO_ONLY_SPAN_ERRORS: ReadonlySet<SpanFieldError> = new Set([
   SpanFieldError.PositionRangeInvalid,
   SpanFieldError.MinMoveInvalid,
   SpanFieldError.MaxMoveInvalid,
-  SpanFieldError.MotionOutOfRange,
+  SpanFieldError.SpeedRangeInvalid,
 ]);
 
 function lookup(path: string): unknown {

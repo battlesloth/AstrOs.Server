@@ -12,8 +12,8 @@ const maestroSpan = {
   maxPos: 100,
   minMove: 15,
   maxMove: null,
-  speed: 0,
-  acceleration: 0,
+  minSpeed: 0,
+  maxSpeed: 0,
 };
 
 describe('moduleSubTypeToScriptEventTypes', () => {
