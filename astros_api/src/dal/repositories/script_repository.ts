@@ -360,9 +360,10 @@ export class ScriptRepository {
 
   /**
    * Each script channel's label to save, keyed by script channel id: its
-   * channel's live label, or, where that can't be read (the channel is gone),
-   * the label already stored under the same id, or null. The request's label
-   * is never used. Reads through this.db before upsertScript's transaction, as
+   * channel's live label, or, where that can't be read (the channel is gone,
+   * orphaned, or of an unknown type), the label already stored under the same
+   * script channel id, or null. The request's label is never used. Reads
+   * through this.db before upsertScript's transaction, as
    * loadAndValidateSpanChannels does.
    */
   private async labelsToSave(script: Script): Promise<Map<string, ScriptChannelLabel | null>> {
@@ -372,7 +373,10 @@ export class ScriptRepository {
       .where('script_id', '=', script.id)
       .execute()
       .catch((err) => {
-        logger.error('ScriptRepository.labelsToSave', err);
+        logger.error(
+          { err, scriptId: script.id },
+          'ScriptRepository.labelsToSave: stored-label read failed',
+        );
         throw err;
       });
     const stored = new Map(storedRows.map((row) => [row.id, labelFromColumns(row)]));

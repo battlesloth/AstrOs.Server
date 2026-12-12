@@ -1,9 +1,10 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Kysely } from 'kysely';
 import { Database } from '../types.js';
 import { createKyselyConnection, migrateToLatest } from '../database.js';
 import { readScriptChannelLabel } from './script_channel_label.js';
 import { ModuleChannelTypes } from '../../models/index.js';
+import { logger } from 'src/logger.js';
 
 describe('readScriptChannelLabel', () => {
   let db: Kysely<Database>;
@@ -18,6 +19,7 @@ describe('readScriptChannelLabel', () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await db.destroy();
   });
 
@@ -25,8 +27,8 @@ describe('readScriptChannelLabel', () => {
     return (raw.prepare('SELECT id FROM locations WHERE name = ?').get(name) as { id: string }).id;
   }
 
-  // One channel of each module channel type, each at its own seeded location,
-  // plus a GPIO channel at a location whose name isn't body, core or dome.
+  // One channel of each module channel type, each at one of the seeded
+  // locations, plus a GPIO channel at a location whose name isn't body, core or dome.
   function seed(): void {
     raw
       .prepare(
@@ -153,14 +155,41 @@ describe('readScriptChannelLabel', () => {
     ).toBeUndefined();
   });
 
-  it('returns undefined for a channel whose location row is gone', async () => {
+  it('returns undefined for a channel of each type whose location row is gone', async () => {
     raw.pragma('foreign_keys = OFF');
     raw.prepare("DELETE FROM locations WHERE id = 'loc-other'").run();
+    raw.prepare("UPDATE uart_modules SET location_id = 'gone'").run();
+    raw.prepare("UPDATE i2c_modules SET location_id = 'gone'").run();
     raw.pragma('foreign_keys = ON');
 
-    expect(
-      await readScriptChannelLabel(db, ModuleChannelTypes.GpioChannel, 'gpio-other'),
-    ).toBeUndefined();
+    const channels: ReadonlyArray<[string, string]> = [
+      [ModuleChannelTypes.GpioChannel, 'gpio-other'],
+      [ModuleChannelTypes.MaestroChannel, 'maestro-ch'],
+      [ModuleChannelTypes.KangarooX2Channel, 'kangaroo-ch'],
+      [ModuleChannelTypes.UartChannel, 'serial-mod'],
+      [ModuleChannelTypes.I2cChannel, 'i2c-mod'],
+    ];
+    for (const [type, id] of channels) {
+      expect(await readScriptChannelLabel(db, type, id), type).toBeUndefined();
+    }
+  });
+
+  it('logs a failed read with the error and the channel, and rethrows', async () => {
+    raw.exec('ALTER TABLE maestro_channels RENAME TO maestro_channels_gone');
+    const error = vi.spyOn(logger, 'error');
+
+    await expect(
+      readScriptChannelLabel(db, ModuleChannelTypes.MaestroChannel, 'maestro-ch'),
+    ).rejects.toThrow('no such table');
+
+    expect(error).toHaveBeenCalledWith(
+      expect.objectContaining({
+        err: expect.objectContaining({ message: expect.stringContaining('no such table') }),
+        moduleChannelType: ModuleChannelTypes.MaestroChannel,
+        moduleChannelId: 'maestro-ch',
+      }),
+      expect.stringContaining('readScriptChannelLabel'),
+    );
   });
 
   it('returns undefined for an unknown module channel type', async () => {

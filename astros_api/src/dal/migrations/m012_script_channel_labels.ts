@@ -8,27 +8,30 @@ import { logger } from 'src/logger.js';
 // a label when label_channel_name is not null. Spec:
 // .docs/specs/20261202-1059-scripter-repair-wizard-design.md (§ Seam session).
 //
-// The backfill labels every row whose channel still exists, by the rule
-// readScriptChannelLabel (dal/repositories/script_channel_label.ts) reads
-// live: a label needs every row it reads, the channel and, where the table
-// names them, its module and its location. The SQL and the table shapes are
-// frozen here (M012Db), not imported: a later change to the repository or the
-// live schema must not change what m012 does.
+// The backfill labels every row whose label readScriptChannelLabel
+// (dal/repositories/script_channel_label.ts) could read live, by the same
+// rule: a label needs every row it reads, the channel and, by type, its
+// Maestro board, its UART or I2C module and its location. The SQL and the
+// table shapes are frozen here (M012Db), not imported: a later change to the
+// repository or the live schema must not change what m012 does.
 //
 // A row whose channel is gone (a module deleted before 1.4.0) is left without
 // a label, silently: the wizard shows what's left of it. A row left without a
 // label for any other reason (an unknown module_channel_type, or a channel
-// whose module or location row is gone, which only a hand edit with foreign
-// keys off can cause) is named in one warning. Neither fails the migration: a
-// failed migration restores the backup and leaves the server read-only,
-// retried on every boot (T-016).
+// whose board, module or location row is gone) is named in one warning, and
+// m012 carries on. Only a hand edit with foreign keys off can orphan a
+// channel, and the boot's post-migration foreign_key_check (database.ts) then
+// fails on it as after any migration: the backup is restored and the server
+// stays read-only until the row is fixed. m012 adds no failure of its own.
 //
 // Kysely runs SQLite migrations without a transaction, so each ALTER commits
 // on its own and the process can die before Kysely records m012 (m010's
-// header). Each ALTER is skipped when its column exists, and the backfill
-// skips rows that already have a label, so up is safe to re-run. The backfill
-// runs in one transaction: a crash leaves every row unlabelled or every row
-// done.
+// header). After an upgrade, the next boot restores the backup before
+// migrating again (T-016); after a fresh install, it re-runs up on the file as
+// it was left. So each ALTER is skipped when its column exists, and the
+// backfill skips rows that already have a label. The backfill runs in one
+// transaction: a crash leaves every row as it was, or every row it can label
+// labelled.
 const LABEL_COLUMNS = ['label_channel_name', 'label_location_name', 'label_module_name'];
 
 const LOCATION_NAMES: ReadonlySet<string> = new Set(['body', 'core', 'dome']);
@@ -58,8 +61,8 @@ interface Label {
   moduleName: string | null;
 }
 
-// 'gone': the channel row doesn't exist. 'unreadable': it exists, but a row
-// the label needs doesn't, or the channel type is unknown.
+// 'gone': the channel row doesn't exist. 'unreadable': the type is unknown,
+// or the channel row exists but a row the label needs doesn't.
 type Lookup = Label | 'gone' | 'unreadable';
 
 // A row from a LEFT JOIN chain: null where a joined row is missing.
@@ -202,7 +205,7 @@ export const migration_m012: Migration = {
         .map((row) => `${row.id} (script ${row.scriptId}, ${row.type})`)
         .join(', ');
       logger.warn(
-        `m012_script_channel_labels: left ${unreadable.length} script channel(s) without a label because a row the label needs is missing or the channel type is unknown: ${rows}. The repair wizard shows what's left of each instead.`,
+        `m012_script_channel_labels: left ${unreadable.length} script channel(s) without a label because a row the label needs is missing or the channel type is unknown: ${rows}`,
       );
     }
   },

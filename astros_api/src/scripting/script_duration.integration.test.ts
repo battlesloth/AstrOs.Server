@@ -64,6 +64,7 @@ describe('script duration units, save → queue', () => {
       moduleChannel: gpioChannel,
       maxDuration: 0,
       events: {},
+      label: null,
     };
     // One event at 45.0 s — the scripter stores event times in seconds.
     scriptChannel.events[eventId] = {

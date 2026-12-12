@@ -1117,6 +1117,7 @@ describe('GPIO and random span conversion', () => {
         moduleChannel: i2cChannel,
         maxDuration: 0,
         events: {},
+        label: null,
       };
     }
 
@@ -1749,6 +1750,7 @@ function coreGpioScriptCh(enabled = true): ScriptChannel {
     moduleChannel: gpioChannel,
     maxDuration: 0,
     events: {},
+    label: null,
   };
 }
 
@@ -1778,6 +1780,7 @@ function coreMaestroScriptCh(isServo: boolean, channelNumber = 4, enabled = true
     moduleChannel: maestroChannel,
     maxDuration: 0,
     events: {},
+    label: null,
   };
 }
 
@@ -1800,6 +1803,7 @@ function domeSerialScriptCh(): ScriptChannel {
     moduleChannel: uartChannel,
     maxDuration: 0,
     events: {},
+    label: null,
   };
 }
 
@@ -1856,6 +1860,7 @@ function uartScriptCh(subType: ModuleSubType, parentModuleId: string): ScriptCha
     moduleChannel: uartChannel,
     maxDuration: 0,
     events: {},
+    label: null,
   };
 }
 
@@ -1931,6 +1936,7 @@ function generateSerialScriptChannel(scriptId: string): ScriptChannel {
     moduleChannel: uartChannel,
     maxDuration: 3000,
     events: {},
+    label: null,
   };
 
   return scriptCh;
@@ -1971,6 +1977,7 @@ function coreGenericSeriaScriptCh(scriptId: string): ScriptChannel {
     moduleChannel: uartChannel,
     maxDuration: 3000,
     events: {},
+    label: null,
   };
 
   for (let i = 0; i < 3; i++) {
@@ -2009,6 +2016,7 @@ function domeGenericSerialScriptCh(scriptId: string): ScriptChannel {
     moduleChannel: uartChannel,
     maxDuration: 3000,
     events: {},
+    label: null,
   };
 
   for (let i = 0; i < 6; i++) {
@@ -2043,6 +2051,7 @@ function domeI2cScriptCh(scriptId: string): ScriptChannel {
     moduleChannel: i2cChannel,
     maxDuration: 3000,
     events: {},
+    label: null,
   };
 
   for (let i = 0; i < 6; i++) {

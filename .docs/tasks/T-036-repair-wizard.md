@@ -8,6 +8,7 @@
 - **Why:** a script stops opening when the hardware it was built for changes underneath it. The user can then fix only the module config, not the script. The wizard turns that dead end into a guided repair: open the script, see what broke, fix each channel, carry on.
 - **The look is settled with the build** (spec: "look to be settled with the build"). Jeff is often away from his desk, so the mockup goes up as a claude.ai artifact.
 - **Needs:** T-035 (`brokenChannels`, `repairTargets`, `applyRepairs`, `RepairChoice`) and T-033 (the label).
+- **From T-033's pre-push review (raise with Jeff at the start of work; the heading is pinned below):** for a Kangaroo, UART or I2C channel the label's `channelName` is the module's name, the same as `moduleName`, so "{channelName} · {location} · {moduleName}" repeats it ("Periscope · dome · Periscope"). The label carries no Maestro channel number, unlike the spec's "Right Pan · body · Maestro ch 1" example. A `channelName` can be the empty string, which the heading should treat as absent.
 
 ## Contract (pinned — do not change)
 

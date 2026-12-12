@@ -92,6 +92,7 @@ describe('ApiServer script upload', () => {
       moduleChannel: gpioChannel,
       maxDuration: 0,
       events: {},
+      label: null,
     };
     channel.events[eventId] = {
       id: eventId,

@@ -98,8 +98,8 @@ describe('m012_script_channel_labels: a saved label on each script channel', () 
     return (raw.prepare('SELECT id FROM locations WHERE name = ?').get(name) as { id: string }).id;
   }
 
-  // One channel of each module channel type, each at its own seeded location,
-  // and a GPIO channel at a location whose name isn't body, core or dome.
+  // One channel of each module channel type, each at one of the seeded
+  // locations, and a GPIO channel at a location whose name isn't body, core or dome.
   function seedModules(): void {
     raw
       .prepare(
@@ -248,14 +248,46 @@ describe('m012_script_channel_labels: a saved label on each script channel', () 
         label_module_name: live?.moduleName,
       });
     }
-    // Spot-check the comparison isn't vacuous.
-    expect(labelsOf('sc-maestro')).toEqual({
-      id: 'sc-maestro',
-      label_channel_name: 'Right Pan',
-      label_location_name: 'dome',
-      label_module_name: 'Dome Maestro',
-    });
-    expect(labelsOf('sc-other').label_location_name).toBeNull();
+    // The same labels as literals, so this frozen migration's test still says
+    // what m012 writes if the live rule changes later.
+    expect(allLabels()).toEqual([
+      {
+        id: 'sc-gpio',
+        label_channel_name: 'Holo Light',
+        label_location_name: 'body',
+        label_module_name: null,
+      },
+      {
+        id: 'sc-i2c',
+        label_channel_name: 'Dome I2C',
+        label_location_name: 'dome',
+        label_module_name: 'Dome I2C',
+      },
+      {
+        id: 'sc-kangaroo',
+        label_channel_name: 'Body Kangaroo',
+        label_location_name: 'body',
+        label_module_name: 'Body Kangaroo',
+      },
+      {
+        id: 'sc-maestro',
+        label_channel_name: 'Right Pan',
+        label_location_name: 'dome',
+        label_module_name: 'Dome Maestro',
+      },
+      {
+        id: 'sc-other',
+        label_channel_name: 'Test Light',
+        label_location_name: null,
+        label_module_name: null,
+      },
+      {
+        id: 'sc-serial',
+        label_channel_name: 'Core Serial',
+        label_location_name: 'core',
+        label_module_name: 'Core Serial',
+      },
+    ]);
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -278,25 +310,30 @@ describe('m012_script_channel_labels: a saved label on each script channel', () 
     seedModules();
     seedLiveScriptChannels();
     insertScriptChannel('sc-unknown', 's-2', 'NoSuchChannel', 'gpio-1');
-    // Orphan the Maestro channel (its module) and the other GPIO channel (its
-    // location): only a hand edit with foreign keys off can do this.
+    // Orphan every channel but sc-gpio: the Maestro and Kangaroo channels
+    // lose their module, the serial and I2C modules and the other GPIO channel
+    // their location. Only a hand edit with foreign keys off can do this.
     raw.pragma('foreign_keys = OFF');
-    raw.prepare("DELETE FROM uart_modules WHERE id = 'maestro-mod'").run();
+    raw.prepare("DELETE FROM uart_modules WHERE id IN ('maestro-mod', 'kangaroo-mod')").run();
+    raw.prepare("UPDATE uart_modules SET location_id = 'gone' WHERE id = 'serial-mod'").run();
+    raw.prepare("UPDATE i2c_modules SET location_id = 'gone'").run();
     raw.prepare("DELETE FROM locations WHERE id = 'loc-other'").run();
     raw.pragma('foreign_keys = ON');
     const warn = vi.spyOn(logger, 'warn');
 
     await migrateWith(m012Provider);
 
-    for (const id of ['sc-maestro', 'sc-other', 'sc-unknown']) {
+    const orphans = ['sc-maestro', 'sc-kangaroo', 'sc-serial', 'sc-i2c', 'sc-other'];
+    for (const id of [...orphans, 'sc-unknown']) {
       expect(labelsOf(id), id).toEqual({ id, ...NO_LABEL });
     }
     expect(labelsOf('sc-gpio').label_channel_name).toBe('Holo Light');
     expect(warn).toHaveBeenCalledTimes(1);
     const message = String(warn.mock.calls[0]?.[0]);
     expect(message).toContain('m012_script_channel_labels');
-    expect(message).toContain('sc-maestro (script s-1');
-    expect(message).toContain('sc-other (script s-1');
+    for (const id of orphans) {
+      expect(message).toContain(`${id} (script s-1`);
+    }
     expect(message).toContain('sc-unknown (script s-2');
     expect(message).not.toContain('sc-gpio');
   });
@@ -320,8 +357,10 @@ describe('m012_script_channel_labels: a saved label on each script channel', () 
       .run();
     const warn = vi.spyOn(logger, 'warn');
 
-    // As after a crash between up's commit and Kysely's migration record: the
-    // columns exist already, so up must skip the ALTERs.
+    // The columns exist already, so up must skip the ALTERs. (After a crash
+    // between up's commit and Kysely's record, an upgrade restores the backup
+    // before migrating again; a fresh install's second boot re-runs up on the
+    // migrated file.)
     await migration_m012.up(db);
 
     expect(labelsOf('sc-maestro')).toEqual({
@@ -339,16 +378,59 @@ describe('m012_script_channel_labels: a saved label on each script channel', () 
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('already exists'));
   });
 
-  it('changes nothing when up runs a second time', async () => {
+  it('a second up keeps the labels the first wrote, even for a channel renamed since', async () => {
     await migrateWith(m011Provider);
     seedModules();
     seedLiveScriptChannels();
     await migrateWith(m012Provider);
     const before = allLabels();
+    raw.prepare("UPDATE maestro_channels SET name = 'Left Pan' WHERE id = 'maestro-ch'").run();
 
     await migration_m012.up(db);
 
     expect(allLabels()).toEqual(before);
+    expect(labelsOf('sc-maestro').label_channel_name).toBe('Right Pan');
+  });
+
+  it('adds only the columns that are missing when an earlier up stopped partway', async () => {
+    await migrateWith(m011Provider);
+    seedModules();
+    seedLiveScriptChannels();
+    raw.exec('ALTER TABLE script_channels ADD COLUMN label_channel_name TEXT');
+    const warn = vi.spyOn(logger, 'warn');
+
+    await migrateWith(m012Provider);
+
+    expect(labelColumnsInfo().map((c) => c.name)).toEqual(LABEL_COLUMNS);
+    expect(labelsOf('sc-maestro')).toEqual({
+      id: 'sc-maestro',
+      label_channel_name: 'Right Pan',
+      label_location_name: 'dome',
+      label_module_name: 'Dome Maestro',
+    });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('label_channel_name already exists'));
+  });
+
+  it('backfills in one transaction: a failed update leaves every row unlabelled', async () => {
+    await migrateWith(m011Provider);
+    seedModules();
+    seedLiveScriptChannels();
+    // The backfill's select has no ORDER BY: it visits rows in rowid order, so
+    // sc-gpio is updated before the trigger aborts on sc-serial. Checked here,
+    // or an abort on the first row would pass without any transaction.
+    const order = (raw.prepare('SELECT id FROM script_channels').all() as { id: string }[]).map(
+      (r) => r.id,
+    );
+    expect(order.indexOf('sc-gpio')).toBeLessThan(order.indexOf('sc-serial'));
+    raw.exec(`CREATE TRIGGER boom BEFORE UPDATE ON script_channels WHEN NEW.id = 'sc-serial'
+              BEGIN SELECT RAISE(ABORT, 'boom'); END`);
+
+    await expect(migration_m012.up(db)).rejects.toThrow('boom');
+
+    expect(allLabels()).toEqual(
+      LIVE_CHANNELS.map(([id]) => ({ id, ...NO_LABEL })).sort((a, b) => a.id.localeCompare(b.id)),
+    );
   });
 
   it('down drops the three columns', async () => {

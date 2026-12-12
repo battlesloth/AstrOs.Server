@@ -1,16 +1,17 @@
 import { Kysely } from 'kysely';
-import { Database } from 'src/dal/types.js';
+import { Database, ScriptChannelsTable } from 'src/dal/types.js';
 import { logger } from 'src/logger.js';
 import { isLocationName, ModuleChannelTypes } from 'src/models/index.js';
 import { ScriptChannelLabel } from 'src/models/scripts/script_channel_label.js';
 
 /**
  * The live label of a script channel's channel, read from the module tables.
- * A label needs every row it reads: the channel, and where the table names
- * them, its module and its location. Undefined when one of them is gone (a
- * deleted module, or a row orphaned by a hand edit with foreign keys off) or
- * the channel type is unknown. m012_script_channel_labels backfills by the
- * same rule, with its own frozen SQL.
+ * A label needs every row it reads: the channel and, by type, its Maestro
+ * board, its UART or I2C module and its location. Undefined when one of them
+ * is gone (a deleted module, or a row orphaned by a hand edit with foreign
+ * keys off) or the channel type is unknown; the caller can't tell which.
+ * m012_script_channel_labels backfills by the same rule, with its own frozen
+ * SQL.
  */
 export async function readScriptChannelLabel(
   db: Kysely<Database>,
@@ -18,7 +19,10 @@ export async function readScriptChannelLabel(
   moduleChannelId: string,
 ): Promise<ScriptChannelLabel | undefined> {
   const row = await readLabelRow(db, moduleChannelType, moduleChannelId).catch((err) => {
-    logger.error('readScriptChannelLabel', err);
+    logger.error(
+      { err, moduleChannelType, moduleChannelId },
+      'readScriptChannelLabel: read failed',
+    );
     throw err;
   });
   if (row === undefined) {
@@ -31,19 +35,23 @@ export async function readScriptChannelLabel(
   };
 }
 
+/** script_channels' three label columns (m012), as written: all three together. */
+type LabelColumns = Pick<
+  ScriptChannelsTable,
+  'label_channel_name' | 'label_location_name' | 'label_module_name'
+>;
+
 /**
- * script_channels' three label columns (m012). Each is undefined when read from
- * a database that hasn't run m012, which the server opens read-only after a
- * failed backup or a failed migration restored.
+ * The label columns as read. A query must name all three, but a selectAll()
+ * row leaves out the key of a column the database doesn't have (an explicit
+ * select of it fails instead). The server serves such a database read-only:
+ * one m012 never ran on, or one an interrupted m012 left with only some of
+ * the three.
  */
-export interface ScriptChannelLabelColumns {
-  label_channel_name?: string | null;
-  label_location_name?: string | null;
-  label_module_name?: string | null;
-}
+type ReadLabelColumns = { [K in keyof LabelColumns]: LabelColumns[K] | undefined };
 
 /** The stored label, or null where there is none (no label_channel_name). */
-export function labelFromColumns(columns: ScriptChannelLabelColumns): ScriptChannelLabel | null {
+export function labelFromColumns(columns: ReadLabelColumns): ScriptChannelLabel | null {
   if (columns.label_channel_name == null) {
     return null;
   }
@@ -54,7 +62,7 @@ export function labelFromColumns(columns: ScriptChannelLabelColumns): ScriptChan
   };
 }
 
-export function labelToColumns(label: ScriptChannelLabel | null): ScriptChannelLabelColumns {
+export function labelToColumns(label: ScriptChannelLabel | null): LabelColumns {
   return {
     label_channel_name: label?.channelName ?? null,
     label_location_name: label?.locationName ?? null,

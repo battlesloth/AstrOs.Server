@@ -14,7 +14,8 @@ export interface ScriptChannel {
   maxDuration: number;
 
   events: Record<string, ScriptEvent>;
-  // Live where the channel exists, otherwise as saved. On save the API reads
-  // it from the module tables and ignores this copy.
+  // Live where it can be read, otherwise as last saved. On save the API writes
+  // the live label, or keeps the stored one where the live one can't be read;
+  // it ignores this copy.
   label: ScriptChannelLabel | null;
 }

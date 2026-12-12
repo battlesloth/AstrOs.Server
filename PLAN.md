@@ -158,8 +158,13 @@ Captured 2026-12-02 (Jeff: "capture it now, but I need to get 1.3.0 out"). Nothi
 
 From the scripter repair wizard's seam session (2026-12-11):
 
-- **A stale tab can save a lane under its old channel's label (T-033 review; Jeff, 2026-12-11: keep the Contract).** Save keeps the stored label of a script channel whose channel is gone, matched by script channel id only. A tab loaded while module B existed, with B then deleted elsewhere, that swaps a lane from A to B and saves stores the lane pointing at B but labelled A, so the wizard would name the wrong channel. Requiring the stored row's `module_channel_type` and `module_channel_id` to match as well closes it.
 - **Remote triggers run a script that needs repair.** T-038 disables the Scripts page's Run for a flagged script, but AstrOs.Screen, the mobile remote and a playlist's run still trigger it, and the controllers play their stored copy: a type-changed channel's servo moves go to what is now a digital output, and a disabled Maestro channel's moves are dropped (AstrOs.ESP T-015). Options: refuse at the animation queue (`runScript`, the remote routes) for a script whose `needsRepair` is true, with a log line; or warn on the remote config pages.
+
+From T-033's review (2026-12-11):
+
+- **A stale tab can save a lane under its old channel's label (Jeff: keep the Contract).** Save keeps the stored label of a script channel whose channel is gone, matched by script channel id only. A tab loaded while module B existed, with B then deleted elsewhere, that swaps a lane from A to B and saves stores the lane pointing at B but labelled A, so the wizard would name the wrong channel. Requiring the stored row's `module_channel_type` and `module_channel_id` to match as well closes it.
+- **A label is only as fresh as the script's last save.** A channel renamed on the Modules page and then deleted, with no save of the script in between, is named in the wizard by its old name. Writing the labels of the affected script channels inside the module-delete transactions (`removeStaleUartModules` and the I2C equivalent) would close it. It wouldn't close the stale-tab item above: that lane points at another channel until the stale save repoints it.
+- **86 `logger.error('…', err)` calls drop the error.** With a string first, pino treats the rest as format arguments and logs the message alone (checked 2026-12-11). 81 are in `src/dal` (the repositories); the rest are in `serial/`, `api_server.ts`, `job_lock` and `authentication_controller.ts`. Variants: a template literal first, an `error` argument, and `animation_queue.ts`'s `('…', { error, item })`, plus one `logger.warn('…', { item })` there. So a failed query leaves no error, code or stack in the log. The fix is mechanical: `logger.error({ err, …context }, '…')`, as T-033's two new sites now do.
 
 From the ESP T-015 bench (2026-12-11):
 

@@ -13,7 +13,8 @@ export interface ScriptChannel {
   moduleChannel: ModuleChannelType;
   maxDuration: number;
   events: Record<string, ScriptEvent>;
-  // Live where the channel exists, otherwise as saved (T-033). A save reads it
-  // from the module tables and ignores the request's.
+  // Live where it can be read, otherwise as last saved (T-033). A save writes
+  // the live label, or keeps the stored one where the live one can't be read;
+  // it ignores the request's.
   label: ScriptChannelLabel | null;
 }

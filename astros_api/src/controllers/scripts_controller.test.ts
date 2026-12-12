@@ -282,6 +282,7 @@ describe('Scripts Controller', () => {
                 event: { setHigh: true } as GpioEvent,
               },
             },
+            label: null,
           },
         ],
       });

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Kysely, Migrator } from 'kysely';
 import { Database } from '../types.js';
 import { createKyselyConnection, migrateToLatest, PRODUCTION_MIGRATIONS } from '../database.js';
@@ -12,6 +12,7 @@ import {
   ScriptChannel,
   ScriptChannelType,
 } from '../../models/index.js';
+import { logger } from 'src/logger.js';
 
 // T-033: each script channel carries a label (its channel's name, location and
 // module name), live wherever the channel still exists.
@@ -142,7 +143,8 @@ describe('ScriptRepository: script channel labels', () => {
       ScriptChannelType.SERVO,
     );
     await repo.upsertScript(script(maestro));
-    // The Modules page deletes the module and, by cascade, its channel rows.
+    // As the Modules page does, the module and its channel rows go (here by
+    // cascade).
     raw.prepare("DELETE FROM uart_modules WHERE id = 'maestro-mod'").run();
 
     await repo.upsertScript(
@@ -161,6 +163,24 @@ describe('ScriptRepository: script channel labels', () => {
     expect(storedLabel('sc-never')).toEqual({
       label_channel_name: null,
       label_location_name: null,
+      label_module_name: null,
+    });
+  });
+
+  it('saves the label of the channel a repointed lane now names', async () => {
+    await repo.upsertScript(
+      script(
+        channel('sc-1', ModuleChannelTypes.MaestroChannel, 'maestro-ch', ScriptChannelType.SERVO),
+      ),
+    );
+
+    await repo.upsertScript(
+      script(channel('sc-1', ModuleChannelTypes.GpioChannel, 'gpio-1', ScriptChannelType.GPIO)),
+    );
+
+    expect(storedLabel('sc-1')).toEqual({
+      label_channel_name: 'Holo Light',
+      label_location_name: 'body',
       label_module_name: null,
     });
   });
@@ -277,9 +297,10 @@ describe('ScriptRepository: script channel labels', () => {
   });
 });
 
-// The server reads a database that hasn't run m012 in its read-only modes
-// (a failed backup, or a failed migration restored), where the label columns
-// don't exist at all.
+// The server reads a database without m012's columns in its read-only modes: a
+// failed backup, a failed migration restored, or an interrupted one left as it
+// was (which can hold only some of the three columns). Built from the
+// migrations that sort before m012.
 describe('ScriptRepository: script channel labels before m012', () => {
   let db: Kysely<Database>;
   let raw: ReturnType<typeof createKyselyConnection>['raw'];
@@ -288,8 +309,9 @@ describe('ScriptRepository: script channel labels before m012', () => {
     const conn = createKyselyConnection();
     db = conn.db;
     raw = conn.raw;
-    const migrations = { ...PRODUCTION_MIGRATIONS };
-    delete migrations.m012_script_channel_labels;
+    const migrations = Object.fromEntries(
+      Object.entries(PRODUCTION_MIGRATIONS).filter(([name]) => name < 'm012_script_channel_labels'),
+    );
     const migrator = new Migrator({
       db,
       provider: { getMigrations: async () => migrations },
@@ -303,6 +325,7 @@ describe('ScriptRepository: script channel labels before m012', () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await db.destroy();
   });
 
@@ -324,5 +347,43 @@ describe('ScriptRepository: script channel labels before m012', () => {
     const loaded = await new ScriptRepository(db).getScript('s-1');
 
     expect(loaded.scriptChannels[0]?.label).toBeNull();
+  });
+
+  it('a save fails before writing anything, and the log names the error and the script', async () => {
+    const error = vi.spyOn(logger, 'error');
+    const scriptChannel: ScriptChannel = {
+      id: 'sc-1',
+      scriptId: 's-1',
+      channelType: ScriptChannelType.SERVO,
+      parentModuleId: 'pm',
+      moduleChannelId: 'mc',
+      moduleChannelType: 'NoSuchChannel',
+      moduleChannel: new BaseChannel('', '', '', ModuleType.none, ModuleSubType.none, false),
+      maxDuration: 0,
+      events: {},
+      label: null,
+    };
+
+    await expect(
+      new ScriptRepository(db).upsertScript({
+        id: 's-1',
+        scriptName: 'Labels',
+        description: '',
+        lastSaved: new Date(),
+        durationDS: 0,
+        playlistCount: 0,
+        deploymentStatus: {},
+        scriptChannels: [scriptChannel],
+      }),
+    ).rejects.toThrow('no such column');
+
+    expect(raw.prepare('SELECT COUNT(*) AS n FROM scripts').get()).toEqual({ n: 0 });
+    expect(error).toHaveBeenCalledWith(
+      expect.objectContaining({
+        err: expect.objectContaining({ message: expect.stringContaining('no such column') }),
+        scriptId: 's-1',
+      }),
+      expect.stringContaining('labelsToSave'),
+    );
   });
 });
