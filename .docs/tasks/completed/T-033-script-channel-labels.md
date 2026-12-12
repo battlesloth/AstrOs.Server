@@ -1,6 +1,6 @@
 # T-033: Save a label on each script channel
 
-<!-- File: .docs/tasks/T-033-script-channel-labels.md. Branch: feature/T-033-script-channel-labels, off the project branch feature/scripter-repair-wizard (PR --base feature/scripter-repair-wizard). PR title: "T-033: Save a label on each script channel". -->
+<!-- File: .docs/tasks/completed/T-033-script-channel-labels.md (completed 2026-12-11; PR pending). Branch: feature/T-033-script-channel-labels, off the project branch feature/scripter-repair-wizard (PR --base feature/scripter-repair-wizard). PR title: "T-033: Save a label on each script channel". -->
 
 ## Context
 
@@ -27,7 +27,7 @@
   }
   ```
 
-  The columns map to the fields one to one. A label needs every row its line below reads: the channel, and where named, its module and location. With one of them missing there is no label (amended 2026-12-11 at the start of work: the comment above said a missing location row gives a null `locationName`, while the migration bullet leaves the whole label null; every parent link cascades on delete since migration 6, so only a hand edit with foreign keys off can orphan a channel).
+  The columns map to the fields one to one. A label needs every row its line below reads: the channel, and where named, its module and location. With one of them missing there is no label (amended 2026-12-11 at the start of work, Jeff approved the same day: the comment above said a missing location row gives a null `locationName`, while the migration bullet leaves the whole label null; every parent link cascades on delete since migration 6, so only a hand edit with foreign keys off can orphan a channel).
 
   | `module_channel_type` | `channelName` | `locationName` from | `moduleName` |
   |---|---|---|---|
@@ -42,7 +42,7 @@
   - It writes the live label for each script channel whose channel exists.
   - For a script channel whose channel is gone, it keeps the label stored under the same script channel id before the save (read before the transaction), or null.
   - It ignores the request's `label`.
-- **Read (`getScript`):** the live label when the channel exists; otherwise the stored label; otherwise null. `getScript` still throws for a missing channel row until T-034. Until then the stored label is read only where the channel row exists but its live label can't be (an orphan or an unknown type). (Corrected 2026-12-11, per-commit review: this said the stored label was reached only through the repository function below.)
+- **Read (`getScript`):** the live label when the channel exists; otherwise the stored label; otherwise null. `getScript` still throws for a missing channel row until T-034. Until then the stored label is read only where the channel row exists but its live label can't be (an orphan or an unknown type). (Corrected 2026-12-11 at the per-commit review, Jeff approved the same day: this said the stored label was reached only through the repository function below.)
 - **One live-label function:** `readScriptChannelLabel(db: Kysely<Database>, moduleChannelType: string, moduleChannelId: string): Promise<ScriptChannelLabel | undefined>`, in `dal/repositories/script_channel_label.ts`. It returns undefined when the channel row is gone. Save and read both use it. The migration has its own frozen SQL for the same table.
 - The label never changes conversion, upload or the timeline.
 
@@ -61,14 +61,14 @@
 
 ## Acceptance criteria
 
-- [ ] `m012` adds the three columns. It backfills a row of each `module_channel_type` in the table (a test compares the backfill with `readScriptChannelLabel` on the same seeded database), and leaves a missing channel's label null with no warning. A row whose module or location row is gone stays null and is named in the one `warn`. A row that already has a label is untouched, and a second `up` changes nothing.
+- [x] `m012` adds the three columns. It backfills a row of each `module_channel_type` in the table (a test compares the backfill with `readScriptChannelLabel` on the same seeded database), and leaves a missing channel's label null with no warning. A row whose module or location row is gone stays null and is named in the one `warn`. A row that already has a label is untouched, and a second `up` changes nothing.
   - Mutations: drop one type's backfill; overwrite an existing label.
-- [ ] `dal/database.test.ts`'s naming and order rules pass with `m012` registered.
-- [ ] Save writes the live label, ignores the request's, and keeps the stored label for a script channel whose channel is gone.
+- [x] `dal/database.test.ts`'s naming and order rules pass with `m012` registered.
+- [x] Save writes the live label, ignores the request's, and keeps the stored label for a script channel whose channel is gone.
   - Mutation: take the request's label.
-- [ ] `getScript` returns the live label after a channel is renamed, before and after a save.
-- [ ] Copy gives each copied channel the live label.
-- [ ] The QA plan exists with case 1.
+- [x] `getScript` returns the live label after a channel is renamed, before and after a save.
+- [x] Copy gives each copied channel the live label.
+- [x] The QA plan exists with case 1.
 
 ## Out of scope
 
