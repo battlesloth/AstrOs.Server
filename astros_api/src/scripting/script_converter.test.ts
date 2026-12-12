@@ -781,11 +781,14 @@ describe('GPIO and random span conversion', () => {
   });
 
   it('a span whose channel type is unknown names an unknown channel', async () => {
-    // getScript leaves this placeholder (id '') for an unknown moduleChannelType
+    // A channel with no stored channel (id ''), Missing. getScript drops such a
+    // channel's spans first, so this is the converter's own guard; the fixture
+    // keeps a GPIO sub-type so the span reaches the GPIO path.
     mockRepo.getGpioChannelMap.calledWith().mockResolvedValue(new Map());
     const gpioCh = {
       ...coreGpioScriptCh(),
       moduleChannel: new BaseChannel('', '', '', ModuleType.gpio, ModuleSubType.genericGpio, false),
+      channelState: ScriptChannelState.Missing,
     };
     addEvent(gpioCh, 2, 16, { minGapMs: 50, maxGapMs: 400 } as RandomGpioEvent);
 

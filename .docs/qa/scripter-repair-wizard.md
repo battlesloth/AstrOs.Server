@@ -63,7 +63,8 @@ channel whose module was deleted rather than failing (case 2).
 8. Rename it back to `Right Pan` and save the Modules page. Open `Short B`,
    press Save again, and run the query in step 6.
 9. **Pass:** `Right Pan`. (Until that save, the stored label stays
-   `Right Pan B`, which a later case that deletes the Maestro would show.)
+   `Right Pan B`: had the Maestro been deleted meanwhile, that is the name
+   `Short B`'s lane would carry.)
 10. **Fail:** a warning from `m012`, a row without a label whose channel is on
     the Modules page, or a label that doesn't follow the rename once saved.
 
@@ -88,21 +89,22 @@ start the cases after it on a fresh copy.
    ok	Channel 7	body	Maestro	4 events
    ok	Right Pan	body	Maestro	8 events
    ```
-3. On the Modules page, in the Body Module's GPIO, clear **Enabled** on
-   `QA gpio` and press Save. Run `show`.
+3. On the Modules page, in the Body Module's **GPIO Configuration**, clear
+   **Enabled** on `QA gpio` and press Save. Run `show`.
 4. **Pass:** `disabled` for `QA gpio`; the other three `ok`.
-5. In the body's `Maestro` module, set `Channel 7` to **Disabled** and press
-   Save. Run `show`.
+5. In the body's `Maestro` module, set `Channel 7` (the row headed
+   Channel 7) to **Disabled** and press Save. Run `show`.
 6. **Pass:** `disabled` for `Channel 7`.
-7. Set `Right Pan` from **Servo** to **Output** and press Save. Run `show`.
+7. Set `Right Pan` (the row headed Channel 1) from **Servo** to **Output** and
+   press Save. Run `show`.
 8. **Pass:** `typeChanged` for `Right Pan`.
 9. Set `Channel 7` to **Output**, then back to **Disabled**, and press Save:
    choosing **Output** turns the channel on and makes it digital, and
    **Disabled** turns it off and keeps it digital. Run `show`.
 10. **Pass:** `typeChanged` for `Channel 7`: a channel that is both switched
     and off is type-changed, not disabled.
-11. Remove the body's `Maestro` module (confirm "Are you sure you want to
-    remove this module?") and press Save. Run `show`.
+11. Press × on the body's `Maestro` module header, confirm "Are you sure you
+    want to remove this module?", and press Save. Run `show`.
 12. **Pass:**
     ```
     disabled	QA gpio	body	null	6 events
@@ -111,14 +113,18 @@ start the cases after it on a fresh copy.
     missing	Right Pan	body	Maestro	8 events
     ```
     The missing lanes keep their labels and every event, their spans
-    included. Each `show` also logs `UartRepository.readMaestroChannel` at
-    error level once per missing lane: the Maestro reader logs before the load
-    tolerates the missing row (PLAN.md Backlog). That isn't a fail.
+    included. Each `show` logs, once per missing lane, a warning from
+    `ScriptRepository.readScriptChannels` ending `loaded as missing`, with the
+    script and lane ids. It also logs
+    `UartRepository.readMaestroChannel` at error level once per missing lane:
+    the Maestro reader logs before the load tolerates the missing row (PLAN.md
+    Backlog). That isn't a fail.
 13. On the Scripts page, press Copy on `T-024 QA`.
 14. **Pass:** the toast `Error copying script. Check logs.`, and no
     `T-024 QA (Copy)` in the list: Copy keeps the strict load. Opening
     `T-024 QA` in the scripter still fails until T-035; that isn't a fail
     either.
 15. **Fail:** any other state than the one listed, a missing lane without its
-    label or with fewer events, `jq: error … Cannot iterate over null` from
+    label or with fewer events, no `loaded as missing` warning for a missing
+    lane, `jq: error … Cannot iterate over null` from
     `show` (the load answered 500), or a copy made.

@@ -315,6 +315,8 @@ function scriptChannel(
     maxDuration: 0,
     events: {},
     label: null,
+    // the request's word, which nothing stores: the converter's load works the
+    // state out again (disabled for the disabled channels below)
     channelState: ScriptChannelState.Ok,
   };
 }

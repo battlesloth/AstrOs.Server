@@ -11,7 +11,9 @@ import {
  * stored now: undefined when the channel can't be read (its row is gone, or
  * its type is unknown), otherwise the instance a channel reader returns. The
  * rules test the channel's class, so a plain object (a request's JSON) is
- * always Ok. The first rule that matches wins:
+ * always Ok, and so is a loaded ScriptChannel's moduleChannel when that is the
+ * Missing placeholder: pass what the reader returned, never that. The first
+ * rule that matches wins:
  * 1. no channel → Missing;
  * 2. a Maestro channel whose servo/digital setting disagrees with the script
  *    channel's type (SERVO means servo, GPIO means digital) → TypeChanged,

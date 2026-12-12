@@ -3,8 +3,8 @@
 // its 422 reply (pinned by enums/__tests__/scriptUploadProblem.spec.ts).
 export enum ScriptUploadProblem {
   // a point event's channel is disabled or missing: fixed on the Modules page.
-  // A deleted module usually fails the server's load first and arrives as
-  // ConversionFailed (1.4.0 plans its own code)
+  // A deleted module usually fails the upload's strict load (getScript) first
+  // and arrives as ConversionFailed (1.4.0 plans its own code)
   ChannelUnavailable = 'SCRIPT_CHANNEL_UNAVAILABLE',
   // a point event can't be sent as stored: fixed in the script
   EventInvalid = 'SCRIPT_EVENT_INVALID',

@@ -6,7 +6,7 @@
 
 - **Project:** the 1.4.0 scripter repair wizard, second of six (PLAN.md § Scripter repair wizard; spec § Seam session).
 - **Why:** the scripter can't open a script whose channel is disabled, missing or switched servo↔digital (spec § How it works today).
-  - **Missing:** `getScript` throws `NoResultError`. Each `read*Channel` uses `executeTakeFirstOrThrow`, and `readScriptChannels` calls them through `configScriptChannel`.
+  - **Missing:** `getScript` throws `NoResultError`. Each `read*Channel` uses `executeTakeFirstOrThrow`, and `readScriptChannels` calls them through `configScriptChannel` (removed by T-034).
   - **Disabled or type-changed:** the load succeeds, and the browser then crashes in `setChannelAvailability`. That crash is T-035's.
 - **Wire shape (seam session, approved):** the API works out each script channel's state in one pure function and sends it with the script. The scripter's load, the upload's refusal (T-037) and the badge (T-038) all use it.
 - **Only the scripter's load tolerates a missing channel** (spec § My calls). Run and Copy keep the strict `getScript`, which still throws, so Run can't play a broken script and Copy can't duplicate one. The converter also keeps it until T-037.
@@ -90,7 +90,7 @@
 - [x] `scriptChannelState` (`scripting/script_channel_state.test.ts` first): each rule, a disabled switched Maestro channel, a disabled GPIO channel, UART/I2C/Kangaroo never `disabled`. Mutation: swap rules 2 and 3.
 - [x] `ScriptChannel.channelState` (API model); `channelState: ScriptChannelState.Ok` on the typed API fixtures that build one.
 - [x] `readScriptChannels(scriptId, allowMissing)`: one private read for both loads. It sets `channelState` from the channel it read, or from `undefined` when the row is gone (or the type is unknown, which already loads as the placeholder today and so reads as `missing`).
-  - `allowMissing` tolerates `NoResultError` only. A missing channel keeps the placeholder `moduleChannel`, T-033's stored label, and its events; its spans aren't compared with a channel sub-type (`readScriptEvents` takes `undefined` for "unknown"). The strict load's comparison, an unknown type's included, is unchanged.
+  - `allowMissing` tolerates `NoResultError` only. A missing channel keeps the placeholder `moduleChannel`, T-033's stored label, and its events; its spans aren't compared with a channel sub-type (`readScriptEvents` takes `undefined` for a gone row). The strict load's comparison, an unknown type's included, is unchanged.
   - Tests first: `getScript` states on every channel; still throws `NoResultError`; `getScriptAllowingMissing` returns the missing channel (state, label, placeholder, point and span events); a non-`NoResultError` read failure still throws (mutation: tolerate every error).
 - [x] Save ignores the request's `channelState`: nothing stores it. A test pins that a loaded `channelState` round-trips as computed, not as sent.
 - [x] `GET /api/scripts?id=` answers from `getScriptAllowingMissing` (controller test: a deleted module's channel gives 200 and the missing channel).
@@ -99,5 +99,10 @@
 - [x] QA: `scripter-repair-wizard.md` case 2 written, its expected output taken from a dry run (SQL in place of the Modules page) on a scratch copy of the QA database with the built API.
 - [ ] QA case 2 walked on a fresh QA copy with the built API.
 - [x] Per-commit review: nothing Critical. Fixed: QA case 2's Maestro steps (one select, Disabled/Servo/Output, so "switched and off" is Output then Disabled), a test for the scripter's load dropping a mismatched span on a channel it can read (mutation: `allowMissing ? undefined : …`), comment drift (an unknown type is also Missing; a span with no payload is still dropped; a browser-added lane starts ok), converter fixtures derive their state, and the Copy test ties its 500 to `NoResultError`. Backlog: a save of a missing Maestro lane drops its events' channel number.
-- [ ] Pre-push review.
+- [x] Pre-push review (five agents, then a per-commit review of the fix pass): nothing Critical in the code. Fixed:
+  - Both loads warn once per channel they load as missing (`getScript` only for an unknown type), with the script, lane and channel ids (pino `warn`), and both loads read the channel through one table of readers (`CHANNEL_READERS`), so the save path and the load share `readModuleChannelIfPresent`.
+  - A channel of a type the server doesn't load now loads in the scripter as `getScript` loads it, its spans dropped: the Contract's "the same load, except that a channel whose row is gone is returned". a9757c6d kept them.
+  - Tests: a null label on a missing lane, an unknown script id still throws (load and route), and the warnings; by-design error and warn lines are silenced. Mutations: tolerate every error, tolerate under the strict load, row-gone spans compared with none, unknown-type spans kept, no warning, a reader dropped.
+  - Comments: `getScriptAllowingMissing`, the placeholder (classify by `channelState`, never `moduleChannel`), the enum headers, `loadScript`'s log prefixes.
+  - Docs: QA case 2's control names and the warning as a pass condition. Backlog: the Maestro channel-number item's reach and fix, plus three new items. Notes for T-035, T-036 and T-037.
 - [ ] Verification.

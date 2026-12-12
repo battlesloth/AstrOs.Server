@@ -16,6 +16,10 @@
   - The wizard collects choices, and **Apply** makes them all at once (Jeff, 2026-12-11). They stay unsaved until Save.
 - **Needs:** T-034 (`channelState` on each script channel).
 - **From T-033's pre-push review:** `label` is part of the store's `editableSnapshot`, so clearing it (a swap does, and `applyRepairs` does on a reassigned lane) counts as an edit. The API ignores the client's label, so leaving it out of the snapshot would change nothing on save; decide here whether it belongs there.
+- **From T-034's pre-push review:**
+  - `loadScripterData` sets `script.value` before `applyScript`, which still throws for a broken channel, so `takeSnapshot()` never runs. A snapshot left from an earlier script then makes the store dirty, and closing the load error loops on the unsaved-changes prompt. Since T-034 a script whose module was deleted reaches this too (its GET now succeeds). The tolerant load fixes the order, or the `catch` resets `script.value` and `savedSnapshot`.
+  - A Missing lane's `moduleChannel` is the placeholder: empty ids, ModuleType and sub-type `none`. Two missing lanes share `moduleChannel.id === ''`, and the store's lookups by that id (`swapChannels`, `scripter.ts:227,230`; the resource id at `:323`) would match the wrong lane: key repairs on the script channel's `id`. Set a lane aside by `channelState`, never by its `moduleChannel`. A swap must never take a placeholder as its resource either: `moduleChannelTypeFromSubType` maps sub-type `none` to `''`, and `updateChannelValues` (`scripter.ts:299`) would save the other lane with `module_channel_type ''`, which every load then reads as Missing, dropping its spans.
+  - `updateChannelValues` (swap) resets `label` but not `channelState`. A swap target is always enabled and of its lane's type, so a repaired lane should end `ok`: decide whether `applyRepairs` sets it.
 
 ## Contract (pinned — do not change)
 

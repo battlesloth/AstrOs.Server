@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi, MockInstance } from 'vitest';
 import { Kysely, NoResultError } from 'kysely';
 import { Database } from '../types.js';
 import { createKyselyConnection, migrateToLatest } from '../database.js';
@@ -42,8 +42,13 @@ describe('ScriptRepository: script channel state', () => {
   let db: Kysely<Database>;
   let raw: ReturnType<typeof createKyselyConnection>['raw'];
   let repo: ScriptRepository;
+  let warnSpy: MockInstance<typeof logger.warn>;
 
   beforeEach(async () => {
+    // A missing channel logs by design (the reader at error, the load at
+    // warn), as do dropped spans: keep them out of the test output.
+    warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(logger, 'error').mockImplementation(() => undefined);
     const conn = createKyselyConnection();
     db = conn.db;
     raw = conn.raw;
@@ -55,8 +60,17 @@ describe('ScriptRepository: script channel state', () => {
 
   afterEach(async () => {
     maestroRead.error = undefined;
+    vi.restoreAllMocks();
     await db.destroy();
   });
+
+  const MISSING_MESSAGE =
+    'ScriptRepository.readScriptChannels: channel row gone or type unknown; loaded as missing';
+
+  // The load's own warnings for channels it returned as missing.
+  function missingWarnings(): unknown[] {
+    return warnSpy.mock.calls.filter((call) => call[1] === MISSING_MESSAGE).map((call) => call[0]);
+  }
 
   function locationId(name: string): string {
     return (raw.prepare('SELECT id FROM locations WHERE name = ?').get(name) as { id: string }).id;
@@ -291,20 +305,15 @@ describe('ScriptRepository: script channel state', () => {
            VALUES ('e-gpio-span', 's-1', 'sc-servo', ?, ?, 30, 80, '{"minGapMs":50,"maxGapMs":400}')`,
         )
         .run(ModuleType.gpio, ModuleSubType.genericGpio);
-      const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      const scripter = await repo.getScriptAllowingMissing('s-1');
 
-      try {
-        const scripter = await repo.getScriptAllowingMissing('s-1');
-
-        expect(scripter).toStrictEqual(await repo.getScript('s-1'));
-        const servo = scripter.scriptChannels.find((ch) => ch.id === 'sc-servo');
-        expect(Object.keys(servo?.events ?? {}).sort()).toEqual(['e-point', 'e-span']);
-        expect(warnSpy).toHaveBeenCalledWith(
-          expect.stringMatching(/dropping random span e-gpio-span .* does not match its channel's/),
-        );
-      } finally {
-        warnSpy.mockRestore();
-      }
+      expect(scripter).toStrictEqual(await repo.getScript('s-1'));
+      const servo = scripter.scriptChannels.find((ch) => ch.id === 'sc-servo');
+      expect(Object.keys(servo?.events ?? {}).sort()).toEqual(['e-point', 'e-span']);
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringMatching(/dropping random span e-gpio-span .* does not match its channel's/),
+      );
+      expect(missingWarnings()).toEqual([]);
     });
 
     // supportsRandomSpan still applies to a missing channel's span: only the
@@ -318,24 +327,20 @@ describe('ScriptRepository: script channel state', () => {
         )
         .run(ModuleType.uart, ModuleSubType.genericSerial);
       raw.prepare("DELETE FROM uart_modules WHERE id = 'maestro-mod'").run();
-      const warnSpy = vi.spyOn(logger, 'warn');
+      const loaded = await repo.getScriptAllowingMissing('s-1');
 
-      try {
-        const loaded = await repo.getScriptAllowingMissing('s-1');
-
-        const servo = loaded.scriptChannels.find((ch) => ch.id === 'sc-servo');
-        expect(Object.keys(servo?.events ?? {}).sort()).toEqual(['e-point', 'e-span']);
-        expect(warnSpy).toHaveBeenCalledWith(
-          expect.stringMatching(/dropping random span e-serial .* has no span payload/),
-        );
-      } finally {
-        warnSpy.mockRestore();
-      }
+      const servo = loaded.scriptChannels.find((ch) => ch.id === 'sc-servo');
+      expect(Object.keys(servo?.events ?? {}).sort()).toEqual(['e-point', 'e-span']);
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringMatching(/dropping random span e-serial .* has no span payload/),
+      );
     });
 
-    // Only a missing row is tolerated: a failed read is still a 500. The
-    // label read that follows reads maestro_channels too, so the failure is
-    // the channel read's alone, or tolerating it would still surface here.
+    // Only a missing row is tolerated; any other read failure still throws (a
+    // 500 from the route). The failure is injected into readMaestroChannel
+    // alone rather than by breaking maestro_channels: the label read that
+    // follows reads that table too, so a broken table would fail the load even
+    // if the channel read tolerated every error.
     it('still throws a channel read failure other than a missing row', async () => {
       const failure = new Error('SQLITE_IOERR: disk I/O error');
       maestroRead.error = failure;
@@ -343,33 +348,75 @@ describe('ScriptRepository: script channel state', () => {
       await expect(repo.getScriptAllowingMissing('s-1')).rejects.toBe(failure);
     });
 
-    // Only a hand edit makes one. getScript loads it as it always has (its
-    // spans compared with the placeholder's sub-type, so dropped); the
-    // scripter's load judges its spans as a missing channel's.
-    it('a script channel of a type the server does not load reads as missing', async () => {
+    // Only a hand edit makes one. Its row isn't gone, so the scripter's load
+    // is getScript's here (T-034 Contract): Missing, its spans compared with
+    // sub-type none and dropped.
+    it('a script channel of a type the server does not load reads as missing, as getScript reads it', async () => {
       raw
         .prepare(
           "UPDATE script_channels SET module_channel_type = 'FutureChannel' WHERE id = 'sc-servo'",
         )
         .run();
-      const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-      try {
-        const strict = await repo.getScript('s-1');
-        const scripter = await repo.getScriptAllowingMissing('s-1');
+      const strict = await repo.getScript('s-1');
+      const scripter = await repo.getScriptAllowingMissing('s-1');
 
-        for (const loaded of [strict, scripter]) {
-          expect(states(loaded)['sc-servo']).toBe(ScriptChannelState.Missing);
-        }
-        const eventIds = (loaded: Script) =>
-          Object.keys(
-            loaded.scriptChannels.find((ch) => ch.id === 'sc-servo')?.events ?? {},
-          ).sort();
-        expect(eventIds(strict)).toEqual(['e-point']);
-        expect(eventIds(scripter)).toEqual(['e-point', 'e-span']);
-      } finally {
-        warnSpy.mockRestore();
-      }
+      expect(scripter).toStrictEqual(strict);
+      const servo = scripter.scriptChannels.find((ch) => ch.id === 'sc-servo');
+      expect(servo?.channelState).toBe(ScriptChannelState.Missing);
+      expect(Object.keys(servo?.events ?? {})).toEqual(['e-point']);
+      const futureChannel = expect.objectContaining({
+        scriptId: 's-1',
+        scriptChannelId: 'sc-servo',
+        moduleChannelType: 'FutureChannel',
+      });
+      expect(missingWarnings()).toEqual([futureChannel, futureChannel]);
+    });
+
+    it('warns once for each channel it loads as missing, naming the script and the lane', async () => {
+      raw.prepare("DELETE FROM uart_modules WHERE id = 'maestro-mod'").run();
+
+      await repo.getScriptAllowingMissing('s-1');
+
+      expect(missingWarnings()).toEqual([
+        {
+          scriptId: 's-1',
+          scriptChannelId: 'sc-servo',
+          moduleChannelType: ModuleChannelTypes.MaestroChannel,
+          moduleChannelId: 'servo-ch',
+        },
+        {
+          scriptId: 's-1',
+          scriptChannelId: 'sc-digital',
+          moduleChannelType: ModuleChannelTypes.MaestroChannel,
+          moduleChannelId: 'digital-ch',
+        },
+      ]);
+    });
+
+    // T-035's wizard falls back to the type and events for such a lane.
+    it('gives a missing channel with no stored label a null label', async () => {
+      raw
+        .prepare(
+          `UPDATE script_channels
+             SET label_channel_name = NULL, label_location_name = NULL, label_module_name = NULL
+           WHERE id = 'sc-servo'`,
+        )
+        .run();
+      raw.prepare("DELETE FROM uart_modules WHERE id = 'maestro-mod'").run();
+
+      const loaded = await repo.getScriptAllowingMissing('s-1');
+
+      const servo = loaded.scriptChannels.find((ch) => ch.id === 'sc-servo');
+      expect(servo?.channelState).toBe(ScriptChannelState.Missing);
+      expect(servo?.label).toBeNull();
+    });
+
+    // Only a channel row is tolerated: a script that isn't there still fails.
+    it('still throws NoResultError for a script id with no script', async () => {
+      await expect(repo.getScriptAllowingMissing('no-such-script')).rejects.toBeInstanceOf(
+        NoResultError,
+      );
     });
   });
 });

@@ -1,4 +1,6 @@
-// What the scripter can do with a script channel's channel as it is now
+// Whether a script channel's channel, as stored now, can still play the
+// script's events; the scripter's load, the upload refusal and the Scripts
+// page's badge share it
 // (.docs/specs/20261202-1059-scripter-repair-wizard-design.md § Seam session).
 // scriptChannelState (src/scripting/script_channel_state.ts) works it out; the
 // API sends it on every script channel. Wire codes: append only. Vue mirrors

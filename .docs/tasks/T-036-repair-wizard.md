@@ -9,6 +9,7 @@
 - **The look is settled with the build** (spec: "look to be settled with the build"). Jeff is often away from his desk, so the mockup goes up as a claude.ai artifact.
 - **Needs:** T-035 (`brokenChannels`, `repairTargets`, `applyRepairs`, `RepairChoice`) and T-033 (the label).
 - **From T-033's pre-push review (raise with Jeff at the start of work; the heading is pinned below):** for a Kangaroo, UART or I2C channel the label's `channelName` is the module's name, the same as `moduleName`, so "{channelName} · {location} · {moduleName}" repeats it ("Periscope · dome · Periscope"). The label carries no Maestro channel number, unlike the spec's "Right Pan · body · Maestro ch 1" example. A `channelName` can be the empty string, which the heading should treat as absent.
+- **From T-034's pre-push review:** keep Save and Test (which saves first) out of reach while any lane is unrepaired. On a Missing lane a save drops each Maestro event's channel number (PLAN.md Backlog), and an event added to it copies the placeholder's sub-type `none`, which makes the script unopenable on the next load, by either load (Backlog).
 
 ## Contract (pinned — do not change)
 

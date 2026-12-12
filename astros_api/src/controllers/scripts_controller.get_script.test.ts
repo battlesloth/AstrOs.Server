@@ -22,9 +22,9 @@ function mockRes() {
   return res;
 }
 
-// T-034: the scripter's load (GET /scripts/?id=) returns a script whose
-// module was deleted, with the channel marked missing, so the repair wizard
-// can open it. Copy keeps the strict load.
+// T-034: the scripter's load (GET /scripts/?id=) returns a script one of
+// whose channels' module was deleted, with that channel marked missing, so the
+// repair wizard can open it. Copy keeps the strict load.
 describe('Scripts Controller: a script whose channel is missing', () => {
   let db: Kysely<Database>;
   let raw: ReturnType<typeof createKyselyConnection>['raw'];
@@ -144,6 +144,17 @@ describe('Scripts Controller: a script whose channel is missing', () => {
       label: { channelName: 'Right Pan', locationName: 'dome', moduleName: 'Dome Maestro' },
     });
     expect(Object.keys(channel.events)).toEqual(['e-1']);
+  });
+
+  it('GET /scripts/?id= still answers 500 for a script id with no script', async () => {
+    const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    const res = mockRes();
+
+    await getRouteHandler()({ query: { id: 'no-such-script' } }, res, vi.fn());
+
+    expect(res.status.mock.calls).toEqual([[500]]);
+    expect(res.json.mock.calls).toEqual([[{ message: 'Internal server error' }]]);
+    expect(errorSpy).toHaveBeenCalledWith(expect.any(NoResultError));
   });
 
   it("copy still refuses it (500), on the strict load's NoResultError", async () => {

@@ -11,6 +11,8 @@ export interface ScriptChannel {
   parentModuleId: string;
   moduleChannelId: string;
   moduleChannelType: string;
+  // the placeholder (empty ids, ModuleType none, not enabled) when
+  // channelState is Missing: classify a channel by channelState, never by this
   moduleChannel: ModuleChannelType;
   maxDuration: number;
 
