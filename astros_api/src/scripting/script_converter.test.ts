@@ -1,6 +1,7 @@
 import { describe, expect, it, beforeEach, afterEach, vi, MockInstance } from 'vitest';
 import { mock, mockReset } from 'vitest-mock-extended';
 import { ScriptConverter, ISingleCommand, CommandType } from './script_converter.js';
+import { scriptChannelState } from './script_channel_state.js';
 import { SkippedSpan } from './span_skip_reason.js';
 import { ScriptRepository } from '../dal/repositories/script_repository.js';
 import { logger } from '../logger.js';
@@ -34,6 +35,7 @@ import {
   ScriptEventTypes,
   UartChannel,
   UartModule,
+  ScriptChannelState,
 } from '../models/index.js';
 import { v4 as uuid } from 'uuid';
 
@@ -1118,6 +1120,7 @@ describe('GPIO and random span conversion', () => {
         maxDuration: 0,
         events: {},
         label: null,
+        channelState: ScriptChannelState.Ok,
       };
     }
 
@@ -1751,6 +1754,8 @@ function coreGpioScriptCh(enabled = true): ScriptChannel {
     maxDuration: 0,
     events: {},
     label: null,
+    // as the repository would load it: disabled when the channel is
+    channelState: scriptChannelState(ScriptChannelType.GPIO, gpioChannel),
   };
 }
 
@@ -1769,11 +1774,12 @@ function coreMaestroScriptCh(isServo: boolean, channelNumber = 4, enabled = true
     false,
     5000,
   );
+  const channelType = isServo ? ScriptChannelType.SERVO : ScriptChannelType.GPIO;
 
   return {
     id: uuid(),
     scriptId: '',
-    channelType: isServo ? ScriptChannelType.SERVO : ScriptChannelType.GPIO,
+    channelType,
     parentModuleId: coreMaestroModId,
     moduleChannelId: maestroChannel.id,
     moduleChannelType: ModuleChannelTypes.MaestroChannel,
@@ -1781,6 +1787,8 @@ function coreMaestroScriptCh(isServo: boolean, channelNumber = 4, enabled = true
     maxDuration: 0,
     events: {},
     label: null,
+    // as the repository would load it: disabled when the channel is
+    channelState: scriptChannelState(channelType, maestroChannel),
   };
 }
 
@@ -1804,6 +1812,7 @@ function domeSerialScriptCh(): ScriptChannel {
     maxDuration: 0,
     events: {},
     label: null,
+    channelState: ScriptChannelState.Ok,
   };
 }
 
@@ -1861,6 +1870,7 @@ function uartScriptCh(subType: ModuleSubType, parentModuleId: string): ScriptCha
     maxDuration: 0,
     events: {},
     label: null,
+    channelState: ScriptChannelState.Ok,
   };
 }
 
@@ -1937,6 +1947,7 @@ function generateSerialScriptChannel(scriptId: string): ScriptChannel {
     maxDuration: 3000,
     events: {},
     label: null,
+    channelState: ScriptChannelState.Ok,
   };
 
   return scriptCh;
@@ -1978,6 +1989,7 @@ function coreGenericSeriaScriptCh(scriptId: string): ScriptChannel {
     maxDuration: 3000,
     events: {},
     label: null,
+    channelState: ScriptChannelState.Ok,
   };
 
   for (let i = 0; i < 3; i++) {
@@ -2017,6 +2029,7 @@ function domeGenericSerialScriptCh(scriptId: string): ScriptChannel {
     maxDuration: 3000,
     events: {},
     label: null,
+    channelState: ScriptChannelState.Ok,
   };
 
   for (let i = 0; i < 6; i++) {
@@ -2052,6 +2065,7 @@ function domeI2cScriptCh(scriptId: string): ScriptChannel {
     maxDuration: 3000,
     events: {},
     label: null,
+    channelState: ScriptChannelState.Ok,
   };
 
   for (let i = 0; i < 6; i++) {

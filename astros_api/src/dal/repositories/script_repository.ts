@@ -40,6 +40,7 @@ import {
 } from './script_channel_label.js';
 import { generateShortId } from 'src/utility/short_id.js';
 import { calculateLengthDS, updateScriptDuration } from 'src/scripting/script_duration.js';
+import { scriptChannelState } from 'src/scripting/script_channel_state.js';
 import { ScriptChannelLabel } from 'src/models/scripts/script_channel_label.js';
 
 export class ScriptRepository {
@@ -228,12 +229,29 @@ export class ScriptRepository {
     return result;
   }
 
-  /// <summary>
-  /// Get a script by its id
-  /// </summary>
-  /// <param name="id">The id of the script to get</param>
-  /// <returns>The script</returns>
+  /**
+   * The script with its channels and events, each channel's channelState set.
+   * Throws NoResultError if a script channel's channel row is gone, so Run,
+   * Copy and the converter never act on a script whose module was deleted. A
+   * channel of a type the server doesn't load (only a hand edit makes one)
+   * still loads, as Missing, with its spans dropped.
+   */
   async getScript(id: string): Promise<Script> {
+    return this.loadScript(id, false);
+  }
+
+  /**
+   * getScript for the scripter's load (GET /api/scripts?id=): a script channel
+   * whose channel row is gone is returned rather than thrown, with
+   * channelState Missing, the placeholder moduleChannel, its stored label and
+   * its events as stored: a span is kept whatever its sub-type, unless that
+   * sub-type has no span payload. Any other read failure still throws.
+   */
+  async getScriptAllowingMissing(id: string): Promise<Script> {
+    return this.loadScript(id, true);
+  }
+
+  private async loadScript(id: string, allowMissing: boolean): Promise<Script> {
     const script = await this.db
       .selectFrom('scripts')
       .selectAll()
@@ -284,7 +302,7 @@ export class ScriptRepository {
       result.deploymentStatus[dep.location_name] = status;
     }
 
-    result.scriptChannels = await this.readScriptChannels(id);
+    result.scriptChannels = await this.readScriptChannels(id, allowMissing);
 
     // Must run after readScriptChannels — calculateLengthDS reads the events.
     // Defensive: upsertScript always stores a valid value and migration_8
@@ -453,7 +471,12 @@ export class ScriptRepository {
 
   //#region Channels Read
 
-  private async readScriptChannels(scriptId: string): Promise<Array<ScriptChannel>> {
+  // allowMissing: a script channel whose channel row is gone is returned (as
+  // Missing) rather than failing the load with NoResultError.
+  private async readScriptChannels(
+    scriptId: string,
+    allowMissing: boolean,
+  ): Promise<Array<ScriptChannel>> {
     const result = new Array<ScriptChannel>();
 
     const channels = await this.db
@@ -467,6 +490,15 @@ export class ScriptRepository {
       });
 
     for (const ch of channels) {
+      const moduleChannel = await this.readModuleChannel(
+        ch.module_channel_type,
+        ch.module_channel_id,
+      ).catch((err: unknown) => {
+        // Only a missing row; any other failure still fails the load.
+        if (allowMissing && err instanceof NoResultError) return undefined;
+        throw err;
+      });
+
       const channel: ScriptChannel = {
         id: ch.id,
         scriptId: ch.script_id,
@@ -474,40 +506,32 @@ export class ScriptRepository {
         parentModuleId: ch.parent_module_id,
         moduleChannelId: ch.module_channel_id,
         moduleChannelType: ch.module_channel_type,
-        moduleChannel: new BaseChannel('', '', '', ModuleType.none, ModuleSubType.none, false),
+        moduleChannel:
+          moduleChannel ?? new BaseChannel('', '', '', ModuleType.none, ModuleSubType.none, false),
         maxDuration: 0,
         events: {},
-        label: null,
+        label:
+          (await readScriptChannelLabel(this.db, ch.module_channel_type, ch.module_channel_id)) ??
+          labelFromColumns(ch),
+        channelState: scriptChannelState(ch.channel_type, moduleChannel),
       };
 
-      await this.configScriptChannel(channel);
-
-      channel.label =
-        (await readScriptChannelLabel(this.db, ch.module_channel_type, ch.module_channel_id)) ??
-        labelFromColumns(ch);
-
+      // A missing channel's sub-type is unknown, so the scripter's load
+      // doesn't compare its spans with one. getScript keeps comparing an
+      // unknown channel type's spans with the placeholder's (none), as it
+      // always has.
       channel.events = await this.readScriptEvents(
         scriptId,
         ch.id,
-        channel.moduleChannel.moduleSubType,
+        allowMissing && moduleChannel === undefined
+          ? undefined
+          : channel.moduleChannel.moduleSubType,
       );
 
       result.push(channel);
     }
 
     return result;
-  }
-
-  private async configScriptChannel(channel: ScriptChannel): Promise<ScriptChannel> {
-    const moduleChannel = await this.readModuleChannel(
-      channel.moduleChannelType,
-      channel.moduleChannelId,
-    );
-    if (moduleChannel !== undefined) {
-      channel.moduleChannel = moduleChannel;
-    }
-
-    return channel;
   }
 
   // undefined for an unknown channel type; a missing row throws NoResultError.
@@ -629,10 +653,13 @@ export class ScriptRepository {
 
   //#region Events Read
 
+  // channelSubType: undefined when the scripter's load couldn't read the
+  // channel (its row is gone, or its type is unknown), so a span is judged by
+  // its own sub-type alone.
   private async readScriptEvents(
     scriptId: string,
     channelId: string,
-    channelSubType: ModuleSubType,
+    channelSubType: ModuleSubType | undefined,
   ): Promise<Record<string, ScriptEvent>> {
     const result = {} as Record<string, ScriptEvent>;
 
@@ -669,7 +696,7 @@ export class ScriptRepository {
         );
         continue;
       }
-      if (endTimeDs !== null && subtype !== channelSubType) {
+      if (endTimeDs !== null && channelSubType !== undefined && subtype !== channelSubType) {
         moduleSubTypeToScriptEventTypes(subtype, evt.data, true);
         logger.warn(
           `ScriptRepository.readScriptEvents: dropping random span ${evt.id} on channel ${evt.script_channel_id} in script ${scriptId} ` +

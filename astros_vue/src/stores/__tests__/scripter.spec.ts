@@ -12,7 +12,14 @@ vi.mock('@/api/apiService', () => ({
 import apiService from '@/api/apiService';
 import { useScripterStore } from '../scripter';
 import { useLocationStore } from '../location';
-import { Location, ModuleSubType, ModuleType, ScriptChannelType, UploadStatus } from '@/enums';
+import {
+  Location,
+  ModuleSubType,
+  ModuleType,
+  ScriptChannelState,
+  ScriptChannelType,
+  UploadStatus,
+} from '@/enums';
 import type {
   ControllerLocation,
   GpioChannel,
@@ -227,6 +234,7 @@ describe('scripter store swapChannels keeps the event objects the timeline holds
       maxDuration: 0,
       events: Object.fromEntries(events.map((e) => [e.id, e])),
       label: null,
+      channelState: ScriptChannelState.Ok,
     };
   }
 
@@ -300,6 +308,14 @@ describe('scripter store swapChannels keeps the event objects the timeline holds
     expect(store.addChannel(gpioChannel.id, ScriptChannelType.GPIO).success).toBe(true);
 
     expect(store.script!.scriptChannels[0]!.label).toBeNull();
+  });
+
+  it('addChannel gives a new channel the ok state (T-034)', async () => {
+    const store = await loadStore([]);
+
+    expect(store.addChannel(gpioChannel.id, ScriptChannelType.GPIO).success).toBe(true);
+
+    expect(store.script!.scriptChannels[0]!.channelState).toBe(ScriptChannelState.Ok);
   });
 
   it("drops a swapped lane's label, which named its old channel (T-033)", async () => {

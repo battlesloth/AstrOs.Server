@@ -29,6 +29,7 @@ import {
   ScriptEvent,
   ScriptEventTypes,
   UartModule,
+  ScriptChannelState,
 } from '../models/index.js';
 
 const SERVO_SPAN: RandomMaestroEvent = {
@@ -314,6 +315,7 @@ function scriptChannel(
     maxDuration: 0,
     events: {},
     label: null,
+    channelState: ScriptChannelState.Ok,
   };
 }
 

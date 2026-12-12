@@ -86,15 +86,18 @@
 
 ## Implementation checklist
 
-- [ ] `ScriptChannelState` enum (`models/scripts/script_channel_state.ts`), exported from `models/index.ts`.
-- [ ] `scriptChannelState` (`scripting/script_channel_state.test.ts` first): each rule, a disabled switched Maestro channel, a disabled GPIO channel, UART/I2C/Kangaroo never `disabled`. Mutation: swap rules 2 and 3.
-- [ ] `ScriptChannel.channelState` (API model); `channelState: ScriptChannelState.Ok` on the typed API fixtures that build one.
-- [ ] `readScriptChannels(scriptId, allowMissing)`: one private read for both loads. It sets `channelState` from the channel it read, or from `undefined` when the row is gone (or the type is unknown, which already loads as the placeholder today and so reads as `missing`).
+- [x] `ScriptChannelState` enum (`models/scripts/script_channel_state.ts`), exported from `models/index.ts`.
+- [x] `scriptChannelState` (`scripting/script_channel_state.test.ts` first): each rule, a disabled switched Maestro channel, a disabled GPIO channel, UART/I2C/Kangaroo never `disabled`. Mutation: swap rules 2 and 3.
+- [x] `ScriptChannel.channelState` (API model); `channelState: ScriptChannelState.Ok` on the typed API fixtures that build one.
+- [x] `readScriptChannels(scriptId, allowMissing)`: one private read for both loads. It sets `channelState` from the channel it read, or from `undefined` when the row is gone (or the type is unknown, which already loads as the placeholder today and so reads as `missing`).
   - `allowMissing` tolerates `NoResultError` only. A missing channel keeps the placeholder `moduleChannel`, T-033's stored label, and its events; its spans aren't compared with a channel sub-type (`readScriptEvents` takes `undefined` for "unknown"). The strict load's comparison, an unknown type's included, is unchanged.
   - Tests first: `getScript` states on every channel; still throws `NoResultError`; `getScriptAllowingMissing` returns the missing channel (state, label, placeholder, point and span events); a non-`NoResultError` read failure still throws (mutation: tolerate every error).
-- [ ] Save ignores the request's `channelState`: nothing stores it. A test pins that a loaded `channelState` round-trips as computed, not as sent.
-- [ ] `GET /api/scripts?id=` answers from `getScriptAllowingMissing` (controller test: a deleted module's channel gives 200 and the missing channel).
-- [ ] Vue: `enums/scripts/scriptChannelState.ts`, its drift spec (`enums/__tests__/scriptChannelState.spec.ts`), `ScriptChannel.channelState`, `addChannel` sets `ScriptChannelState.Ok` (test first), fixtures.
-- [ ] Smoke test: no fixture builds a `ScriptChannel` today (checked 2026-12-12); typecheck it anyway, since it imports API models.
-- [ ] QA: `scripter-repair-wizard.md` case 2 written; walked on a fresh QA copy with the built API.
-- [ ] Verification, per-commit review, pre-push review.
+- [x] Save ignores the request's `channelState`: nothing stores it. A test pins that a loaded `channelState` round-trips as computed, not as sent.
+- [x] `GET /api/scripts?id=` answers from `getScriptAllowingMissing` (controller test: a deleted module's channel gives 200 and the missing channel).
+- [x] Vue: `enums/scripts/scriptChannelState.ts`, its drift spec (`enums/__tests__/scriptChannelState.spec.ts`), `ScriptChannel.channelState`, `addChannel` sets `ScriptChannelState.Ok` (test first), fixtures.
+- [x] Smoke test: no fixture builds a `ScriptChannel` today (checked 2026-12-12); typecheck it anyway, since it imports API models.
+- [x] QA: `scripter-repair-wizard.md` case 2 written, its expected output taken from a dry run (SQL in place of the Modules page) on a scratch copy of the QA database with the built API.
+- [ ] QA case 2 walked on a fresh QA copy with the built API.
+- [x] Per-commit review: nothing Critical. Fixed: QA case 2's Maestro steps (one select, Disabled/Servo/Output, so "switched and off" is Output then Disabled), a test for the scripter's load dropping a mismatched span on a channel it can read (mutation: `allowMissing ? undefined : …`), comment drift (an unknown type is also Missing; a span with no payload is still dropped; a browser-added lane starts ok), converter fixtures derive their state, and the Copy test ties its 500 to `NoResultError`. Backlog: a save of a missing Maestro lane drops its events' channel number.
+- [ ] Pre-push review.
+- [ ] Verification.
