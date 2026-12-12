@@ -156,6 +156,10 @@ Captured 2026-12-02 (Jeff: "capture it now, but I need to get 1.3.0 out"). Nothi
 
 ## Backlog (unscheduled candidates)
 
+From the ESP T-015 bench (2026-12-11):
+
+- **`SERVO_TEST` forwards `value` unchecked.** `servoMoveCommand` (`astros_api/src/api_server.ts:1563`) copies the WebSocket message's `channelNumber` and `value` into the serial `SERVO_TEST` as they come. A non-numeric `value` (a bench helper sent `undefined`) aborts the master: its `handleServoTest` parses with unchecked `std::stoi` (AstrOs.ESP Backlog). The UI's slider always sends a number, so only a hand-made or stale client reaches it. Validate both as integers (channel 0–23, value within the channel's limits or 0) and drop the message with a warning.
+
 From T-032's pre-push review (2026-12-10). Only dev and QA databases can hold random spans (`main` has none), so none of these can reach a released droid yet:
 
 - **An old-shape span is refused only at upload.** A tab loaded before T-032 that saves a script it loaded before the migration writes its servo spans back as `speed`/`acceleration` (script save rewrites all events), as does any span saved from its old dialog; and T-009's save checks look at structure only. The upload then skips them with `minSpeed undefined is not an integer`, and the new dialog opens them blank, with the old speed in the payload but not shown. Options: refuse a Maestro span with `speed` and no `minSpeed` at save ("this page is out of date: reload it"), and say "old shape" in the converter's skip detail.
