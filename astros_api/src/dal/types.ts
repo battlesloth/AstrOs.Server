@@ -109,6 +109,11 @@ export interface ScriptChannelsTable {
   parent_module_id: string;
   module_channel_id: string;
   module_channel_type: string;
+  // m012: the channel's label (ScriptChannelLabel). A row has a label when
+  // label_channel_name is not null; the other two can be null within one.
+  label_channel_name: string | null;
+  label_location_name: string | null;
+  label_module_name: string | null;
 }
 
 export type ScriptChannel = Selectable<ScriptChannelsTable>;

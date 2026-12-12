@@ -33,8 +33,14 @@ import {
   readUartChannel,
 } from './module_repositories/uart_repository.js';
 import { getI2cModules, readI2cChannel } from './module_repositories/i2c_repository.js';
+import {
+  labelFromColumns,
+  labelToColumns,
+  readScriptChannelLabel,
+} from './script_channel_label.js';
 import { generateShortId } from 'src/utility/short_id.js';
 import { calculateLengthDS, updateScriptDuration } from 'src/scripting/script_duration.js';
+import { ScriptChannelLabel } from 'src/models/scripts/script_channel_label.js';
 
 export class ScriptRepository {
   constructor(private readonly db: Kysely<Database>) {}
@@ -45,6 +51,7 @@ export class ScriptRepository {
     // Before calculateLengthDS, so a bad endTime is refused for what it is
     // rather than surfacing as the duration_ds NOT NULL constraint.
     const storedChannels = await this.loadAndValidateSpanChannels(script);
+    const labels = await this.labelsToSave(script);
 
     // always calculate duration on save to ensure it is up
     // to date with any changes to events or channels
@@ -81,7 +88,13 @@ export class ScriptRepository {
       await this.deleteScriptChannels(tx, script.id);
 
       for (const ch of script.scriptChannels) {
-        await this.saveScriptChannel(tx, script, ch, storedChannels.get(ch.id));
+        await this.saveScriptChannel(
+          tx,
+          script,
+          ch,
+          storedChannels.get(ch.id),
+          labels.get(ch.id) ?? null,
+        );
       }
     });
 
@@ -345,6 +358,33 @@ export class ScriptRepository {
 
   //#region Channels Create
 
+  /**
+   * Each script channel's label to save, keyed by script channel id: its
+   * channel's live label, or, where that can't be read (the channel is gone),
+   * the label already stored under the same id, or null. The request's label
+   * is never used. Reads through this.db before upsertScript's transaction, as
+   * loadAndValidateSpanChannels does.
+   */
+  private async labelsToSave(script: Script): Promise<Map<string, ScriptChannelLabel | null>> {
+    const storedRows = await this.db
+      .selectFrom('script_channels')
+      .select(['id', 'label_channel_name', 'label_location_name', 'label_module_name'])
+      .where('script_id', '=', script.id)
+      .execute()
+      .catch((err) => {
+        logger.error('ScriptRepository.labelsToSave', err);
+        throw err;
+      });
+    const stored = new Map(storedRows.map((row) => [row.id, labelFromColumns(row)]));
+
+    const result = new Map<string, ScriptChannelLabel | null>();
+    for (const ch of script.scriptChannels) {
+      const live = await readScriptChannelLabel(this.db, ch.moduleChannelType, ch.moduleChannelId);
+      result.set(ch.id, live ?? stored.get(ch.id) ?? null);
+    }
+    return result;
+  }
+
   // storedChannel: the channel as stored, loaded for validation when the
   // script channel holds a span; undefined otherwise.
   private async saveScriptChannel(
@@ -352,6 +392,7 @@ export class ScriptRepository {
     script: Script,
     ch: ScriptChannel,
     storedChannel: BaseChannel | undefined,
+    label: ScriptChannelLabel | null,
   ) {
     await tx
       .insertInto('script_channels')
@@ -362,6 +403,7 @@ export class ScriptRepository {
         parent_module_id: ch.parentModuleId,
         module_channel_id: ch.moduleChannelId,
         module_channel_type: ch.moduleChannelType,
+        ...labelToColumns(label),
       })
       .execute()
       .catch((err) => {
@@ -431,9 +473,14 @@ export class ScriptRepository {
         moduleChannel: new BaseChannel('', '', '', ModuleType.none, ModuleSubType.none, false),
         maxDuration: 0,
         events: {},
+        label: null,
       };
 
       await this.configScriptChannel(channel);
+
+      channel.label =
+        (await readScriptChannelLabel(this.db, ch.module_channel_type, ch.module_channel_id)) ??
+        labelFromColumns(ch);
 
       channel.events = await this.readScriptEvents(
         scriptId,

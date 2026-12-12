@@ -174,6 +174,7 @@ export const useScripterStore = defineStore('scripter', () => {
       moduleChannel: resource.channel,
       maxDuration: 0,
       events: {},
+      label: null,
     };
 
     script.value.scriptChannels.push(newChannel);
@@ -297,6 +298,8 @@ export const useScripterStore = defineStore('scripter', () => {
       replacement.channel.moduleSubType,
     );
     script.value!.scriptChannels[index]!.moduleChannel = replacement.channel;
+    // The label named the old channel; the API writes the new one on save.
+    script.value!.scriptChannels[index]!.label = null;
 
     script.value!.scriptChannels[index]!.events = convertEventsForChannelType(
       events,

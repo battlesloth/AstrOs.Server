@@ -42,7 +42,7 @@
   - It writes the live label for each script channel whose channel exists.
   - For a script channel whose channel is gone, it keeps the label stored under the same script channel id before the save (read before the transaction), or null.
   - It ignores the request's `label`.
-- **Read (`getScript`):** the live label when the channel exists; otherwise the stored label; otherwise null. `getScript` still throws for a missing channel row until T-034, so the stored-label branch is reached only through the repository function below.
+- **Read (`getScript`):** the live label when the channel exists; otherwise the stored label; otherwise null. `getScript` still throws for a missing channel row until T-034. Until then the stored label is read only where the channel row exists but its live label can't be (an orphan or an unknown type). (Corrected 2026-12-11, per-commit review: this said the stored label was reached only through the repository function below.)
 - **One live-label function:** `readScriptChannelLabel(db: Kysely<Database>, moduleChannelType: string, moduleChannelId: string): Promise<ScriptChannelLabel | undefined>`, in `dal/repositories/script_channel_label.ts`. It returns undefined when the channel row is gone. Save and read both use it. The migration has its own frozen SQL for the same table.
 - The label never changes conversion, upload or the timeline.
 
@@ -94,7 +94,7 @@ The migration is the only stateful part.
 | Condition | Response |
 |---|---|
 | A crash during the backfill | One transaction: every row is left in the old state or in the new one. Kysely's migrator records `m012` only after `up` returns. |
-| A crash between the commit and Kysely's migration record | `up` re-runs on the next boot. The `ADD COLUMN` steps must be skipped when the column already exists (read `PRAGMA table_info`), and the backfill skips rows that already have a label. |
+| A crash between the commit and Kysely's migration record | `up` re-runs on the next boot. The `ADD COLUMN` steps must be skipped when the column already exists (Kysely's `db.introspection.getTables()`), and the backfill skips rows that already have a label. |
 | An unknown `module_channel_type`, or a module or location row that is gone | Leave that row's label null and name it in the one `warn`. Never fail the migration: a failed migration restores the backup and leaves the server read-only (T-016). |
 | A channel that is gone (a module deleted before 1.4.0) | Leave its label null with no warning: this is the expected fallback case. |
 | A database written by a newer server | T-006's check refuses it before any migration runs. |
@@ -107,10 +107,16 @@ Builder's choices (2026-12-11, at the start of work):
 - `m012` adds each column only when it's missing, then backfills in one transaction: Kysely runs SQLite migrations without a transaction (m010's header), so a crash can leave the columns added and the migration unrecorded.
 - A stored `label_location_name` that isn't body, core or dome reads back as null.
 
-- [ ] RED → GREEN: `readScriptChannelLabel` for each `module_channel_type`; undefined for a gone channel, an orphaned one and an unknown type
-- [ ] RED → GREEN: `m012` adds the columns and backfills each type (matching `readScriptChannelLabel`); a gone channel stays null with no warning; an orphan or unknown type stays null and is named in the one warning; an existing label is kept; a second `up` changes nothing; registered, and `database.test.ts` passes
-- [ ] RED → GREEN: save writes the live label, ignores the request's, and keeps the stored one for a gone channel; `getScript` returns the live label after a rename; copy
-- [ ] Vue: the mirror and the field; `addChannel` sets `label: null`. Smoke typecheck
-- [ ] QA: `.docs/qa/scripter-repair-wizard.md` with case 1
-- [ ] Pre-commit: API, Vue and smoke gates; per-commit review
+- [x] RED → GREEN: `readScriptChannelLabel` for each `module_channel_type`; undefined for a gone channel, an orphaned one and an unknown type
+- [x] RED → GREEN: `m012` adds the columns and backfills each type (matching `readScriptChannelLabel`); a gone channel stays null with no warning; an orphan or unknown type stays null and is named in the one warning; an existing label is kept; a second `up` changes nothing; registered, and `database.test.ts` passes
+- [x] RED → GREEN: save writes the live label, ignores the request's, and keeps the stored one for a gone channel; `getScript` returns the live label after a rename; copy
+- [x] Vue: the mirror and the field; `addChannel` sets `label: null`. Smoke typecheck
+- [x] QA: `.docs/qa/scripter-repair-wizard.md` with case 1
+- [x] Mutations, each caught: m012 dropping the Kangaroo backfill; m012 overwriting an existing label; save taking the request's label; save dropping the stored fallback
+- [x] Pre-commit: API, Vue and smoke gates; per-commit review (2026-12-11): nothing Critical.
+  - Fixed (Important): on a database that hasn't run m012 (the server opens one read-only after a failed backup or a failed migration restored), the label columns read as `undefined`, and `labelFromColumns` built `{ locationName: null }` with no `channelName`. It now treats a missing column as no label; test on an m011 database.
+  - Fixed: a stored location name that isn't body, core or dome reads as null, now pinned by a test (the cast mutation survived before). A swap in the scripter drops the lane's label, which named its old channel (the API writes the new one on save).
+  - Fixed: QA case 1 lists the serial rows, and step 4 saves `Short B` again after the rename back. Comments: `types.ts` (a label needs only `label_channel_name`), both `ScriptChannel.label` comments ("from the module tables"), the Failure-mode inventory's column check, the Contract's claim about when the stored label is read.
+  - For Jeff: the stored-label fallback matches the script channel id only. A stale tab that repoints a lane at another channel that is also gone would keep the old channel's label. Matching the stored row's `module_channel_type` and `module_channel_id` as well would close it, but it changes the Contract's "stored under the same script channel id".
+  - Seen: a flaky `chunk_streamer.test.ts` end-timeout timer test failed once under full-suite load (passed 5/5 alone and in the next full run; this diff doesn't touch `src/firmware`).
 - [ ] Pre-push `/pr-review-toolkit:review-pr`; by-hand Verification (QA case 1)

@@ -226,6 +226,7 @@ describe('scripter store swapChannels keeps the event objects the timeline holds
       moduleChannel: channel,
       maxDuration: 0,
       events: Object.fromEntries(events.map((e) => [e.id, e])),
+      label: null,
     };
   }
 
@@ -291,6 +292,25 @@ describe('scripter store swapChannels keeps the event objects the timeline holds
     setActivePinia(createPinia());
     apiGet.mockReset();
     apiPut.mockReset();
+  });
+
+  it('addChannel gives a new channel no label: the next save writes the live one (T-033)', async () => {
+    const store = await loadStore([]);
+
+    expect(store.addChannel(gpioChannel.id, ScriptChannelType.GPIO).success).toBe(true);
+
+    expect(store.script!.scriptChannels[0]!.label).toBeNull();
+  });
+
+  it("drops a swapped lane's label, which named its old channel (T-033)", async () => {
+    const loaded = lane('lane-a', 'gpio-mod', gpioChannel, 'GpioChannel', []);
+    loaded.label = { channelName: 'QA gpio', locationName: Location.BODY, moduleName: null };
+    const store = await loadStore([loaded]);
+
+    expect(store.swapChannels('gpio-ch', 'relay-ch', ScriptChannelType.GPIO).success).toBe(true);
+
+    expect(store.script!.scriptChannels[0]!.moduleChannelId).toBe('relay-ch');
+    expect(store.script!.scriptChannels[0]!.label).toBeNull();
   });
 
   it('rewrites the held objects when a lane swaps to an unused channel', async () => {
