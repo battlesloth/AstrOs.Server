@@ -22,12 +22,12 @@
   ```ts
   export interface ScriptChannelLabel {
     channelName: string;               // the name the scripter shows for the channel
-    locationName: LocationName | null; // 'body' | 'core' | 'dome'; null if its location row is gone
+    locationName: LocationName | null; // 'body' | 'core' | 'dome'; null if the location's name is none of those
     moduleName: string | null;         // the UART or I2C module's name; null for a GPIO channel
   }
   ```
 
-  The columns map to the fields one to one.
+  The columns map to the fields one to one. A label needs every row its line below reads: the channel, and where named, its module and location. With one of them missing there is no label (amended 2026-12-11 at the start of work: the comment above said a missing location row gives a null `locationName`, while the migration bullet leaves the whole label null; every parent link cascades on delete since migration 6, so only a hand edit with foreign keys off can orphan a channel).
 
   | `module_channel_type` | `channelName` | `locationName` from | `moduleName` |
   |---|---|---|---|
@@ -101,4 +101,16 @@ The migration is the only stateful part.
 
 ## Implementation checklist
 
-<!-- Added when work starts. -->
+Builder's choices (2026-12-11, at the start of work):
+
+- One label rule for the migration and `readScriptChannelLabel` (Contract amended above). `readScriptChannelLabel` returns undefined for a gone channel, an orphaned one and an unknown `module_channel_type` alike; the migration tells them apart only to decide whether to warn.
+- `m012` adds each column only when it's missing, then backfills in one transaction: Kysely runs SQLite migrations without a transaction (m010's header), so a crash can leave the columns added and the migration unrecorded.
+- A stored `label_location_name` that isn't body, core or dome reads back as null.
+
+- [ ] RED → GREEN: `readScriptChannelLabel` for each `module_channel_type`; undefined for a gone channel, an orphaned one and an unknown type
+- [ ] RED → GREEN: `m012` adds the columns and backfills each type (matching `readScriptChannelLabel`); a gone channel stays null with no warning; an orphan or unknown type stays null and is named in the one warning; an existing label is kept; a second `up` changes nothing; registered, and `database.test.ts` passes
+- [ ] RED → GREEN: save writes the live label, ignores the request's, and keeps the stored one for a gone channel; `getScript` returns the live label after a rename; copy
+- [ ] Vue: the mirror and the field; `addChannel` sets `label: null`. Smoke typecheck
+- [ ] QA: `.docs/qa/scripter-repair-wizard.md` with case 1
+- [ ] Pre-commit: API, Vue and smoke gates; per-commit review
+- [ ] Pre-push `/pr-review-toolkit:review-pr`; by-hand Verification (QA case 1)
