@@ -1,6 +1,7 @@
 import { ScriptChannelType } from 'src/models/enums.js';
 import { ModuleChannelType } from 'src/models/control_module/base_channel.js';
 import { ScriptEvent } from './script_event.js';
+import { ScriptChannelLabel } from './script_channel_label.js';
 
 export interface ScriptChannel {
   id: string;
@@ -12,4 +13,8 @@ export interface ScriptChannel {
   moduleChannel: ModuleChannelType;
   maxDuration: number;
   events: Record<string, ScriptEvent>;
+  // Live where it can be read, otherwise as last saved (T-033). A save writes
+  // the live label, or keeps the stored one where the live one can't be read;
+  // it ignores the request's.
+  label: ScriptChannelLabel | null;
 }

@@ -202,6 +202,7 @@ describe('Script Repository', () => {
       moduleChannel: gpioChannel,
       maxDuration: 0,
       events: {},
+      label: null,
     };
 
     script.scriptChannels.push(scriptChannel);
@@ -266,6 +267,7 @@ describe('Script Repository', () => {
       moduleChannel: gpioChannel,
       maxDuration: 0,
       events: {},
+      label: null,
     };
 
     script.scriptChannels.push(scriptChannel);
@@ -353,6 +355,7 @@ describe('Script Repository', () => {
       moduleChannel: maestroChannel,
       maxDuration: 0,
       events: {},
+      label: null,
     };
 
     script.scriptChannels.push(scriptChannel);
@@ -402,6 +405,7 @@ describe('Script Repository', () => {
       moduleChannel: gpioChannel,
       maxDuration: 0,
       events: {},
+      label: null,
     };
 
     const scriptEvent: ScriptEvent = {
@@ -504,6 +508,7 @@ describe('Script Repository', () => {
       moduleChannel: maestroChannel,
       maxDuration: 0,
       events: {},
+      label: null,
     };
 
     const maestroEvent = {
@@ -588,6 +593,7 @@ describe('Script Repository', () => {
       moduleChannel: uartChannel,
       maxDuration: 0,
       events: {},
+      label: null,
     };
 
     script.scriptChannels.push(scriptChannel);
@@ -656,6 +662,7 @@ describe('Script Repository', () => {
       moduleChannel: uartChannel,
       maxDuration: 0,
       events: {},
+      label: null,
     };
 
     // Create HCR commands
@@ -1082,6 +1089,7 @@ describe('Script Repository', () => {
             event: { setHigh: true } as GpioEvent,
           },
         },
+        label: null,
       };
       scriptChannel.events[eventId].scriptChannel = scriptChannel.id;
 
@@ -1314,6 +1322,7 @@ describe('Script Repository', () => {
         moduleChannel: channel,
         maxDuration: 0,
         events: {},
+        label: null,
       };
     }
 
@@ -1338,6 +1347,7 @@ describe('Script Repository', () => {
         moduleChannel: channel,
         maxDuration: 0,
         events: {},
+        label: null,
       };
       const payload: RandomMaestroEvent = {
         channel: -1,
@@ -1604,6 +1614,7 @@ describe('Script Repository', () => {
         moduleChannel: channel,
         maxDuration: 0,
         events: {},
+        label: null,
       };
     }
 
@@ -2162,6 +2173,7 @@ describe('Script Repository', () => {
           moduleChannel: staleCopy,
           maxDuration: 0,
           events: {},
+          label: null,
         };
         const span: ScriptEvent = {
           id: uuid(),
@@ -2220,6 +2232,7 @@ describe('Script Repository', () => {
           moduleChannel: channel,
           maxDuration: 0,
           events: {},
+          label: null,
         };
         const span: ScriptEvent = {
           id: uuid(),
@@ -2333,6 +2346,7 @@ describe('Script Repository', () => {
           moduleChannel: new BaseChannel('', '', '', ModuleType.none, ModuleSubType.none, false),
           maxDuration: 0,
           events: {},
+          label: null,
         };
       }
 
@@ -2464,6 +2478,7 @@ describe('Script Repository', () => {
           moduleChannel: placeholder,
           maxDuration: 0,
           events: {},
+          label: null,
         };
         const i2cChannel: ScriptChannel = {
           ...kangarooChannel,

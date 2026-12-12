@@ -150,6 +150,7 @@ function script(): Script {
         moduleChannel: servoChannel,
         maxDuration: 0,
         events: { 'span-1': storedSpan() },
+        label: null,
       },
       {
         id: 'ch-2',
@@ -161,6 +162,7 @@ function script(): Script {
         moduleChannel: gpioChannel,
         maxDuration: 0,
         events: { 'span-2': storedGpioSpan() },
+        label: null,
       },
     ],
     durationDS: 150,

@@ -15,6 +15,7 @@
   - **Remove** drops the channel and its events.
   - The wizard collects choices, and **Apply** makes them all at once (Jeff, 2026-12-11). They stay unsaved until Save.
 - **Needs:** T-034 (`channelState` on each script channel).
+- **From T-033's pre-push review:** `label` is part of the store's `editableSnapshot`, so clearing it (a swap does, and `applyRepairs` does on a reassigned lane) counts as an edit. The API ignores the client's label, so leaving it out of the snapshot would change nothing on save; decide here whether it belongs there.
 
 ## Contract (pinned — do not change)
 

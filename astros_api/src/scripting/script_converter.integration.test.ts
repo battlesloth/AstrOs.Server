@@ -313,6 +313,7 @@ function scriptChannel(
     moduleChannel,
     maxDuration: 0,
     events: {},
+    label: null,
   };
 }
 

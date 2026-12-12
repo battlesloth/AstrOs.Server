@@ -129,6 +129,7 @@ function generateSerialScriptChannel(scriptId: string): ScriptChannel {
     moduleChannel: uartChannel,
     maxDuration: 3000,
     events: {},
+    label: null,
   };
 
   return scriptCh;
@@ -164,6 +165,7 @@ function generateGpioScriptChannel(scriptId: string): ScriptChannel {
     moduleChannel: gpioChannel,
     maxDuration: 3000,
     events: {},
+    label: null,
   };
 }
 
