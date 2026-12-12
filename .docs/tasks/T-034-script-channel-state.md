@@ -86,4 +86,15 @@
 
 ## Implementation checklist
 
-<!-- Added when work starts. -->
+- [ ] `ScriptChannelState` enum (`models/scripts/script_channel_state.ts`), exported from `models/index.ts`.
+- [ ] `scriptChannelState` (`scripting/script_channel_state.test.ts` first): each rule, a disabled switched Maestro channel, a disabled GPIO channel, UART/I2C/Kangaroo never `disabled`. Mutation: swap rules 2 and 3.
+- [ ] `ScriptChannel.channelState` (API model); `channelState: ScriptChannelState.Ok` on the typed API fixtures that build one.
+- [ ] `readScriptChannels(scriptId, allowMissing)`: one private read for both loads. It sets `channelState` from the channel it read, or from `undefined` when the row is gone (or the type is unknown, which already loads as the placeholder today and so reads as `missing`).
+  - `allowMissing` tolerates `NoResultError` only. A missing channel keeps the placeholder `moduleChannel`, T-033's stored label, and its events; its spans aren't compared with a channel sub-type (`readScriptEvents` takes `undefined` for "unknown"). The strict load's comparison, an unknown type's included, is unchanged.
+  - Tests first: `getScript` states on every channel; still throws `NoResultError`; `getScriptAllowingMissing` returns the missing channel (state, label, placeholder, point and span events); a non-`NoResultError` read failure still throws (mutation: tolerate every error).
+- [ ] Save ignores the request's `channelState`: nothing stores it. A test pins that a loaded `channelState` round-trips as computed, not as sent.
+- [ ] `GET /api/scripts?id=` answers from `getScriptAllowingMissing` (controller test: a deleted module's channel gives 200 and the missing channel).
+- [ ] Vue: `enums/scripts/scriptChannelState.ts`, its drift spec (`enums/__tests__/scriptChannelState.spec.ts`), `ScriptChannel.channelState`, `addChannel` sets `ScriptChannelState.Ok` (test first), fixtures.
+- [ ] Smoke test: no fixture builds a `ScriptChannel` today (checked 2026-12-12); typecheck it anyway, since it imports API models.
+- [ ] QA: `scripter-repair-wizard.md` case 2 written; walked on a fresh QA copy with the built API.
+- [ ] Verification, per-commit review, pre-push review.
