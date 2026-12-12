@@ -158,6 +158,7 @@ Captured 2026-12-02 (Jeff: "capture it now, but I need to get 1.3.0 out"). Nothi
 
 From the scripter repair wizard's seam session (2026-12-11):
 
+- **A stale tab can save a lane under its old channel's label (T-033 review; Jeff, 2026-12-11: keep the Contract).** Save keeps the stored label of a script channel whose channel is gone, matched by script channel id only. A tab loaded while module B existed, with B then deleted elsewhere, that swaps a lane from A to B and saves stores the lane pointing at B but labelled A, so the wizard would name the wrong channel. Requiring the stored row's `module_channel_type` and `module_channel_id` to match as well closes it.
 - **Remote triggers run a script that needs repair.** T-038 disables the Scripts page's Run for a flagged script, but AstrOs.Screen, the mobile remote and a playlist's run still trigger it, and the controllers play their stored copy: a type-changed channel's servo moves go to what is now a digital output, and a disabled Maestro channel's moves are dropped (AstrOs.ESP T-015). Options: refuse at the animation queue (`runScript`, the remote routes) for a script whose `needsRepair` is true, with a log line; or warn on the remote config pages.
 
 From the ESP T-015 bench (2026-12-11):
