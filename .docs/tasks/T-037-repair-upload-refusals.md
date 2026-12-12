@@ -1,0 +1,76 @@
+# T-037: Refuse an upload that needs repair, and points on a disabled Maestro channel
+
+<!-- File: .docs/tasks/T-037-repair-upload-refusals.md. Branch: feature/T-037-repair-upload-refusals, off the project branch feature/scripter-repair-wizard (PR --base feature/scripter-repair-wizard). PR title: "T-037: Refuse an upload that needs repair, and points on a disabled Maestro channel". -->
+
+## Context
+
+- **Project:** the 1.4.0 scripter repair wizard, fifth of six. PLAN.md § Scripter repair wizard, the "A deleted module gets its own upload message" item; spec § Decisions (2026-12-02, the follow-up, and 2026-12-11).
+- **Today, a deleted module.** `convertScript` loads through `getScript`, which throws for the missing channel row. The refusal is then `SCRIPT_CONVERSION_FAILED`, with the toast "it couldn't be prepared. Check the server log" (QA `scripts-page.md` case 20 pins it). The Modules page can't fix a deleted module, but opening the script now can. So the message should say "open the script to fix it" (Jeff, 2026-12-02).
+- **Today, a type-changed channel.** Its upload isn't refused at all (checked 2026-12-05). `convertMaestroEvent` has no servo/digital branch, so a servo move goes to a digital output, and a digital on/off (saved as 2500 or 500, speed 0) goes out as a servo move. Its refusal says the same as a deleted module's (Jeff, 2026-12-11: fixing the script is the correct action).
+- **Today, a disabled Maestro channel.** Its points are sent, and since AstrOs.ESP T-015 (ESP v1.3.0) the firmware ignores them. The script then plays without those moves, which is the partial play T-026 forbids. "Disabled" means "never moves" (Jeff, 2026-12-11). The server refuses such points as it does a disabled GPIO channel's (T-026), with the same "check the Modules page" message. Its spans are already skipped as `SPAN_CHANNEL_NOT_FOUND` (`script_converter.ts`, the `!maestroChannel.enabled` check); that is unchanged.
+- **`SpanSkipReason` gets no new code** (seam session). A missing or type-changed channel refuses the whole upload, so its spans never reach the span path.
+- **Needs:** T-034 (`getScriptAllowingMissing`, `channelState`). It comes after the wizard (Jeff), whose existence the new message relies on.
+
+## Contract (pinned — do not change)
+
+- **`ScriptUploadProblem`** (`astros_api/src/scripting/script_upload_problem.ts`; append only) gains:
+
+  | Code | When |
+  |---|---|
+  | `SCRIPT_CHANNEL_NEEDS_REPAIR` (`ChannelNeedsRepair`) | a script channel whose `channelState` is `missing` or `typeChanged` |
+
+  It is one channel-level problem per such channel (`eventId: null`, `scriptChannelId` set), whatever the channel holds: points, spans, or nothing.
+- **`convertScript`:**
+  - It loads with `getScriptAllowingMissing`.
+  - For each `missing` or `typeChanged` channel, it records `SCRIPT_CHANNEL_NEEDS_REPAIR` and converts none of that channel's events.
+  - The rest converts as before. Any problem refuses the whole upload: T-026's 422 with nothing posted.
+- **A point event on a `disabled` Maestro channel** is one `SCRIPT_CHANNEL_UNAVAILABLE` per event, as for a disabled GPIO channel's point (T-026). A `disabled` channel with no point events doesn't refuse the upload.
+- **`SCRIPT_CONVERSION_FAILED`** keeps its other sites: a read failure other than a missing row, a module with no location id, or a throw.
+- **Vue:**
+  - The enum mirror gains the code, and the drift spec passes.
+  - `useUploadRefusal` groups it, and both callers (`ScriptsView.vue`, `AstrosScriptTestModal.vue`) show, for 10 s, `upload_refused_repair`: "Script not uploaded: {count} channel(s) were deleted or changed type. Open the script to fix it". It shows once per refusal with a count above 0, beside T-026's other toasts.
+- **Unchanged:** Run and Copy keep `getScript` (T-038 blocks Run in the UI). `SpanSkipReason` is unchanged.
+
+## Task
+
+- **API, TDD:**
+  - The code; the converter's load and its two new problem sites.
+  - Update both enum comments: the "1.4.0 plans its own code" text, and `ChannelUnavailable`'s list, which now includes a disabled Maestro channel.
+- **Tests:**
+  - Each new site in `script_converter.test.ts`.
+  - A deleted Maestro module and a switched Maestro channel, through the real repository (`script_converter.integration.test.ts`); T-026's deleted-module test changes from `SCRIPT_CONVERSION_FAILED` to the new code.
+  - The route's 422 (`api_server.script_upload.test.ts`).
+- **Vue:** the mirror, the grouping, the i18n key and both callers' toasts, with specs.
+- **QA:**
+  - `scripts-page.md` case 20 (a deleted module) now expects the repair toast and the new code.
+  - A new case for a type-changed channel, and one for a point on a disabled Maestro channel (the channel toast).
+  - `scripter-script-test.md`: none needed. After the wizard, the scripter can't hold a broken channel at upload.
+
+## Acceptance criteria
+
+- [ ] A `missing` and a `typeChanged` channel each record one `SCRIPT_CHANNEL_NEEDS_REPAIR` with its script channel id, even with no events, and convert none of their events.
+  - Mutation: convert a type-changed channel's events.
+- [ ] A point on a `disabled` Maestro channel records `SCRIPT_CHANNEL_UNAVAILABLE` with its event id. A disabled channel with only spans, or none, uploads (its spans skipped as before).
+  - Mutation: drop the Maestro `enabled` check on points.
+- [ ] A deleted module's upload answers 422 with the new code, not `SCRIPT_CONVERSION_FAILED`, through the real repository.
+- [ ] Vue shows the repair toast only when its count is above 0, on both callers. The drift spec passes.
+- [ ] QA plans updated.
+
+## Out of scope
+
+- Run, Copy, the badge: T-038.
+- `convertCommand` (the scripter's channel Test). The slider still moves a disabled channel (Jeff, 2026-12-11: scripts only).
+- A location with no controller, and a partial deployment's Run: PLAN.md § 1.4.0, "Every controller or none".
+- `SERVO_TEST` validation (PLAN.md Backlog).
+
+## Verification
+
+- `cd astros_api && npx vitest run`; `npm run prettier:write && npm run lint:fix`; `npm run build`; smoke `npm run typecheck`.
+- `cd astros_vue && npx vitest run`; `npm run format && npm run lint`; `npm run build`.
+- **Bench, with Jeff:** the built API on a fresh copy of the QA database, with a board on ESP v1.3.0 (or `develop` with T-015).
+  - Each new QA case: the toast, a 422 with the code, and no new `Saved /sdcard/scripts/<id>` on the ESP console.
+  - Restored, the script uploads and plays whole.
+
+## Implementation checklist
+
+<!-- Added when work starts. -->

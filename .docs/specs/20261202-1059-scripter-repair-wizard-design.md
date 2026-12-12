@@ -1,6 +1,6 @@
 # Scripter repair wizard — design (1.4.0)
 
-Status: **captured 2026-12-02, parked for 1.4.0** (Jeff: "let's capture it now, but I need to get 1.3.0 out"). Scheduled after T-025. A builder check ran on 2026-12-02, and Jeff's answers to it are under Decisions; the open questions were settled at the 1.4.0 sizing, 2026-12-11, except the builder's call on the wire shape. Before implementing, run a seam-discovery session to split this into task files (CLAUDE.md, project tier), and settle the open questions at the end.
+Status: **split into tasks T-033–T-038, 2026-12-11** (seam session; Jeff approved the split and the wire shape). Captured 2026-12-02 (Jeff: "let's capture it now, but I need to get 1.3.0 out"). A builder check ran on 2026-12-02, and Jeff's answers to it are under Decisions; his open questions were settled at the 1.4.0 sizing, 2026-12-11, and the wire shape at the seam session (§ Seam session, below). The tasks ride the project branch `feature/scripter-repair-wizard` (PLAN.md § Scripter repair wizard).
 
 ## Intent
 
@@ -100,6 +100,23 @@ Text sketch (look to be settled with the build):
 - **Components:** one component per folder, named `Astros<Domain><Type>` (memory).
 - **Spans:** they stay best-effort (T-010). A reassigned channel's spans convert through T-025.
 
-## Open questions (settle at 1.4.0 planning; Jeff's are all settled, 2026-12-11)
+## Open questions
 
-- **Wire shape** of a channel's state (`disabled` / `missing` / `typeChanged`) from the server, and whether resources should include disabled channels flagged rather than skip them. The builder's call, not Jeff's. Leaning: the API works out each channel's state with one function that the scripter's load and the upload's refusal share, and sends it with the script; the browser only shows it.
+None. The last one, the wire shape, was settled at the seam session (below).
+
+## Seam session (2026-12-11; Jeff approved the split and the wire shape)
+
+- **Wire shape (my call, approved):** the API works out each script channel's state in one pure function, `scriptChannelState`: `ok`, `disabled`, `missing` or `typeChanged`. It sends the state on every script channel, with a label. The scripter's load, the upload's refusal and the Scripts page's badge all use that function, and the browser only shows its result. Working the state out in the browser was rejected: the badge and the upload need the server's copy anyway, so it would put one rule in two languages.
+  - A Maestro channel that is both disabled and switched servo↔digital is `typeChanged`: re-enabling it wouldn't fix the script.
+  - Only GPIO and Maestro channels can be `disabled`. A UART or I2C module's channel can only be `missing`.
+- **Resources still skip disabled channels.** The scripter's channel list keeps leaving them out, so they are never offered as a target. A broken channel is set aside at load, and the wizard repairs it before the timeline is built.
+- **The label is live where it can be.** A script channel whose channel still exists is sent with its current name, location and module name. A missing one is sent with the label saved at its last save, or none. Save writes the label from the stored rows, not from the request. A missing channel saved again keeps the label it had.
+- **Run is blocked on a flagged script** (Jeff approved, 2026-12-11): Run plays the controllers' stored copy, and for a type-changed channel that sends servo moves to what is now a digital output. The Scripts page's Run is disabled for a script that needs repair. Remote triggers (the Screen, the mobile remote, playlists) are unchanged: PLAN.md Backlog.
+- **`SpanSkipReason` needs no new code:** a missing or type-changed channel refuses the whole upload, so its spans never reach the span path.
+- **Tasks**, each a PR into the project branch, in this order:
+  1. **T-033** — save a label on each script channel (migration `m012`, backfill, written on save; API).
+  2. **T-034** — each script channel's state, and a scripter load that tolerates missing channels (API, both models).
+  3. **T-035** — the scripter store opens a broken script and applies repair choices (Vue).
+  4. **T-036** — the wizard component, shown before the timeline (Vue).
+  5. **T-037** — upload refusals for a channel that needs repair, and for points on a disabled Maestro channel (API, Vue).
+  6. **T-038** — the Scripts page's repair badge, the playlist warning, and Run blocked (API, Vue).

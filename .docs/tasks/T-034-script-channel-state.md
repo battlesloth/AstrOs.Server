@@ -1,0 +1,89 @@
+# T-034: Send each script channel's state, and load a script whose channels are missing
+
+<!-- File: .docs/tasks/T-034-script-channel-state.md. Branch: feature/T-034-script-channel-state, off the project branch feature/scripter-repair-wizard (PR --base feature/scripter-repair-wizard). PR title: "T-034: Send each script channel's state, and load a script whose channels are missing". -->
+
+## Context
+
+- **Project:** the 1.4.0 scripter repair wizard, second of six (PLAN.md § Scripter repair wizard; spec § Seam session).
+- **Why:** the scripter can't open a script whose channel is disabled, missing or switched servo↔digital (spec § How it works today).
+  - **Missing:** `getScript` throws `NoResultError`. Each `read*Channel` uses `executeTakeFirstOrThrow`, and `readScriptChannels` calls them through `configScriptChannel`.
+  - **Disabled or type-changed:** the load succeeds, and the browser then crashes in `setChannelAvailability`. That crash is T-035's.
+- **Wire shape (seam session, approved):** the API works out each script channel's state in one pure function and sends it with the script. The scripter's load, the upload's refusal (T-037) and the badge (T-038) all use it.
+- **Only the scripter's load tolerates a missing channel** (spec § My calls). Run and Copy keep the strict `getScript`, which still throws, so Run can't play a broken script and Copy can't duplicate one. The converter also keeps it until T-037.
+- **Needs:** T-033 (the stored label, returned for a missing channel).
+
+## Contract (pinned — do not change)
+
+- **`ScriptChannelState`**, a string enum in `astros_api/src/models/scripts/script_channel_state.ts`. Its values are wire codes, append only:
+
+  ```ts
+  export enum ScriptChannelState {
+    Ok = 'ok',
+    Disabled = 'disabled',
+    Missing = 'missing',
+    TypeChanged = 'typeChanged',
+  }
+  ```
+
+  Vue mirrors it in `astros_vue/src/enums/scripts/scriptChannelState.ts`, with a drift spec that reads the API source (T-026's pattern for `ScriptUploadProblem`).
+- **`scriptChannelState(channelType: ScriptChannelType, moduleChannel: BaseChannel | undefined): ScriptChannelState`**, a pure function in `astros_api/src/scripting/script_channel_state.ts`. The first rule that matches wins:
+  1. `moduleChannel` is undefined (the channel row is gone) → `Missing`.
+  2. A `MaestroChannel` whose `isServo` disagrees with `channelType` (`SERVO` means servo; `GPIO` means digital) → `TypeChanged`. A channel that is also disabled is `TypeChanged`: re-enabling it wouldn't fix the script.
+  3. A `GpioChannel` or `MaestroChannel` whose `enabled` is false → `Disabled`.
+  4. Otherwise → `Ok`. A UART or I2C channel is never `Disabled`.
+- **`ScriptChannel.channelState: ScriptChannelState`**, in both models. A save ignores it in the request.
+- **`ScriptRepository.getScript(id)`:** it still throws `NoResultError` for a missing channel row (Run, Copy and, until T-037, the converter). It now sets `channelState` on every channel it returns.
+- **`ScriptRepository.getScriptAllowingMissing(id): Promise<Script>`** is the same load, except that a channel whose row is gone is returned rather than thrown:
+  - `channelState: 'missing'` and T-033's stored label (or null).
+  - `moduleChannel`: the placeholder `readScriptChannels` already builds (`new BaseChannel('', '', '', ModuleType.none, ModuleSubType.none, false)`).
+  - Its events as stored. A span is judged by its own sub-type: `supportsRandomSpan` still applies, but it isn't compared with the channel's sub-type, which is unknown.
+  - Only `NoResultError` is tolerated. Any other read failure still throws.
+- **`GET /api/scripts?id=`** (`scripts_controller.ts` `getScript`) answers from `getScriptAllowingMissing`. Its only caller is the scripter's `loadScripterData`.
+
+## Task
+
+- **API:**
+  - The enum and the function, TDD.
+  - Set `channelState` in `readScriptChannels`, for both loads.
+  - `getScriptAllowingMissing`, sharing the channel read with `getScript` (one private read that takes a "tolerate missing" flag).
+  - Switch the route.
+- **Vue:** the enum mirror, its drift spec, and the field on `ScriptChannel`.
+  - Until T-035, opening a broken script still fails in the browser.
+  - A new script (`createNewScript`) has no channels. `addChannel` sets `channelState: 'ok'`.
+- **Smoke test:** add `channelState: 'ok'` (as the enum) to any fixture that builds a `ScriptChannel`.
+- **QA:** `scripter-repair-wizard.md` case 2, the API's view of each state. Call `GET /api/scripts?id=` (curl with a minted JWT, `reference_bench_api_curl`) on a QA script after each change:
+  - disable a GPIO channel;
+  - disable a Maestro channel;
+  - switch a Maestro channel servo↔digital;
+  - delete a Maestro module.
+
+  Expected: `channelState` and the label for each channel.
+
+## Acceptance criteria
+
+- [ ] `scriptChannelState` returns each state for each case in its rule list, including a disabled, switched Maestro channel (`typeChanged`), a disabled GPIO channel, and a UART channel (never `disabled`).
+  - Mutation: swap rules 2 and 3.
+- [ ] `getScript` sets `channelState` on every channel and still throws `NoResultError` for a missing row.
+- [ ] `getScriptAllowingMissing` returns a missing channel with `channelState: 'missing'`, its stored label, the placeholder `moduleChannel`, and its point and span events.
+  - A non-`NoResultError` read failure still throws. Mutation: tolerate every error.
+- [ ] The route answers a script with a deleted module's channel with 200 and the missing channel.
+- [ ] Vue's mirror matches the API (drift spec), and `addChannel` sets `channelState: 'ok'`.
+- [ ] QA case 2 written.
+
+## Out of scope
+
+- Opening a broken script in the scripter, and repairing it: T-035 and T-036.
+- The converter's load and the upload's refusals: T-037. The converter keeps `getScript` here.
+- `needsRepair` on the script list: T-038.
+- Run and Copy: unchanged. They keep the strict load.
+
+## Verification
+
+- `cd astros_api && npx vitest run`; `npm run prettier:write && npm run lint:fix`; `npm run build`.
+- `cd astros_vue && npx vitest run`; `npm run format && npm run lint`; `npm run build`.
+- `cd astros_smoke_test && npm run prettier:write && npm run lint:fix && npm run typecheck`.
+- **By hand:** QA case 2 on a fresh copy of the QA database with the built API.
+
+## Implementation checklist
+
+<!-- Added when work starts. -->

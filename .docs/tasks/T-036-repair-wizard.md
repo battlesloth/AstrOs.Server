@@ -1,0 +1,85 @@
+# T-036: Show the repair wizard before the timeline when a script has broken channels
+
+<!-- File: .docs/tasks/T-036-repair-wizard.md. Branch: feature/T-036-repair-wizard, off the project branch feature/scripter-repair-wizard (PR --base feature/scripter-repair-wizard). PR title: "T-036: Show the repair wizard before the timeline when a script has broken channels". -->
+
+## Context
+
+- **Project:** the 1.4.0 scripter repair wizard, fourth of six (PLAN.md § Scripter repair wizard). The spec's § What each step offers, § Decisions (2026-12-02 and 2026-12-11) and § Constraints are this task's requirements. Read them whole.
+- **Why:** a script stops opening when the hardware it was built for changes underneath it. The user can then fix only the module config, not the script. The wizard turns that dead end into a guided repair: open the script, see what broke, fix each channel, carry on.
+- **The look is settled with the build** (spec: "look to be settled with the build"). Jeff is often away from his desk, so the mockup goes up as a claude.ai artifact.
+- **Needs:** T-035 (`brokenChannels`, `repairTargets`, `applyRepairs`, `RepairChoice`) and T-033 (the label).
+
+## Contract (pinned — do not change)
+
+- **Component:** `AstrosScriptRepairWizard`, in `astros_vue/src/components/modals/scripter/scriptRepairWizard/`, with `AstrosScriptRepairWizard.vue`, `AstrosScriptRepairWizard.stories.ts` and `types.ts`, exported from the folder's parent `index.ts`.
+  - Props: `scriptName: string`; `channels: ScriptChannel[]` (the store's `brokenChannels`, already ordered); `targetsFor: (scriptChannelId: string, exclude: readonly string[]) => ChannelDetails[]` (the store's `repairTargets`).
+  - Emits: `apply(choices: RepairChoice[])` and `cancel()`.
+  - The component holds the choices. Nothing reaches the store until `apply`.
+- **Steps:** one per channel, in the given order, headed "Fix "{scriptName}"" with "{n} of {m}". Each step shows:
+  - **The channel:** from its label, "{channelName} · {location} · {moduleName}" (the parts that are present). With no label, the fallback: the channel type, the event count, the Maestro channel number when its events carry one, and a read-only list of the event times.
+  - **Why:**
+    - Disabled: the channel is disabled, and Cancel lets you re-enable it on the Modules page.
+    - Missing: its module was deleted.
+    - Type changed: it was switched between servo and digital. No hint to switch it back (Jeff, 2026-12-11).
+  - **The event count.**
+  - **Reassign:** a select of `targetsFor(id, targets picked on the other steps)`, with each target's location, and a Reassign button. With no target, the step says there is no free channel of that kind and offers only Remove (Jeff, 2026-12-11).
+  - **Remove channel:** records the choice with no confirmation of its own.
+  - **Back** (not on the first step), and **Cancel**.
+- **A recorded choice moves to the next step,** and the last step moves to the summary. Back returns to the previous step with its choice shown, and it can be changed.
+- **Summary:** each channel with its choice ("Reassign to {target} ({location})" or "Remove, {count} event(s)"), then Apply, Back and Cancel. Apply emits `apply` with one choice per channel. The summary is the confirmation (Jeff, 2026-12-11).
+- **Cancel, on any step or the summary,** emits `cancel`. The view then goes to `/scripts` with nothing changed.
+- **`ScripterView`:** after a successful `loadScripterData`, if `brokenChannels` isn't empty, the view shows the wizard instead of building the timeline.
+  - On `apply`, it calls `applyRepairs`. On success it builds the timeline from the repaired script, as today. On failure it shows the error modal with the store's error.
+  - Leaving after Apply prompts about unsaved changes as usual.
+  - A script with no broken channels opens as today, with no wizard.
+- **Accessibility:**
+  - The dialog has `role="dialog"`, `aria-modal`, and `aria-labelledby` its heading.
+  - On each step change, focus moves to the new step's heading.
+  - Every control has an accessible name, and the select has a `<label for>`.
+  - The no-target text is `role="status"`.
+- **i18n:** every string is under `scripter.repair.*` in `enUS.json`, with named interpolation. Jeff settles the wording during the walk.
+
+## Task
+
+1. **Mockup first:** a claude.ai artifact showing one step of each kind, the no-target step, the fallback view and the summary, on the app's DaisyUI theme. Jeff's call on the look before the component is built.
+2. **The component**, built with `frontend-design:frontend-design`.
+   - **TDD for the flow** (component specs): step order and count; Reassign, Remove, Back and Cancel; the excluded targets; the summary; `apply`'s payload.
+   - **Layout** is verified by hand (TDD exception).
+3. **The story:** each state, the fallback, no target, and the summary.
+4. **`ScripterView` wiring**, with a view spec: wizard shown or not; apply success and failure; cancel goes to `/scripts`.
+5. **QA,** `scripter-repair-wizard.md`. Write each case against the channels in the QA database, by their scripter names (memory: QA steps match config).
+   - Case 3: a disabled GPIO channel, reassigned.
+   - Case 4: a type-changed Maestro channel, removed.
+   - Case 5: a deleted Maestro module with labels, reassigning two of its channels, so the second step's list leaves out the first's pick.
+   - Case 6: a deleted module with no label (null its `label_*` by SQL): the fallback view.
+   - Case 7: no free channel of the kind, so only Remove is offered.
+   - Case 8: Back changes a choice; Cancel from a step and from the summary leaves the database unchanged.
+   - Case 9: after Apply the timeline shows the repaired channels; leaving prompts; Save and reopen opens with no wizard.
+
+## Acceptance criteria
+
+- [ ] Jeff approved the mockup.
+- [ ] A script with broken channels opens the wizard, one step per channel in `brokenChannels` order. A script without any opens as today.
+- [ ] Each step shows the label or the fallback, why the channel is broken, and the event count. With no target only Remove is offered.
+- [ ] A target picked on one step isn't offered on another.
+- [ ] Back keeps and can change a choice. The summary lists every choice, and Apply emits one per channel.
+- [ ] Cancel from any step or the summary goes to `/scripts`, and nothing is saved.
+- [ ] After Apply, the timeline shows the repaired script and the store is dirty. Save, then reopening, shows no wizard.
+- [ ] Focus moves to each new step's heading, and every control has an accessible name. Every string comes from `enUS.json`.
+- [ ] QA cases 3–9 written, and walked with Jeff.
+
+## Out of scope
+
+- Upload refusals: T-037. The Scripts page's badge and Run: T-038.
+- Converting events between servo and digital (rejected, spec § Decisions).
+- A stale tab (Jeff, 2026-12-11: no special handling).
+- Suggesting a switch back on the Modules page for a type-changed channel (Jeff, 2026-12-11).
+
+## Verification
+
+- `cd astros_vue && npx vitest run`; `npm run format && npm run lint`; `npm run build`; the story renders in Storybook.
+- **QA walk with Jeff:** cases 3–9, from a web page generated from the plan (`~/.claude/CLAUDE.md`). Use the built API on a fresh copy of the QA database. Each case's Modules page change is made by hand or by SQL as the case says.
+
+## Implementation checklist
+
+<!-- Added when work starts. -->
