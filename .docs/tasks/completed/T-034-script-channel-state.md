@@ -1,6 +1,6 @@
 # T-034: Send each script channel's state, and load a script whose channels are missing
 
-<!-- File: .docs/tasks/T-034-script-channel-state.md. Branch: feature/T-034-script-channel-state, off the project branch feature/scripter-repair-wizard (PR --base feature/scripter-repair-wizard). PR title: "T-034: Send each script channel's state, and load a script whose channels are missing". -->
+<!-- File: .docs/tasks/completed/T-034-script-channel-state.md (completed 2026-12-12; PR pending). Branch: feature/T-034-script-channel-state, off the project branch feature/scripter-repair-wizard (PR --base feature/scripter-repair-wizard). PR title: "T-034: Send each script channel's state, and load a script whose channels are missing". -->
 
 ## Context
 
@@ -61,14 +61,14 @@
 
 ## Acceptance criteria
 
-- [ ] `scriptChannelState` returns each state for each case in its rule list, including a disabled, switched Maestro channel (`typeChanged`), a disabled GPIO channel, and a UART channel (never `disabled`).
+- [x] `scriptChannelState` returns each state for each case in its rule list, including a disabled, switched Maestro channel (`typeChanged`), a disabled GPIO channel, and a UART channel (never `disabled`).
   - Mutation: swap rules 2 and 3.
-- [ ] `getScript` sets `channelState` on every channel and still throws `NoResultError` for a missing row.
-- [ ] `getScriptAllowingMissing` returns a missing channel with `channelState: 'missing'`, its stored label, the placeholder `moduleChannel`, and its point and span events.
+- [x] `getScript` sets `channelState` on every channel and still throws `NoResultError` for a missing row.
+- [x] `getScriptAllowingMissing` returns a missing channel with `channelState: 'missing'`, its stored label, the placeholder `moduleChannel`, and its point and span events.
   - A non-`NoResultError` read failure still throws. Mutation: tolerate every error.
-- [ ] The route answers a script with a deleted module's channel with 200 and the missing channel.
-- [ ] Vue's mirror matches the API (drift spec), and `addChannel` sets `channelState: 'ok'`.
-- [ ] QA case 2 written.
+- [x] The route answers a script with a deleted module's channel with 200 and the missing channel.
+- [x] Vue's mirror matches the API (drift spec), and `addChannel` sets `channelState: 'ok'`.
+- [x] QA case 2 written.
 
 ## Out of scope
 
@@ -97,7 +97,7 @@
 - [x] Vue: `enums/scripts/scriptChannelState.ts`, its drift spec (`enums/__tests__/scriptChannelState.spec.ts`), `ScriptChannel.channelState`, `addChannel` sets `ScriptChannelState.Ok` (test first), fixtures.
 - [x] Smoke test: no fixture builds a `ScriptChannel` today (checked 2026-12-12); typecheck it anyway, since it imports API models.
 - [x] QA: `scripter-repair-wizard.md` case 2 written, its expected output taken from a dry run (SQL in place of the Modules page) on a scratch copy of the QA database with the built API.
-- [ ] QA case 2 walked on a fresh QA copy with the built API.
+- [x] QA case 2 walked on a fresh QA copy with the built API (2026-12-12, with Jeff; `show` run for him after each Save): every step passes. At Jeff's request steps 7–10 moved onto `Channel 7` (Disabled → Output gives `typeChanged`; back to Disabled stays `typeChanged`), so `Right Pan` keeps the bench head's servo limits; the plan was updated to match. Step 12: three `loaded as missing` warnings per `show`, one per Maestro lane, with the script, lane and channel ids, and every lane's events and spans equal to a backup taken before the delete. Copy refused (`NoResultError`, 500) and made no copy.
 - [x] Per-commit review: nothing Critical. Fixed: QA case 2's Maestro steps (one select, Disabled/Servo/Output, so "switched and off" is Output then Disabled), a test for the scripter's load dropping a mismatched span on a channel it can read (mutation: `allowMissing ? undefined : …`), comment drift (an unknown type is also Missing; a span with no payload is still dropped; a browser-added lane starts ok), converter fixtures derive their state, and the Copy test ties its 500 to `NoResultError`. Backlog: a save of a missing Maestro lane drops its events' channel number.
 - [x] Pre-push review (five agents, then a per-commit review of the fix pass): nothing Critical in the code. Fixed:
   - Both loads warn once per channel they load as missing (`getScript` only for an unknown type), with the script, lane and channel ids (pino `warn`), and both loads read the channel through one table of readers (`CHANNEL_READERS`), so the save path and the load share `readModuleChannelIfPresent`.
@@ -105,4 +105,4 @@
   - Tests: a null label on a missing lane, an unknown script id still throws (load and route), and the warnings; by-design error and warn lines are silenced. Mutations: tolerate every error, tolerate under the strict load, row-gone spans compared with none, unknown-type spans kept, no warning, a reader dropped.
   - Comments: `getScriptAllowingMissing`, the placeholder (classify by `channelState`, never `moduleChannel`), the enum headers, `loadScript`'s log prefixes.
   - Docs: QA case 2's control names and the warning as a pass condition. Backlog: the Maestro channel-number item's reach and fix, plus three new items. Notes for T-035, T-036 and T-037.
-- [ ] Verification.
+- [x] Verification (2026-12-12): API 1,632 tests (93 files), prettier and lint clean (11 older warnings), build; Vue 2,010 tests (1 todo), format and lint clean, build; smoke test prettier, lint and typecheck; QA case 2 by hand.

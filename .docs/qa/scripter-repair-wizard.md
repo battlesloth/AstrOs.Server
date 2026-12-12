@@ -95,12 +95,13 @@ start the cases after it on a fresh copy.
 5. In the body's `Maestro` module, set `Channel 7` (the row headed
    Channel 7) to **Disabled** and press Save. Run `show`.
 6. **Pass:** `disabled` for `Channel 7`.
-7. Set `Right Pan` (the row headed Channel 1) from **Servo** to **Output** and
-   press Save. Run `show`.
-8. **Pass:** `typeChanged` for `Right Pan`.
-9. Set `Channel 7` to **Output**, then back to **Disabled**, and press Save:
-   choosing **Output** turns the channel on and makes it digital, and
-   **Disabled** turns it off and keeps it digital. Run `show`.
+7. Set `Channel 7` from **Disabled** to **Output** and press Save: choosing
+   **Output** turns the channel on and makes it digital. Run `show`. (Leave
+   `Right Pan` alone: its servo limits are the bench head's.)
+8. **Pass:** `typeChanged` for `Channel 7`, a servo lane on a digital channel;
+   `Right Pan` still `ok`.
+9. Set `Channel 7` back to **Disabled** and press Save: **Disabled** turns it
+   off and keeps it digital. Run `show`.
 10. **Pass:** `typeChanged` for `Channel 7`: a channel that is both switched
     and off is type-changed, not disabled.
 11. Press × on the body's `Maestro` module header, confirm "Are you sure you
