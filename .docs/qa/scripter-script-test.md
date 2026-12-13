@@ -66,8 +66,9 @@ covered by `random-span-events.md` case 15.
   disable its GPIO point's channel:
   `sqlite3 $DB "UPDATE gpio_channels SET enabled = 0 WHERE name = 'QA gpio'"`
   (for another script, disable its point's own channel).
-  The scripter can't open a script that uses a disabled channel (Backlog,
-  1.4.0 repair wizard), which is why the order matters. Click **Test**: the
+  Opened after the channel is disabled, the script opens in the repair
+  wizard instead of the timeline (`scripter-repair-wizard.md`), which is why
+  the order matters. Click **Test**: the
   save lands, then the upload is refused. Expected: the captions as above
   (Failed, or Not Assigned for an unassigned location), Run disabled, and one red toast over
   the modal for 10 s: "Script not uploaded: 1 event(s) use a channel that is

@@ -530,6 +530,27 @@ describe('scripter store: a script with broken channels (T-035)', () => {
     ]);
   });
 
+  it('brokenChannels sorts an empty channel name as no name: after its location’s named lanes, then by id (T-036)', () => {
+    const store = useScripterStore();
+    const broken = (id: string, l: ScriptChannelLabel | null) =>
+      lane(id, ScriptChannelType.GPIO, id, PLACEHOLDER, ScriptChannelState.Missing, l);
+    store.script = scriptWith([
+      broken('e-body-empty-b', label('', Location.BODY)),
+      broken('e-core', label('Alpha', Location.CORE)),
+      broken('e-body-zeta', label('Zeta', Location.BODY)),
+      broken('e-body-empty-a', label('', Location.BODY)),
+      broken('e-body-alpha', label('Alpha', Location.BODY)),
+    ]);
+
+    expect(store.brokenChannels.map((ch) => ch.id)).toEqual([
+      'e-body-alpha',
+      'e-body-zeta',
+      'e-body-empty-a',
+      'e-body-empty-b',
+      'e-core',
+    ]);
+  });
+
   it('brokenChannels lists every lane whose state is not ok, of every kind', async () => {
     const store = await loadStore();
 

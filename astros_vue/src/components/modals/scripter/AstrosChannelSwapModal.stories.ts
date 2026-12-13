@@ -40,6 +40,7 @@ function generateChannelDetails(type: ScriptChannelType, count: number): Channel
       id: uuid(),
       name: `${typeName} Channel ${i + 1}`,
       locationId: i % 3 === 0 ? 'body' : i % 3 === 1 ? 'core' : 'dome',
+      locationName: i % 3 === 0 ? 'body' : i % 3 === 1 ? 'core' : 'dome',
       available: i % 2 === 0, // Every other channel is available
       scriptChannelType: type,
     });
@@ -179,6 +180,7 @@ export const LongChannelNames: Story = {
           id: uuid(),
           name: 'This is a very long channel name that should be displayed properly',
           locationId: 'body',
+          locationName: 'body',
           available: true,
           scriptChannelType: ScriptChannelType.GENERIC_UART,
         },
@@ -186,6 +188,7 @@ export const LongChannelNames: Story = {
           id: uuid(),
           name: 'Another extremely long channel name with lots of characters',
           locationId: 'core',
+          locationName: 'core',
           available: true,
           scriptChannelType: ScriptChannelType.GENERIC_UART,
         },
@@ -193,6 +196,7 @@ export const LongChannelNames: Story = {
           id: uuid(),
           name: 'Short name',
           locationId: 'dome',
+          locationName: 'dome',
           available: true,
           scriptChannelType: ScriptChannelType.GENERIC_UART,
         },

@@ -339,8 +339,9 @@ export const useScripterStore = defineStore('scripter', () => {
   const NO_LOCATION_RANK = Object.keys(LOCATION_RANK).length;
 
   // The loaded script's broken channels (channelState not ok), in the order
-  // the repair wizard (T-036) shows them: body, core, dome, then no location;
-  // then by name, no label last; then by id, so the order is stable.
+  // the repair wizard shows them: body, core, dome, then no location; then by
+  // name, with no name last (no label, or an empty channelName, which the
+  // wizard heads "<No Name>"); then by id, so the order is stable.
   const brokenChannels = computed<ScriptChannel[]>(() =>
     (script.value?.scriptChannels ?? [])
       .filter((ch) => ch.channelState !== ScriptChannelState.Ok)
@@ -352,8 +353,8 @@ export const useScripterStore = defineStore('scripter', () => {
       ch.label?.locationName ? LOCATION_RANK[ch.label.locationName] : NO_LOCATION_RANK;
     if (rank(a) !== rank(b)) return rank(a) - rank(b);
 
-    const nameA = a.label?.channelName;
-    const nameB = b.label?.channelName;
+    const nameA = a.label?.channelName || undefined;
+    const nameB = b.label?.channelName || undefined;
     if (nameA !== undefined && nameB !== undefined) {
       const byName = nameA.localeCompare(nameB);
       if (byName !== 0) return byName;

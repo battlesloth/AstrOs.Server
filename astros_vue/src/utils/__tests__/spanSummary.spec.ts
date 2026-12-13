@@ -84,8 +84,8 @@ describe('spanSummary', () => {
   // The bar shows its lane's kind, as its icon and band do (Jeff,
   // 2026-12-05). A payload's isServo is a copy the API rewrites from the
   // Maestro channel's current setting on save, so after a channel switch it
-  // can disagree with the lane, and the script won't even open until the
-  // 1.4.0 repair wizard.
+  // can disagree with the lane; such a lane opens in the repair wizard, not
+  // on the timeline, until it is reassigned or removed.
   describe('the kind comes from the lane, not the payload', () => {
     it('reads a span on a servo lane as a servo, though its payload says digital', () => {
       expect(onServoLane(servoSpan({ isServo: false }))).toBe(

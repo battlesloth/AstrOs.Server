@@ -144,6 +144,7 @@ export function useScriptResources() {
     availableOnly: boolean,
   ): ChannelDetails[] {
     const details = new Array<ChannelDetails>();
+    const locationNames = new Map([...locations.value.values()].map((l) => [l.id, l.name]));
     for (const channel of channelMap.values()) {
       if (availableOnly && !channel.available) {
         continue;
@@ -152,6 +153,7 @@ export function useScriptResources() {
         id: channel.channelId,
         name: channel.name,
         locationId: channel.locationId,
+        locationName: locationNames.get(channel.locationId) ?? '',
         available: channel.available,
         scriptChannelType: channel.scriptChannelType,
       });
