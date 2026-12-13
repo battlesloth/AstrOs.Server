@@ -1,6 +1,6 @@
 # T-036: Show the repair wizard before the timeline when a script has broken channels
 
-<!-- File: .docs/tasks/T-036-repair-wizard.md. Branch: feature/T-036-repair-wizard, off the project branch feature/scripter-repair-wizard (PR --base feature/scripter-repair-wizard). PR title: "T-036: Show the repair wizard before the timeline when a script has broken channels". -->
+<!-- File: .docs/tasks/completed/T-036-repair-wizard.md (completed 2026-12-13; PR pending). Branch: feature/T-036-repair-wizard, off the project branch feature/scripter-repair-wizard (PR --base feature/scripter-repair-wizard). PR title: "T-036: Show the repair wizard before the timeline when a script has broken channels". -->
 
 ## Context
 
@@ -80,14 +80,14 @@
 ## Acceptance criteria
 
 - [x] Jeff approved the mockup (2026-12-13).
-- [ ] A script with broken channels opens the wizard, one step per channel in `brokenChannels` order. A script without any opens as today.
-- [ ] Each step shows the label or the fallback, why the channel is broken, and the event count. With no target only Remove is offered.
-- [ ] A target picked on one step isn't offered on another.
-- [ ] Back keeps and can change a choice. The summary lists every choice, and Apply emits one per channel.
-- [ ] Cancel from any step or the summary goes to `/scripts`, and nothing is saved.
-- [ ] After Apply, the timeline shows the repaired script and the store is dirty. Save, then reopening, shows no wizard.
-- [ ] Focus moves to each new step's heading, and every control has an accessible name. Every string comes from `enUS.json`.
-- [ ] QA cases 3–10 written, and walked with Jeff.
+- [x] A script with broken channels opens the wizard, one step per channel in `brokenChannels` order. A script without any opens as today.
+- [x] Each step shows the label or the fallback, why the channel is broken, and the event count. With no target only Remove is offered.
+- [x] A target picked on one step isn't offered on another.
+- [x] Back keeps and can change a choice. The summary lists every choice, and Apply emits one per channel.
+- [x] Cancel from any step or the summary goes to `/scripts`, and nothing is saved.
+- [x] After Apply, the timeline shows the repaired script and the store is dirty. Save, then reopening, shows no wizard.
+- [x] Focus moves to each new step's heading, and every control has an accessible name. Every string comes from `enUS.json`.
+- [x] QA cases 3–10 written, and walked with Jeff.
 
 ## Out of scope
 
@@ -127,4 +127,8 @@
   - QA case 5's module name (`New Maestro Module`) and phone height, comment drift.
   Left in PLAN.md's Backlog: `applyRepairs`' second conversion, the "no free channel" fallbacks, the view's literal English. For Jeff in the walk: the refused message's next step, and "no free channel" when the free ones are picked on other steps.
   - The fix pass's own per-commit review: the new-script path gets the same guard (its empty timeline kept: the store can still hold an earlier visit's script), every alert goes through `showError()` (so a title or reason can't reach a later error raised behind an open alert), the loading modal's key pinned, once-queued mocks reset between tests. The Remove guard's cost (a deliberate click within the double-click time is ignored) is noted in its comment.
-- [ ] QA walk with Jeff, cases 3–10.
+- [x] QA walk with Jeff, cases 3–10 (2026-12-13): every case passes, from the walk page (claude.ai artifact `KoxaYokuy6vEQjMQxRgCQQ`), with the built API on fresh copies of the QA database (cases 3–9 on one, case 10 on its own).
+  - One finding, fixed in `a1c352b6`: after a refused Apply, **Apply** was disabled, as designed, but still blue, so it read as broken. `styles.css` forced `.btn-primary` blue and white with `!important`, which beat DaisyUI's disabled look on every primary button in the app. The override now skips disabled buttons (its `:not()` list mirrors DaisyUI's), so every disabled primary button greys out: the wizard's Apply and Reassign, Add Module's Add, the event modals' Save, the channel swap and script test modals, Remote Control Config's Save until a change, and `AstrosWriteButton` while read-only. A headless Chromium check measured the grey when disabled and the same blue (`#2a5a97`, hover `#2f445c`) when enabled. Its per-commit review found nothing Critical or Important. QA cases 3 and 10 now check the grey.
+  - Jeff's calls: the refused alert's text stays as it is (no next step added); case 5's "There’s no free servo channel" on a step whose free channels are picked on other steps passed with no change asked.
+  - The walk also saw that closing the refused alert leaves focus on the page body (already in PLAN.md's Backlog, from the per-commit review). The `!important` overrides' other side effects went to the Backlog.
+  - Verification at `a1c352b6`: `npx vitest run` 96 files, 2137 passed, 1 todo; `npm run format && npm run lint` and the CI prettier check clean; `npm run build` exit 0 (its one CSS warning, DaisyUI's `@property`, is there at the base too).
