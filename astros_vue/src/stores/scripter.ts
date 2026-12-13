@@ -12,7 +12,7 @@ import type {
   ScriptEvent,
   ScriptStatus,
 } from '@/models';
-import { ScriptChannelType, Location, UploadStatus } from '@/enums';
+import { ScriptChannelType, ScriptChannelState, Location, UploadStatus } from '@/enums';
 import { v4 as uuid } from 'uuid';
 import { moduleChannelTypeFromSubType } from '@/models';
 import { useEventConverter } from '@/composables/useEventConverter';
@@ -175,6 +175,8 @@ export const useScripterStore = defineStore('scripter', () => {
       maxDuration: 0,
       events: {},
       label: null,
+      // a channel offered by the add dialog is enabled and of its lane's type
+      channelState: ScriptChannelState.Ok,
     };
 
     script.value.scriptChannels.push(newChannel);

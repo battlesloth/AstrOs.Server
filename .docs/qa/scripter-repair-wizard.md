@@ -5,7 +5,9 @@ switched servo↔digital shows a wizard that reassigns or removes each broken
 channel (spec `.docs/specs/20261202-1059-scripter-repair-wizard-design.md`;
 PLAN.md § Scripter repair wizard, T-033–T-038). T-033 saves a label on each
 script channel, its channel's name, location and module name, so the wizard can
-still name a channel after its module is deleted (case 1).
+still name a channel after its module is deleted (case 1). T-034 sends each
+script channel's state with the script, and the scripter's load returns a
+channel whose module was deleted rather than failing (case 2).
 
 ## Preconditions
 
@@ -61,6 +63,69 @@ still name a channel after its module is deleted (case 1).
 8. Rename it back to `Right Pan` and save the Modules page. Open `Short B`,
    press Save again, and run the query in step 6.
 9. **Pass:** `Right Pan`. (Until that save, the stored label stays
-   `Right Pan B`, which a later case that deletes the Maestro would show.)
+   `Right Pan B`: had the Maestro been deleted meanwhile, that is the name
+   `Short B`'s lane would carry.)
 10. **Fail:** a warning from `m012`, a row without a label whose channel is on
     the Modules page, or a label that doesn't follow the rename once saved.
+
+## Channel states (T-034)
+
+### 2. The API sends each script channel's state, and the scripter's load returns a channel whose module is gone
+
+Run it on case 1's copy, or a fresh one. It removes the Maestro module, so
+start the cases after it on a fresh copy.
+
+1. With the built API running on the copy, mint a one-hour token and define
+   `show`, which lists the script `T-024 QA`'s channels. From the repo root:
+   ```bash
+   TOKEN=$(cd astros_api && node -e "const k=require('fs').readFileSync('dist/.env','utf8').match(/^JWT_KEY=(.*)$/m)[1].trim(); process.stdout.write(require('jsonwebtoken').sign({}, k, {expiresIn: '1h'}))")
+   show() { curl -s -H "Authorization: Bearer $TOKEN" "http://localhost:3000/api/scripts/?id=s1796515Cub" | jq -r '.scriptChannels[] | "\(.channelState)\t\(.label.channelName)\t\(.label.locationName)\t\(.label.moduleName)\t\(.events | length) events"'; }
+   show
+   ```
+2. **Pass:**
+   ```
+   ok	QA gpio	body	null	6 events
+   ok	CH 1 Relay	body	Maestro	3 events
+   ok	Channel 7	body	Maestro	4 events
+   ok	Right Pan	body	Maestro	8 events
+   ```
+3. On the Modules page, in the Body Module's **GPIO Configuration**, clear
+   **Enabled** on `QA gpio` and press Save. Run `show`.
+4. **Pass:** `disabled` for `QA gpio`; the other three `ok`.
+5. In the body's `Maestro` module, set `Channel 7` (the row headed
+   Channel 7) to **Disabled** and press Save. Run `show`.
+6. **Pass:** `disabled` for `Channel 7`.
+7. Set `Channel 7` from **Disabled** to **Output** and press Save: choosing
+   **Output** turns the channel on and makes it digital. Run `show`. (Leave
+   `Right Pan` alone: its servo limits are the bench head's.)
+8. **Pass:** `typeChanged` for `Channel 7`, a servo lane on a digital channel;
+   `Right Pan` still `ok`.
+9. Set `Channel 7` back to **Disabled** and press Save: **Disabled** turns it
+   off and keeps it digital. Run `show`.
+10. **Pass:** `typeChanged` for `Channel 7`: a channel that is both switched
+    and off is type-changed, not disabled.
+11. Press × on the body's `Maestro` module header, confirm "Are you sure you
+    want to remove this module?", and press Save. Run `show`.
+12. **Pass:**
+    ```
+    disabled	QA gpio	body	null	6 events
+    missing	CH 1 Relay	body	Maestro	3 events
+    missing	Channel 7	body	Maestro	4 events
+    missing	Right Pan	body	Maestro	8 events
+    ```
+    The missing lanes keep their labels and every event, their spans
+    included. Each `show` logs, once per missing lane, a warning from
+    `ScriptRepository.readScriptChannels` ending `loaded as missing`, with the
+    script and lane ids. It also logs
+    `UartRepository.readMaestroChannel` at error level once per missing lane:
+    the Maestro reader logs before the load tolerates the missing row (PLAN.md
+    Backlog). That isn't a fail.
+13. On the Scripts page, press Copy on `T-024 QA`.
+14. **Pass:** the toast `Error copying script. Check logs.`, and no
+    `T-024 QA (Copy)` in the list: Copy keeps the strict load. Opening
+    `T-024 QA` in the scripter still fails until T-035; that isn't a fail
+    either.
+15. **Fail:** any other state than the one listed, a missing lane without its
+    label or with fewer events, no `loaded as missing` warning for a missing
+    lane, `jq: error … Cannot iterate over null` from
+    `show` (the load answered 500), or a copy made.

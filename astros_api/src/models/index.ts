@@ -31,6 +31,7 @@ export { GpioModule, getGpioScriptResources } from './control_module/gpio/gpio_m
 export type { Script } from './scripts/script.js';
 export type { ScriptChannel } from './scripts/script_channel.js';
 export type { ScriptChannelLabel } from './scripts/script_channel_label.js';
+export { ScriptChannelState } from './scripts/script_channel_state.js';
 export type { ScriptChannelResource } from './scripts/script_channel_resource.js';
 export { moduleSubTypeToScriptEventTypes, supportsRandomSpan } from './scripts/script_event.js';
 export type { ScriptEvent, ScriptEventTypes } from './scripts/script_event.js';

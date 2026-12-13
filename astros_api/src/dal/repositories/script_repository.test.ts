@@ -29,6 +29,7 @@ import {
   HcrCommandCategory,
   UploadStatus,
   ScriptValidationError,
+  ScriptChannelState,
 } from '../../models/index.js';
 import type { MaestroModule } from '../../models/index.js';
 import { upsertGpioModule } from './module_repositories/gpio_repository.js';
@@ -203,6 +204,7 @@ describe('Script Repository', () => {
       maxDuration: 0,
       events: {},
       label: null,
+      channelState: ScriptChannelState.Ok,
     };
 
     script.scriptChannels.push(scriptChannel);
@@ -268,6 +270,7 @@ describe('Script Repository', () => {
       maxDuration: 0,
       events: {},
       label: null,
+      channelState: ScriptChannelState.Ok,
     };
 
     script.scriptChannels.push(scriptChannel);
@@ -356,6 +359,7 @@ describe('Script Repository', () => {
       maxDuration: 0,
       events: {},
       label: null,
+      channelState: ScriptChannelState.Ok,
     };
 
     script.scriptChannels.push(scriptChannel);
@@ -406,6 +410,7 @@ describe('Script Repository', () => {
       maxDuration: 0,
       events: {},
       label: null,
+      channelState: ScriptChannelState.Ok,
     };
 
     const scriptEvent: ScriptEvent = {
@@ -509,6 +514,7 @@ describe('Script Repository', () => {
       maxDuration: 0,
       events: {},
       label: null,
+      channelState: ScriptChannelState.Ok,
     };
 
     const maestroEvent = {
@@ -594,6 +600,7 @@ describe('Script Repository', () => {
       maxDuration: 0,
       events: {},
       label: null,
+      channelState: ScriptChannelState.Ok,
     };
 
     script.scriptChannels.push(scriptChannel);
@@ -663,6 +670,7 @@ describe('Script Repository', () => {
       maxDuration: 0,
       events: {},
       label: null,
+      channelState: ScriptChannelState.Ok,
     };
 
     // Create HCR commands
@@ -1090,6 +1098,7 @@ describe('Script Repository', () => {
           },
         },
         label: null,
+        channelState: ScriptChannelState.Ok,
       };
       scriptChannel.events[eventId].scriptChannel = scriptChannel.id;
 
@@ -1323,6 +1332,7 @@ describe('Script Repository', () => {
         maxDuration: 0,
         events: {},
         label: null,
+        channelState: ScriptChannelState.Ok,
       };
     }
 
@@ -1348,6 +1358,7 @@ describe('Script Repository', () => {
         maxDuration: 0,
         events: {},
         label: null,
+        channelState: ScriptChannelState.Ok,
       };
       const payload: RandomMaestroEvent = {
         channel: -1,
@@ -1615,6 +1626,7 @@ describe('Script Repository', () => {
         maxDuration: 0,
         events: {},
         label: null,
+        channelState: ScriptChannelState.Ok,
       };
     }
 
@@ -2174,6 +2186,7 @@ describe('Script Repository', () => {
           maxDuration: 0,
           events: {},
           label: null,
+          channelState: ScriptChannelState.Ok,
         };
         const span: ScriptEvent = {
           id: uuid(),
@@ -2233,6 +2246,7 @@ describe('Script Repository', () => {
           maxDuration: 0,
           events: {},
           label: null,
+          channelState: ScriptChannelState.Ok,
         };
         const span: ScriptEvent = {
           id: uuid(),
@@ -2347,6 +2361,7 @@ describe('Script Repository', () => {
           maxDuration: 0,
           events: {},
           label: null,
+          channelState: ScriptChannelState.Ok,
         };
       }
 
@@ -2479,6 +2494,7 @@ describe('Script Repository', () => {
           maxDuration: 0,
           events: {},
           label: null,
+          channelState: ScriptChannelState.Ok,
         };
         const i2cChannel: ScriptChannel = {
           ...kangarooChannel,

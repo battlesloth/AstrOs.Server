@@ -17,6 +17,7 @@ import {
   ScriptChannelType,
   ScriptEventTypes,
   GpioEvent,
+  ScriptChannelState,
 } from './models/index.js';
 
 function mockRes() {
@@ -93,6 +94,7 @@ describe('ApiServer script upload', () => {
       maxDuration: 0,
       events: {},
       label: null,
+      channelState: ScriptChannelState.Ok,
     };
     channel.events[eventId] = {
       id: eventId,

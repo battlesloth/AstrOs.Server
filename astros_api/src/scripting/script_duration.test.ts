@@ -11,6 +11,7 @@ import {
   GenericSerialEvent,
   GpioChannel,
   RandomGpioEvent,
+  ScriptChannelState,
 } from '../models/index.js';
 import { calculateLengthDS } from './script_duration.js';
 import { v4 as uuid } from 'uuid';
@@ -130,6 +131,7 @@ function generateSerialScriptChannel(scriptId: string): ScriptChannel {
     maxDuration: 3000,
     events: {},
     label: null,
+    channelState: ScriptChannelState.Ok,
   };
 
   return scriptCh;
@@ -166,6 +168,7 @@ function generateGpioScriptChannel(scriptId: string): ScriptChannel {
     maxDuration: 3000,
     events: {},
     label: null,
+    channelState: ScriptChannelState.Ok,
   };
 }
 

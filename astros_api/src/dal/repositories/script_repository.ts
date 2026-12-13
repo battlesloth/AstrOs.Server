@@ -40,6 +40,7 @@ import {
 } from './script_channel_label.js';
 import { generateShortId } from 'src/utility/short_id.js';
 import { calculateLengthDS, updateScriptDuration } from 'src/scripting/script_duration.js';
+import { scriptChannelState } from 'src/scripting/script_channel_state.js';
 import { ScriptChannelLabel } from 'src/models/scripts/script_channel_label.js';
 
 export class ScriptRepository {
@@ -228,19 +229,38 @@ export class ScriptRepository {
     return result;
   }
 
-  /// <summary>
-  /// Get a script by its id
-  /// </summary>
-  /// <param name="id">The id of the script to get</param>
-  /// <returns>The script</returns>
+  /**
+   * The script with its channels and events, each channel's channelState set.
+   * Throws NoResultError if a script channel's channel row is gone, so Run,
+   * Copy and the converter never act on a script whose module was deleted. A
+   * channel of a type the server doesn't load (only a hand edit makes one)
+   * still loads, as Missing, with its spans dropped.
+   */
   async getScript(id: string): Promise<Script> {
+    return this.loadScript(id, false);
+  }
+
+  /**
+   * getScript for the scripter's load (GET /api/scripts?id=): a script channel
+   * whose channel row is gone is returned rather than thrown, with
+   * channelState Missing, the placeholder moduleChannel, its stored label (or
+   * null) and its events as stored: a span is kept whatever its sub-type,
+   * unless that sub-type has no span payload. A channel of a type the server
+   * doesn't load (the load can't tell whether its row is gone) loads as
+   * getScript loads it. Any other read failure still throws.
+   */
+  async getScriptAllowingMissing(id: string): Promise<Script> {
+    return this.loadScript(id, true);
+  }
+
+  private async loadScript(id: string, allowMissing: boolean): Promise<Script> {
     const script = await this.db
       .selectFrom('scripts')
       .selectAll()
       .where('id', '=', id)
       .executeTakeFirstOrThrow()
       .catch((err) => {
-        logger.error('ScriptRepository.getScript', err);
+        logger.error('ScriptRepository.loadScript', err);
         throw err;
       });
 
@@ -263,7 +283,7 @@ export class ScriptRepository {
       .where('script_id', '=', id)
       .execute()
       .catch((err) => {
-        logger.error('ScriptRepository.getScript.deployments', err);
+        logger.error('ScriptRepository.loadScript.deployments', err);
         throw err;
       });
 
@@ -272,7 +292,7 @@ export class ScriptRepository {
       // UUID — see getScripts() above. Skip orphaned/unknown-location rows.
       if (!isLocationName(dep.location_name)) {
         logger.warn(
-          `ScriptRepository.getScript: skipping deployment for script ${id} — ` +
+          `ScriptRepository.loadScript: skipping deployment for script ${id} — ` +
             `location_id ${dep.location_id} has no recognized location name (orphaned FK?)`,
         );
         continue;
@@ -284,7 +304,7 @@ export class ScriptRepository {
       result.deploymentStatus[dep.location_name] = status;
     }
 
-    result.scriptChannels = await this.readScriptChannels(id);
+    result.scriptChannels = await this.readScriptChannels(id, allowMissing);
 
     // Must run after readScriptChannels — calculateLengthDS reads the events.
     // Defensive: upsertScript always stores a valid value and migration_8
@@ -294,7 +314,7 @@ export class ScriptRepository {
     updateScriptDuration(result);
     if (result.durationDS !== storedDurationDS) {
       logger.warn(
-        `ScriptRepository.getScript: script ${id} has invalid stored duration_ds ${storedDurationDS}; ` +
+        `ScriptRepository.loadScript: script ${id} has invalid stored duration_ds ${storedDurationDS}; ` +
           `recomputed ${result.durationDS} (not written back)`,
       );
     }
@@ -453,7 +473,15 @@ export class ScriptRepository {
 
   //#region Channels Read
 
-  private async readScriptChannels(scriptId: string): Promise<Array<ScriptChannel>> {
+  // allowMissing (the scripter's load) does two things for a script channel
+  // whose channel row is gone: it is returned (as Missing) rather than failing
+  // the load with NoResultError, and its spans are judged by their own
+  // sub-type. A channel of a type the server doesn't load is Missing under
+  // either load, its spans compared with none.
+  private async readScriptChannels(
+    scriptId: string,
+    allowMissing: boolean,
+  ): Promise<Array<ScriptChannel>> {
     const result = new Array<ScriptChannel>();
 
     const channels = await this.db
@@ -467,6 +495,21 @@ export class ScriptRepository {
       });
 
     for (const ch of channels) {
+      const moduleChannel = allowMissing
+        ? await this.readModuleChannelIfPresent(ch.module_channel_type, ch.module_channel_id)
+        : await this.readModuleChannel(ch.module_channel_type, ch.module_channel_id);
+      if (moduleChannel === undefined) {
+        logger.warn(
+          {
+            scriptId,
+            scriptChannelId: ch.id,
+            moduleChannelType: ch.module_channel_type,
+            moduleChannelId: ch.module_channel_id,
+          },
+          'ScriptRepository.readScriptChannels: channel row gone or type unknown; loaded as missing',
+        );
+      }
+
       const channel: ScriptChannel = {
         id: ch.id,
         scriptId: ch.script_id,
@@ -474,23 +517,28 @@ export class ScriptRepository {
         parentModuleId: ch.parent_module_id,
         moduleChannelId: ch.module_channel_id,
         moduleChannelType: ch.module_channel_type,
-        moduleChannel: new BaseChannel('', '', '', ModuleType.none, ModuleSubType.none, false),
+        moduleChannel: moduleChannel ?? missingChannelPlaceholder(),
         maxDuration: 0,
         events: {},
-        label: null,
+        label:
+          (await readScriptChannelLabel(this.db, ch.module_channel_type, ch.module_channel_id)) ??
+          labelFromColumns(ch),
+        // the reader's result, never channel.moduleChannel: the Missing
+        // placeholder would read as Ok
+        channelState: scriptChannelState(ch.channel_type, moduleChannel),
       };
 
-      await this.configScriptChannel(channel);
-
-      channel.label =
-        (await readScriptChannelLabel(this.db, ch.module_channel_type, ch.module_channel_id)) ??
-        labelFromColumns(ch);
-
-      channel.events = await this.readScriptEvents(
-        scriptId,
-        ch.id,
-        channel.moduleChannel.moduleSubType,
-      );
+      // The sub-type a span must match. A channel whose row is gone (only the
+      // scripter's load returns one) has no sub-type, so its spans are judged
+      // by their own; a type with no reader gets ModuleSubType.none, so its
+      // spans are dropped.
+      let spanSubType: ModuleSubType | undefined;
+      if (moduleChannel !== undefined) {
+        spanSubType = moduleChannel.moduleSubType;
+      } else if (!CHANNEL_READERS.has(ch.module_channel_type)) {
+        spanSubType = ModuleSubType.none;
+      }
+      channel.events = await this.readScriptEvents(scriptId, ch.id, spanSubType);
 
       result.push(channel);
     }
@@ -498,37 +546,25 @@ export class ScriptRepository {
     return result;
   }
 
-  private async configScriptChannel(channel: ScriptChannel): Promise<ScriptChannel> {
-    const moduleChannel = await this.readModuleChannel(
-      channel.moduleChannelType,
-      channel.moduleChannelId,
-    );
-    if (moduleChannel !== undefined) {
-      channel.moduleChannel = moduleChannel;
-    }
-
-    return channel;
-  }
-
-  // undefined for an unknown channel type; a missing row throws NoResultError.
+  // undefined for a type with no reader (CHANNEL_READERS); a missing row
+  // throws NoResultError.
   private async readModuleChannel(
     moduleChannelType: string,
     moduleChannelId: string,
   ): Promise<BaseChannel | undefined> {
-    switch (moduleChannelType) {
-      case ModuleChannelTypes.GpioChannel:
-        return readGpioChannel(this.db, moduleChannelId);
-      case ModuleChannelTypes.MaestroChannel:
-        return readMaestroChannel(this.db, moduleChannelId);
-      case ModuleChannelTypes.KangarooX2Channel:
-        return readKangarooChannel(this.db, moduleChannelId);
-      case ModuleChannelTypes.UartChannel:
-        return readUartChannel(this.db, moduleChannelId);
-      case ModuleChannelTypes.I2cChannel:
-        return readI2cChannel(this.db, moduleChannelId);
-      default:
-        return undefined;
-    }
+    return CHANNEL_READERS.get(moduleChannelType)?.(this.db, moduleChannelId);
+  }
+
+  // readModuleChannel with a missing row read as undefined; any other failure
+  // still throws.
+  private async readModuleChannelIfPresent(
+    moduleChannelType: string,
+    moduleChannelId: string,
+  ): Promise<BaseChannel | undefined> {
+    return this.readModuleChannel(moduleChannelType, moduleChannelId).catch((err: unknown) => {
+      if (err instanceof NoResultError) return undefined;
+      throw err;
+    });
   }
 
   /**
@@ -548,14 +584,11 @@ export class ScriptRepository {
     for (const ch of script.scriptChannels) {
       if (!holdsSpan(ch)) continue;
 
-      const moduleChannel = await this.readModuleChannel(
+      // Only a missing row means "not found"; any other failure stays a 500.
+      const moduleChannel = await this.readModuleChannelIfPresent(
         ch.moduleChannelType,
         ch.moduleChannelId,
-      ).catch((err: unknown) => {
-        // Only a missing row means "not found"; any other failure stays a 500.
-        if (err instanceof NoResultError) return undefined;
-        throw err;
-      });
+      );
       if (moduleChannel !== undefined) {
         result.set(ch.id, moduleChannel);
       }
@@ -629,10 +662,12 @@ export class ScriptRepository {
 
   //#region Events Read
 
+  // channelSubType: undefined when the scripter's load found the channel's row
+  // gone, so a span is judged by its own sub-type alone.
   private async readScriptEvents(
     scriptId: string,
     channelId: string,
-    channelSubType: ModuleSubType,
+    channelSubType: ModuleSubType | undefined,
   ): Promise<Record<string, ScriptEvent>> {
     const result = {} as Record<string, ScriptEvent>;
 
@@ -657,7 +692,9 @@ export class ScriptRepository {
       // can store a span on a sub-type without a span payload, or on one that
       // is not its channel's (validateScriptSpans refuses both).
       // Leave it out so neither the editor nor the converter sees it; the
-      // editor's next save removes the row. Parsing it first makes an unknown
+      // editor's next save removes the row. The second check needs the
+      // channel's sub-type, so the scripter's load skips it for a channel
+      // whose row is gone (channelSubType undefined). Parsing it first makes an unknown
       // sub-type or unreadable data fail the read, as for a point row, rather
       // than be dropped.
       if (endTimeDs !== null && !supportsRandomSpan(subtype)) {
@@ -669,7 +706,7 @@ export class ScriptRepository {
         );
         continue;
       }
-      if (endTimeDs !== null && subtype !== channelSubType) {
+      if (endTimeDs !== null && channelSubType !== undefined && subtype !== channelSubType) {
         moduleSubTypeToScriptEventTypes(subtype, evt.data, true);
         logger.warn(
           `ScriptRepository.readScriptEvents: dropping random span ${evt.id} on channel ${evt.script_channel_id} in script ${scriptId} ` +
@@ -814,6 +851,26 @@ export class ScriptRepository {
   }
 
   //#endregion
+}
+
+// The reader of each module channel type the server loads. Any other type
+// (only a hand edit makes one; PwmChannel has none, and the scripter offers no
+// PWM channel today) reads as Missing.
+const CHANNEL_READERS: ReadonlyMap<
+  string,
+  (db: Kysely<Database>, id: string) => Promise<BaseChannel>
+> = new Map([
+  [ModuleChannelTypes.GpioChannel, readGpioChannel],
+  [ModuleChannelTypes.MaestroChannel, readMaestroChannel],
+  [ModuleChannelTypes.KangarooX2Channel, readKangarooChannel],
+  [ModuleChannelTypes.UartChannel, readUartChannel],
+  [ModuleChannelTypes.I2cChannel, readI2cChannel],
+]);
+
+// The moduleChannel of a script channel the load couldn't read (channelState
+// Missing). A fresh one each time: BaseChannel is mutable.
+function missingChannelPlaceholder(): BaseChannel {
+  return new BaseChannel('', '', '', ModuleType.none, ModuleSubType.none, false);
 }
 
 // The scripter's timeline length (TIMELINE_DURATION_SECONDS in

@@ -27,6 +27,7 @@ import {
   ModuleType,
   ScriptChannelType,
   ScriptValidationError,
+  ScriptChannelState,
 } from '../models/index.js';
 
 function mockRes() {
@@ -283,6 +284,7 @@ describe('Scripts Controller', () => {
               },
             },
             label: null,
+            channelState: ScriptChannelState.Ok,
           },
         ],
       });

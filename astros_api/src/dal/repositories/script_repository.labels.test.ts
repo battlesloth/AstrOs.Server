@@ -11,6 +11,7 @@ import {
   Script,
   ScriptChannel,
   ScriptChannelType,
+  ScriptChannelState,
 } from '../../models/index.js';
 import { logger } from 'src/logger.js';
 
@@ -84,6 +85,7 @@ describe('ScriptRepository: script channel labels', () => {
       events: {},
       // The client's word, which the save ignores.
       label: { channelName: 'From the request', locationName: 'core', moduleName: 'Request' },
+      channelState: ScriptChannelState.Ok,
     };
   }
 
@@ -362,6 +364,7 @@ describe('ScriptRepository: script channel labels before m012', () => {
       maxDuration: 0,
       events: {},
       label: null,
+      channelState: ScriptChannelState.Ok,
     };
 
     await expect(

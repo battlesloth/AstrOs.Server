@@ -17,6 +17,7 @@ import {
   ModuleType,
   ScriptChannel,
   ScriptChannelType,
+  ScriptChannelState,
 } from '../models/index.js';
 import { Playlist } from '../models/playlists/playlist.js';
 import { PlaylistType } from '../models/playlists/playlistType.js';
@@ -65,6 +66,7 @@ describe('script duration units, save → queue', () => {
       maxDuration: 0,
       events: {},
       label: null,
+      channelState: ScriptChannelState.Ok,
     };
     // One event at 45.0 s — the scripter stores event times in seconds.
     scriptChannel.events[eventId] = {

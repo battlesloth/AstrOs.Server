@@ -10,6 +10,7 @@
 - **Today, a disabled Maestro channel.** Its points are sent, and since AstrOs.ESP T-015 (ESP v1.3.0) the firmware ignores them. The script then plays without those moves, which is the partial play T-026 forbids. "Disabled" means "never moves" (Jeff, 2026-12-11). The server refuses such points as it does a disabled GPIO channel's (T-026), with the same "check the Modules page" message. Its spans are already skipped as `SPAN_CHANNEL_NOT_FOUND` (`script_converter.ts`, the `!maestroChannel.enabled` check); that is unchanged.
 - **`SpanSkipReason` gets no new code** (seam session). A missing or type-changed channel refuses the whole upload, so its spans never reach the span path.
 - **Needs:** T-034 (`getScriptAllowingMissing`, `channelState`). It comes after the wizard (Jeff), whose existence the new message relies on.
+- **From T-034's pre-push review:** the claims that a deleted module fails the load first go stale here: `script_upload_problem.ts` (API), `scriptUploadProblem.ts` (Vue), `script_converter.ts` at the `getScript` call, "the converter" in `getScript`'s docstring (`script_repository.ts`), the deleted-module test's comment in `script_converter.integration.test.ts`, and QA `scripts-page.md`'s note on that test. Sweep all six.
 
 ## Contract (pinned — do not change)
 
