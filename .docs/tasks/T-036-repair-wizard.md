@@ -8,14 +8,14 @@
 - **Why:** a script stops opening when the hardware it was built for changes underneath it. The user can then fix only the module config, not the script. The wizard turns that dead end into a guided repair: open the script, see what broke, fix each channel, carry on.
 - **The look is settled with the build** (spec: "look to be settled with the build"). Jeff is often away from his desk, so the mockup goes up as a claude.ai artifact.
 - **Needs:** T-035 (`brokenChannels`, `repairTargets`, `applyRepairs`, `RepairChoice`) and T-033 (the label).
-- **From T-033's pre-push review (raise with Jeff at the start of work; the heading is pinned below):** for a Kangaroo, UART or I2C channel the label's `channelName` is the module's name, the same as `moduleName`, so "{channelName} · {location} · {moduleName}" repeats it ("Periscope · dome · Periscope"). The label carries no Maestro channel number, unlike the spec's "Right Pan · body · Maestro ch 1" example. A `channelName` can be the empty string, which the heading should treat as absent.
+- **From T-033's pre-push review (Jeff, 2026-12-13: drop the repeat, add the channel number; the Contract's heading is amended):** for a Kangaroo, UART or I2C channel the label's `channelName` is the module's name, the same as `moduleName`, so "{channelName} · {location} · {moduleName}" repeated it ("Periscope · dome · Periscope"). The label carries no Maestro channel number, unlike the spec's "Right Pan · body · Maestro ch 1" example. A `channelName` can be the empty string: Jeff, 2026-12-13, it counts as no name, and shows as "<No Name>".
 - **From T-034's pre-push review:** keep Save and Test (which saves first) out of reach while any lane is unrepaired. On a Missing lane a save drops each Maestro event's channel number (PLAN.md Backlog), and an event added to it copies the placeholder's sub-type `none`, which makes the script unopenable on the next load, by either load (Backlog).
 - **From T-035's reviews:**
   - **Error text (Jeff, 2026-12-12: a translated message, the reason underneath).** `applyRepairs`' refusals are English and quote internal ids (script channel and resource ids), as `swapChannels`' are; a wizard bug, a hand edit or a Copy's refreshed `isServo` (PLAN.md Backlog) reaches one. On a refusal, show a translated message (e.g. "The repairs couldn't be applied. Nothing was changed.") with the store's reason under it in small text, as it comes, for bug reports. T-035's `error: string` stays. `AstrosAlertModal` documents `details` as already-translated lines: amend that doc if the reason goes there, or show it another way.
   - **Target location names (Jeff, 2026-12-12: the name goes into each list entry).** The Contract shows "each target's location", but `ChannelDetails` carries only `locationId`, the location's UUID (`models/scripter/channelDetails.ts`). Add `locationName` to `ChannelDetails`, filled by `useScriptResources` where it builds the list (it holds every location), so the wizard shows it as given; the Add and Swap dialogs ignore it. The wizard's props stay as pinned.
-  - **After a failed Apply** the Contract says only that the view shows the error modal. Closing it must not fall through to building the timeline with broken lanes on it (Save, Test and the swap hazards come back): return to the summary, or go to `/scripts`.
-  - **Disable Apply on its first click.** A second `applyRepairs` with the same choices is refused ("No broken channel …"), so a double click would show an error over a repair that worked.
-  - **Sort of an empty name.** `brokenChannels` sorts a label whose `channelName` is `''` first in its location (the Contract compares any label's name). If the heading treats `''` as absent, decide whether that step sorts as unnamed.
+  - **After a failed Apply (Jeff, 2026-12-13: back to the summary; the Contract is amended).** Closing the error modal must not fall through to building the timeline with broken lanes on it (Save, Test and the swap hazards come back). A refusal changes nothing, so `brokenChannels` still has every lane and the wizard stays on its summary with every choice kept.
+  - **Disable Apply on its first click.** A second `applyRepairs` with the same choices is refused ("No broken channel …"), so a double click would show an error over a repair that worked. It stays disabled until the summary is entered again (Back, then forward): `applyRepairs` judges the same choices on the same script the same way, so a retry unchanged would only be refused again, and the props stay as pinned.
+  - **Sort of an empty name (Jeff, 2026-12-13: `''` counts as no name).** `brokenChannels` sorted a label whose `channelName` is `''` first in its location (T-035's Contract compares any label's name). It now sorts as unnamed: after the named steps of its location, then by id. This amends T-035's merged sort rule, in `stores/scripter.ts` and its spec.
   - **Swap sets broken lanes aside** (T-035's pre-push review). A swap onto a broken lane's listed channel treats it as unused and leaves the broken lane as it is. Swap on a broken lane's own row is refused: `getResourceIdByChannelId` gives it no resource, and the view shows its "Failed to get resource ID" error. Until this wizard keeps broken lanes off the timeline, the rest of the timeline (add, Save, Test) still reaches them; the gate closes that.
   - **Sweep when the wizard lands:** these say the scripter can't open such a script, or point at the wizard: PLAN.md Backlog's "A save of a missing Maestro lane…" and "A point event saved with sub-type 0…", `.docs/qa/scripter-script-test.md` (the disabled-channel step's "can't open"), and `.docs/qa/random-span-events.md` case 15 step 11.
 
@@ -26,7 +26,12 @@
   - Emits: `apply(choices: RepairChoice[])` and `cancel()`.
   - The component holds the choices. Nothing reaches the store until `apply`.
 - **Steps:** one per channel, in the given order, headed "Fix "{scriptName}"" with "{n} of {m}". Each step shows:
-  - **The channel:** from its label, "{channelName} · {location} · {moduleName}" (the parts that are present). With no label, the fallback: the channel type, the event count, the Maestro channel number when its events carry one, and a read-only list of the event times.
+  - **The channel:** from its label, "{channelName} · {location} · {moduleName}" (the parts that are present), amended 2026-12-13 (Jeff):
+    - `moduleName` is left out when it equals `channelName` ("Periscope · dome").
+    - A Maestro channel's module part ends with "ch {n}" ("Right Pan · body · Body Maestro ch 3"), numbered as the Modules page numbers it: from the lane's channel when it still exists (Disabled, Type changed), else from its events' `channel` (Missing), and left off when neither has one.
+    - An empty `channelName` shows as "<No Name>" (`scripter.repair.*`).
+
+    With no label, the fallback: the channel type, the event count, the Maestro channel number when its events carry one, and a read-only list of the event times.
   - **Why:**
     - Disabled: the channel is disabled, and Cancel lets you re-enable it on the Modules page.
     - Missing: its module was deleted.
@@ -39,7 +44,7 @@
 - **Summary:** each channel with its choice ("Reassign to {target} ({location})" or "Remove, {count} event(s)"), then Apply, Back and Cancel. Apply emits `apply` with one choice per channel. The summary is the confirmation (Jeff, 2026-12-11).
 - **Cancel, on any step or the summary,** emits `cancel`. The view then goes to `/scripts` with nothing changed.
 - **`ScripterView`:** after a successful `loadScripterData`, if `brokenChannels` isn't empty, the view shows the wizard instead of building the timeline.
-  - On `apply`, it calls `applyRepairs`. On success it builds the timeline from the repaired script, as today. On failure it shows the error modal with the store's error.
+  - On `apply`, it calls `applyRepairs`. On success it builds the timeline from the repaired script, as today. On failure it shows the error modal: a translated message, with the store's error under it as it comes (Jeff, 2026-12-12). Closing it leaves the wizard on its summary, every choice kept (amended 2026-12-13, Jeff).
   - Leaving after Apply prompts about unsaved changes as usual.
   - A script with no broken channels opens as today, with no wizard.
 - **Accessibility:**
@@ -92,4 +97,21 @@
 
 ## Implementation checklist
 
-<!-- Added when work starts. -->
+- [x] Context's open decisions, settled by Jeff at the start (2026-12-12 and 2026-12-13): the error text, the targets' location names, the heading's parts, a failed Apply, an empty name.
+- [ ] Mockup artifact (one step of each kind, the no-target step, the fallback view, the summary, the refused-Apply modal); Jeff approves the look.
+- [ ] `ChannelDetails.locationName`, filled by `useScriptResources` (its spec first).
+- [ ] `brokenChannels`: an empty `channelName` sorts as unnamed (`stores/__tests__/scripter.repairs.spec.ts` first; mutation: compare `''` as a name).
+- [ ] `AstrosScriptRepairWizard` (component spec first, `frontend-design:frontend-design`):
+  - Step order and count, "{n} of {m}"; the heading's rules (repeat dropped, Maestro "ch {n}" from the channel or the events, "<No Name>"); the fallback view.
+  - Reassign, Remove, Back (choice kept and changeable), Cancel from a step and from the summary.
+  - Targets exclude the picks of the other steps; no target → only Remove, `role="status"`.
+  - Summary and `apply`'s payload; Apply disabled after a click until the summary is entered again.
+  - Focus to each new step's heading; `role="dialog"`, `aria-modal`, `aria-labelledby`; the select's `<label for>`.
+- [ ] The story: each state, the fallback, no target, the summary.
+- [ ] `ScripterView` wiring (view spec first): wizard shown or not; apply success builds the timeline; failure shows the modal and keeps the summary; cancel goes to `/scripts`.
+- [ ] Sweep (Context, "Sweep when the wizard lands").
+- [ ] QA `scripter-repair-wizard.md` cases 3–9, against the QA database's channels.
+- [ ] Verification.
+- [ ] Per-commit review.
+- [ ] Pre-push review (five agents) against the project branch.
+- [ ] QA walk with Jeff, cases 3–9.
