@@ -51,6 +51,10 @@ const racedOff = maestro('raced-off', 1, true);
 // Was a servo when the lane was made; now digital, so it's listed as GPIO.
 const switched = maestro('switched', 2, false);
 const servo = maestro('servo', 3, true);
+// Listed under their own type though the API read their lanes as broken: one
+// deleted and one switched to digital between the scripter's two reads.
+const racedGone = maestro('raced-gone', 4, true);
+const racedSwitch = maestro('raced-switch', 5, true);
 
 const body: ControllerLocation = {
   id: 'loc-body',
@@ -86,7 +90,7 @@ const body: ControllerLocation = {
             boardId: 0,
             name: 'Board 1',
             channelCount: 24,
-            channels: [racedOff, switched, servo],
+            channels: [racedOff, switched, servo, racedGone, racedSwitch],
           },
         ],
       },
@@ -106,11 +110,10 @@ function lane(
     id,
     scriptId: 's1',
     channelType,
+    // applyScript reads only moduleChannelId, channelType and channelState
     parentModuleId: '',
     moduleChannelId,
-    // unread by applyScript, as is moduleChannel
     moduleChannelType: '',
-    // applyScript reads only the ids, the type and the state
     moduleChannel: gpio,
     maxDuration: 0,
     events: {},
@@ -179,12 +182,23 @@ describe('useScriptResources tolerates a broken channel (T-035)', () => {
           // a missing lane keeps its stored channel id; only its moduleChannel is the placeholder
           lane('missing-a', ScriptChannelType.GPIO, 'gone-a', ScriptChannelState.Missing),
           lane('missing-b', ScriptChannelType.SERVO, 'gone-b', ScriptChannelState.Missing),
+          lane('missing-raced', ScriptChannelType.SERVO, 'raced-gone', ScriptChannelState.Missing),
+          lane(
+            'switched-raced',
+            ScriptChannelType.SERVO,
+            'raced-switch',
+            ScriptChannelState.TypeChanged,
+          ),
         ]),
       ),
     ).not.toThrow();
 
     expect(r.getScriptChannelResource('servo', ScriptChannelType.SERVO)?.available).toBe(false);
     expect(r.getScriptChannelResource('raced-off', ScriptChannelType.SERVO)?.available).toBe(true);
+    expect(r.getScriptChannelResource('raced-gone', ScriptChannelType.SERVO)?.available).toBe(true);
+    expect(r.getScriptChannelResource('raced-switch', ScriptChannelType.SERVO)?.available).toBe(
+      true,
+    );
     expect(r.getScriptChannelResource('switched', ScriptChannelType.GPIO)?.available).toBe(true);
     expect(r.getScriptChannelResource('gpio-ch', ScriptChannelType.GPIO)?.available).toBe(true);
   });

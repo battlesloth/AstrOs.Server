@@ -184,8 +184,8 @@ export function useScriptResources() {
   // False, with a warning, for a resource the list doesn't have under that
   // type; never a throw. applyScript skips broken channels, so on a load a
   // miss is a healthy lane whose channel changed between the scripter's two
-  // reads (the locations, then the script): turned on, or switched
-  // servo↔digital.
+  // reads (the locations, then the script), turned on or switched
+  // servo↔digital, or a lane the lists can't hold (a hand edit).
   function setChannelAvailability(
     resourceId: string,
     scriptChannelType: ScriptChannelType,

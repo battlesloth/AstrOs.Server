@@ -214,6 +214,29 @@ function maestroPoint(id: string, lane: string, channel: number, isServo: boolea
   };
 }
 
+function maestroSpan(id: string, lane: string, channel: number, isServo: boolean): ScriptEvent {
+  return {
+    id,
+    scriptChannel: lane,
+    moduleType: ModuleType.UART,
+    moduleSubType: ModuleSubType.MAESTRO,
+    time: 30,
+    endTime: 45,
+    event: {
+      channel,
+      isServo,
+      minGapMs: 20,
+      maxGapMs: 500,
+      minPos: isServo ? 10 : 0,
+      maxPos: isServo ? 90 : 0,
+      minMove: 0,
+      maxMove: null,
+      minSpeed: 0,
+      maxSpeed: 0,
+    },
+  };
+}
+
 function label(
   channelName: string,
   locationName: ScriptChannelLabel['locationName'],
@@ -247,8 +270,8 @@ function lane(
   };
 }
 
-// Two healthy lanes and five broken ones. The two missing lanes share the
-// placeholder moduleChannel (id ''), as the API sends them.
+// Two healthy lanes and five broken ones. Each missing lane's moduleChannel is
+// a placeholder with the id '', as the API sends it.
 function lanes(): ScriptChannel[] {
   return [
     lane(
@@ -434,6 +457,51 @@ describe('scripter store: a script with broken channels (T-035)', () => {
     expect(store.isDirty).toBe(false);
   });
 
+  it('a failed load leaves no earlier script or snapshot to prompt about', async () => {
+    const store = await loadStore();
+    expect(store.applyRepairs(VALID)).toEqual({ success: true });
+    expect(store.isDirty).toBe(true);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    apiGet.mockRejectedValue(new Error('Request failed with status code 500'));
+
+    expect(await store.loadScripterData('s2')).toEqual({
+      success: false,
+      error: 'Request failed with status code 500',
+    });
+
+    expect(store.script).toBeNull();
+    expect(store.isDirty).toBe(false);
+  });
+
+  it('a failed new script leaves no earlier script or snapshot to prompt about', async () => {
+    const store = await loadStore();
+    expect(store.applyRepairs(VALID)).toEqual({ success: true });
+    expect(store.isDirty).toBe(true);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(useLocationStore(), 'loadLocationsFromApi').mockResolvedValue({
+      success: false,
+      error: 'down',
+    });
+
+    expect((await store.createNewScript()).success).toBe(false);
+
+    expect(store.script).toBeNull();
+    expect(store.isDirty).toBe(false);
+  });
+
+  it('a script with nothing broken has no broken channels, and an empty apply changes nothing', async () => {
+    const store = await loadStore(
+      lanes().filter((ch) => ch.channelState === ScriptChannelState.Ok),
+    );
+    const before = observed(store);
+
+    expect(store.brokenChannels).toEqual([]);
+    expect(store.applyRepairs([])).toEqual({ success: true });
+
+    expect(observed(store)).toBe(before);
+    expect(store.isDirty).toBe(false);
+  });
+
   it('brokenChannels orders by location, then name, then id; no location and no label last', () => {
     const store = useScripterStore();
     const broken = (id: string, l: ScriptChannelLabel | null) =>
@@ -518,29 +586,67 @@ describe('scripter store: a script with broken channels (T-035)', () => {
         'm-free-digital',
         'm-switched',
       ]);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       expect(store.repairTargets('nope', [])).toEqual([]);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("'nope'"));
+    });
+  });
+
+  describe('swapChannels sets a broken lane aside', () => {
+    it("swaps onto a broken lane's listed channel as onto an unused one, and leaves the broken lane", async () => {
+      const store = await loadStore();
+
+      // m-switched is listed as GPIO and free; lane-switched (a servo lane) points at it
+      expect(store.swapChannels('gpio-b0', 'm-switched', ScriptChannelType.GPIO).success).toBe(
+        true,
+      );
+
+      expect(channel(store, 'lane-ok-gpio').moduleChannelId).toBe('m-switched');
+      expect(channel(store, 'lane-switched')).toMatchObject({
+        moduleChannelId: 'm-switched',
+        channelType: ScriptChannelType.SERVO,
+        channelState: ScriptChannelState.TypeChanged,
+      });
+      expect(channel(store, 'lane-switched').events['e-switched']).toMatchObject({
+        moduleSubType: ModuleSubType.MAESTRO,
+        event: { isServo: true, position: 2500 },
+      });
+      expect(availability(store, ScriptChannelType.GPIO, 'm-switched')).toBe(false);
+      expect(availability(store, ScriptChannelType.GPIO, 'gpio-b0')).toBe(true);
+    });
+
+    it('gives a broken lane no resource to swap from, though a healthy lane holds its channel', async () => {
+      const store = await loadStore(withRacedLane());
+      const added = store.addChannel('m-free-servo', ScriptChannelType.SERVO);
+      expect(added.success).toBe(true);
+
+      expect(store.getResourceIdByChannelId('lane-raced')).toEqual({ success: false });
+      expect(store.getResourceIdByChannelId(added.id)).toEqual({
+        success: true,
+        resourceId: 'm-free-servo',
+      });
+    });
+
+    it('swaps the healthy lane on a channel, not a broken lane that also points at it', async () => {
+      const store = await loadStore(withRacedLane());
+      const added = store.addChannel('m-free-servo', ScriptChannelType.SERVO);
+      expect(added.success).toBe(true);
+
+      expect(store.swapChannels('m-free-servo', 'd-servo', ScriptChannelType.SERVO).success).toBe(
+        true,
+      );
+
+      expect(channel(store, added.id).moduleChannelId).toBe('d-servo');
+      expect(channel(store, 'lane-raced')).toMatchObject({
+        moduleChannelId: 'm-free-servo',
+        channelState: ScriptChannelState.Disabled,
+      });
+      expect(availability(store, ScriptChannelType.SERVO, 'd-servo')).toBe(false);
+      expect(availability(store, ScriptChannelType.SERVO, 'm-free-servo')).toBe(true);
     });
   });
 
   describe('removeChannel', () => {
-    it('frees the new channel of a broken lane a swap re-pointed, which the swap left ok', async () => {
-      const store = await loadStore();
-
-      // m-switched is listed as GPIO, free; the swap finds lane-switched on it
-      expect(store.swapChannels('gpio-b0', 'm-switched', ScriptChannelType.GPIO).success).toBe(
-        true,
-      );
-      expect(channel(store, 'lane-switched')).toMatchObject({
-        moduleChannelId: 'gpio-b0',
-        channelType: ScriptChannelType.GPIO,
-        channelState: ScriptChannelState.Ok,
-      });
-
-      store.removeChannel('lane-switched');
-
-      expect(availability(store, ScriptChannelType.GPIO, 'gpio-b0')).toBe(true);
-    });
-
     it('frees the channel a healthy lane held', async () => {
       const store = await loadStore();
 
@@ -572,25 +678,37 @@ describe('scripter store: a script with broken channels (T-035)', () => {
     // The failing choice comes after valid ones, so applying each choice as
     // it's checked would show.
     const firstFour = VALID.slice(0, 4);
-    const cases: [string, RepairChoice[]][] = [
-      ['a broken lane with no choice', firstFour],
-      ['a choice for an ok lane', [...VALID, { scriptChannelId: 'lane-ok-pan', action: 'remove' }]],
-      ['a choice for an unknown lane', [...VALID, { scriptChannelId: 'nope', action: 'remove' }]],
+    const cases: [string, RepairChoice[], RegExp][] = [
+      ['a broken lane with no choice', firstFour, /No choice for broken channel 'lane-arm'/],
+      [
+        'a choice for an ok lane',
+        [...VALID, { scriptChannelId: 'lane-ok-pan', action: 'remove' }],
+        /No broken channel 'lane-ok-pan'/,
+      ],
+      [
+        'a choice for an unknown lane',
+        [...VALID, { scriptChannelId: 'nope', action: 'remove' }],
+        /No broken channel 'nope'/,
+      ],
       [
         'two choices for one lane',
         [...VALID, { scriptChannelId: 'lane-switched', action: 'remove' }],
+        /Two choices for channel 'lane-switched'/,
       ],
       [
         'a target that is not listed (turned off)',
         [...firstFour, { scriptChannelId: 'lane-arm', action: 'reassign', resourceId: 'm-off' }],
+        /'m-off' isn't free/,
       ],
       [
         'a target of another type',
         [...firstFour, { scriptChannelId: 'lane-arm', action: 'reassign', resourceId: 'gpio-c0' }],
+        /'gpio-c0' isn't free/,
       ],
       [
         'a target a healthy lane holds',
         [...firstFour, { scriptChannelId: 'lane-arm', action: 'reassign', resourceId: 'm-pan' }],
+        /'m-pan' isn't free/,
       ],
       [
         'a target picked twice',
@@ -598,14 +716,26 @@ describe('scripter store: a script with broken channels (T-035)', () => {
           ...firstFour,
           { scriptChannelId: 'lane-arm', action: 'reassign', resourceId: 'm-free-servo' },
         ],
+        /'m-free-servo' is picked twice/,
+      ],
+      [
+        'an action that is neither (only an untyped caller sends one)',
+        [
+          ...firstFour,
+          { scriptChannelId: 'lane-arm', action: 'rename' } as unknown as RepairChoice,
+        ],
+        /Unknown repair action for channel 'lane-arm'/,
       ],
     ];
 
-    it.each(cases)('%s', async (_name, choices) => {
+    it.each(cases)('%s', async (_name, choices, reason) => {
       const store = await loadStore();
       const before = observed(store);
 
-      expect(store.applyRepairs(choices)).toEqual({ success: false, error: expect.any(String) });
+      expect(store.applyRepairs(choices)).toEqual({
+        success: false,
+        error: expect.stringMatching(reason),
+      });
 
       expect(observed(store)).toBe(before);
       expect(store.isDirty).toBe(false);
@@ -617,8 +747,13 @@ describe('scripter store: a script with broken channels (T-035)', () => {
       light.events['e-light-span']!.event = null as unknown as ScriptEvent['event'];
       const store = await loadStore(broken);
       const before = observed(store);
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-      expect(store.applyRepairs(VALID)).toEqual({ success: false, error: expect.any(String) });
+      expect(store.applyRepairs(VALID)).toEqual({
+        success: false,
+        error: expect.stringMatching(/The events of channel 'lane-light' can't move/),
+      });
+      expect(logged).toHaveBeenCalled();
 
       expect(observed(store)).toBe(before);
       expect(channel(store, 'lane-light').events['e-light-point']!.moduleSubType).toBe(
@@ -627,7 +762,109 @@ describe('scripter store: a script with broken channels (T-035)', () => {
     });
   });
 
+  describe('applyRepairs called again', () => {
+    it('applies a corrected set after a refusal', async () => {
+      const store = await loadStore();
+      const firstFour = VALID.slice(0, 4);
+
+      expect(
+        store.applyRepairs([
+          ...firstFour,
+          { scriptChannelId: 'lane-arm', action: 'reassign', resourceId: 'm-pan' },
+        ]).success,
+      ).toBe(false);
+
+      expect(store.applyRepairs(VALID)).toEqual({ success: true });
+      expect(store.brokenChannels).toEqual([]);
+    });
+
+    it('refuses the same set again after it applied, and changes nothing', async () => {
+      const store = await loadStore();
+      expect(store.applyRepairs(VALID)).toEqual({ success: true });
+      const after = observed(store);
+
+      expect(store.applyRepairs(VALID).success).toBe(false);
+
+      expect(observed(store)).toBe(after);
+    });
+  });
+
   describe('applyRepairs applies every choice', () => {
+    it('removes every broken lane, adjacent ones included', async () => {
+      const store = await loadStore();
+      const resourcesBefore = JSON.parse(observed(store)).resources;
+
+      expect(
+        store.applyRepairs(
+          store.brokenChannels.map((ch) => ({ scriptChannelId: ch.id, action: 'remove' as const })),
+        ),
+      ).toEqual({ success: true });
+
+      expect(store.script!.scriptChannels.map((ch) => ch.id)).toEqual([
+        'lane-ok-gpio',
+        'lane-ok-pan',
+      ]);
+      expect(store.brokenChannels).toEqual([]);
+      expect(JSON.parse(observed(store)).resources).toEqual(resourcesBefore);
+      expect(store.isDirty).toBe(true);
+    });
+
+    it('reassigns a lane with no events onto a channel of another sub-type', async () => {
+      const empty = lanes();
+      empty.find((ch) => ch.id === 'lane-light')!.events = {};
+      const store = await loadStore(empty);
+
+      expect(store.applyRepairs(VALID)).toEqual({ success: true });
+
+      expect(channel(store, 'lane-light')).toMatchObject({
+        moduleChannelId: 'm-free-digital',
+        channelState: ScriptChannelState.Ok,
+        events: {},
+      });
+      expect(availability(store, ScriptChannelType.GPIO, 'm-free-digital')).toBe(false);
+    });
+
+    it("keeps a servo lane's servo span as it is on a move to another servo", async () => {
+      const spans = lanes();
+      spans.find((ch) => ch.id === 'lane-arm')!.events['e-arm-span'] = maestroSpan(
+        'e-arm-span',
+        'lane-arm',
+        3,
+        true,
+      );
+      const store = await loadStore(spans);
+
+      expect(store.applyRepairs(VALID)).toEqual({ success: true });
+
+      expect(channel(store, 'lane-arm').events['e-arm-span']).toMatchObject({
+        moduleSubType: ModuleSubType.MAESTRO,
+        time: 30,
+        endTime: 45,
+        event: { isServo: true, minPos: 10, maxPos: 90 },
+      });
+    });
+
+    it("converts a type-changed GPIO lane's digital span onto an ESP GPIO channel", async () => {
+      const spans = lanes();
+      spans.find((ch) => ch.id === 'lane-relay')!.events['e-relay-span'] = maestroSpan(
+        'e-relay-span',
+        'lane-relay',
+        9,
+        false,
+      );
+      const store = await loadStore(spans);
+
+      expect(store.applyRepairs(VALID)).toEqual({ success: true });
+
+      expect(channel(store, 'lane-relay').events['e-relay-span']).toMatchObject({
+        moduleType: ModuleType.GPIO,
+        moduleSubType: ModuleSubType.GENERIC_GPIO,
+        time: 30,
+        endTime: 45,
+        event: { minGapMs: 20, maxGapMs: 500 },
+      });
+    });
+
     it('removes a lane and its events', async () => {
       const store = await loadStore();
 
@@ -662,7 +899,7 @@ describe('scripter store: a script with broken channels (T-035)', () => {
       expect(availability(store, ScriptChannelType.SERVO, 'm-free-servo')).toBe(false);
     });
 
-    it('keys each choice on the lane id: two missing lanes share a placeholder channel', async () => {
+    it("keys each choice on the lane id: two missing lanes' placeholders share the id ''", async () => {
       const store = await loadStore();
 
       expect(
@@ -674,6 +911,7 @@ describe('scripter store: a script with broken channels (T-035)', () => {
       ).toEqual({ success: true });
 
       expect(store.script!.scriptChannels.some((ch) => ch.id === 'lane-light')).toBe(false);
+      expect(store.brokenChannels).toEqual([]);
       expect(channel(store, 'lane-arm')).toMatchObject({
         moduleChannelId: 'd-servo',
         parentModuleId: 'maestro-dome',
@@ -750,6 +988,8 @@ describe('scripter store: a script with broken channels (T-035)', () => {
         moduleSubType: ModuleSubType.GENERIC_GPIO,
         event: { setHigh: true },
       });
+      // lane-switched and lane-relay, side by side, both removed
+      expect(store.brokenChannels).toEqual([]);
     });
 
     it('frees nothing for a removed lane, though its channel is listed and another lane now holds it', async () => {
