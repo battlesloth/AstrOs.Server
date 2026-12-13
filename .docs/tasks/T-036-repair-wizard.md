@@ -7,6 +7,11 @@
 - **Project:** the 1.4.0 scripter repair wizard, fourth of six (PLAN.md § Scripter repair wizard). The spec's § What each step offers, § Decisions (2026-12-02 and 2026-12-11) and § Constraints are this task's requirements. Read them whole.
 - **Why:** a script stops opening when the hardware it was built for changes underneath it. The user can then fix only the module config, not the script. The wizard turns that dead end into a guided repair: open the script, see what broke, fix each channel, carry on.
 - **The look is settled with the build** (spec: "look to be settled with the build"). Jeff is often away from his desk, so the mockup goes up as a claude.ai artifact.
+- **Mockup approved (Jeff, 2026-12-13):** the canvas "T-036 repair wizard mockup" (claude.ai artifact `J9Lv1UvMWH7eKRpcTvjb1G`), on the app's own Tailwind + DaisyUI `winter` CSS. From his review:
+  - **Badges:** Disabled amber (`badge-warning`), Type changed blue (`badge-info`), Module deleted pink (`badge-error`). The text carries the state; the colour is a second cue.
+  - **Remove's hint:** "Removes {count} events from the script."
+  - **Responsive, and only the middle scrolls:** the box is 11/12 of the viewport wide up to 36rem, and at most the viewport's height less 2rem. The header is pinned (the title, "{n} of {m}" or "Review", the progress bar, and the step's heading: the channel, or "Check your changes" on the summary), as is the footer (Back, Cancel, Apply). Only what lies between scrolls; `.modal-box`'s own scroll is turned off. Narrow widths wrap: the select above Reassign, Remove's hint under its button, a summary row's choice under its channel.
+  - **The rest as drawn:** a step reads the badge and event count, the reason (a type-changed lane names the direction, from the lane's own type: "switched from servo to digital"), Reassign (a labelled select of "{name} ({location})" and its button), an "or" divider, and Remove. The summary lists each channel beside its choice. A refused Apply shows "Repairs not applied" with the store's reason under it in small monospace, over the summary with Apply disabled.
 - **Needs:** T-035 (`brokenChannels`, `repairTargets`, `applyRepairs`, `RepairChoice`) and T-033 (the label).
 - **From T-033's pre-push review (Jeff, 2026-12-13: drop the repeat, add the channel number; the Contract's heading is amended):** for a Kangaroo, UART or I2C channel the label's `channelName` is the module's name, the same as `moduleName`, so "{channelName} · {location} · {moduleName}" repeated it ("Periscope · dome · Periscope"). The label carries no Maestro channel number, unlike the spec's "Right Pan · body · Maestro ch 1" example. A `channelName` can be the empty string: Jeff, 2026-12-13, it counts as no name, and shows as "<No Name>".
 - **From T-034's pre-push review:** keep Save and Test (which saves first) out of reach while any lane is unrepaired. On a Missing lane a save drops each Maestro event's channel number (PLAN.md Backlog), and an event added to it copies the placeholder's sub-type `none`, which makes the script unopenable on the next load, by either load (Backlog).
@@ -73,7 +78,7 @@
 
 ## Acceptance criteria
 
-- [ ] Jeff approved the mockup.
+- [x] Jeff approved the mockup (2026-12-13).
 - [ ] A script with broken channels opens the wizard, one step per channel in `brokenChannels` order. A script without any opens as today.
 - [ ] Each step shows the label or the fallback, why the channel is broken, and the event count. With no target only Remove is offered.
 - [ ] A target picked on one step isn't offered on another.
@@ -98,7 +103,7 @@
 ## Implementation checklist
 
 - [x] Context's open decisions, settled by Jeff at the start (2026-12-12 and 2026-12-13): the error text, the targets' location names, the heading's parts, a failed Apply, an empty name.
-- [ ] Mockup artifact (one step of each kind, the no-target step, the fallback view, the summary, the refused-Apply modal); Jeff approves the look.
+- [x] Mockup artifact (one step of each kind, the no-target step, the fallback view, the summary, the refused-Apply modal, two phone widths); Jeff approved the look 2026-12-13, after one round (badge colours, Remove's hint, a responsive box whose middle alone scrolls).
 - [ ] `ChannelDetails.locationName`, filled by `useScriptResources` (its spec first).
 - [ ] `brokenChannels`: an empty `channelName` sorts as unnamed (`stores/__tests__/scripter.repairs.spec.ts` first; mutation: compare `''` as a name).
 - [ ] `AstrosScriptRepairWizard` (component spec first, `frontend-design:frontend-design`):
