@@ -19,13 +19,17 @@
   font-family: var(--font-family-starwars);
 }
 
-.btn-primary {
+/* Enabled only: with !important these would beat DaisyUI's disabled look, so a
+   disabled primary button would still look clickable. The :not() list mirrors
+   DaisyUI's own disabled selectors (.btn:disabled, .btn[disabled],
+   .btn-disabled in daisyui/components/button.css). */
+.btn-primary:not(:disabled, [disabled], .btn-disabled) {
   background-color: #2a5a97 !important;
   color: white !important;
   border-color: #2a5a97 !important;
 }
 
-.btn-primary:hover {
+.btn-primary:not(:disabled, [disabled], .btn-disabled):hover {
   background-color: #2f445c !important;
   border-color: #2f445c !important;
 }

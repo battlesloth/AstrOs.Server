@@ -159,8 +159,8 @@ does.
      only other digital channel that's on, is already in this script);
    - an "or" line, then **Remove channel** with "Removes 6 events from the
      script.", and at the bottom only **Cancel** (no Back on the first step).
-4. Press **Reassign** before choosing. **Pass:** nothing happens: it stays
-   disabled until a channel is chosen.
+4. Press **Reassign** before choosing. **Pass:** it is greyed out and
+   nothing happens; it turns blue once a channel is chosen.
 5. Choose `Channel 8 (body)` and press **Reassign**.
 6. **Pass:** the summary: `Review`, every progress segment filled, the
    heading `Check your changes`, and one row: `QA gpio · body` with
@@ -338,10 +338,10 @@ reassign works there (step 8).
    `The events of channel '…' can't move to '…': A random span on a Maestro
    servo channel cannot be converted` (the two ids are the copy's lane and
    `QA gpio 2`). Press Close.
-6. **Pass:** the summary again, with **Apply** disabled. Press **Back**:
-   step 1, with `QA gpio 2 (body)` still chosen. Press **Reassign**.
-   **Pass:** the summary, with Apply enabled again. Press **Apply**:
-   **Pass:** the same alert. Press Close.
+6. **Pass:** the summary again, with **Apply** greyed out, and pressing it
+   does nothing. Press **Back**: step 1, with `QA gpio 2 (body)` still
+   chosen. Press **Reassign**. **Pass:** the summary, with Apply blue
+   again. Press **Apply**: **Pass:** the same alert. Press Close.
 7. Press **Back**, then **Remove channel**, then **Apply**. **Pass:** the
    timeline with three lanes, in any order: `QA gpio`, `Channel 7` and
    `Right Pan`. Go to the Scripts page and choose to leave without saving.
@@ -350,5 +350,5 @@ reassign works there (step 8).
    timeline, with `QA gpio 2` holding `CH 1 Relay`'s three spans
    (7.3–17.3 s, 91.3–93.9 s and 590.0–600.0 s). Leave without saving.
 9. **Fail:** a refused Apply that changes anything, an alert without the
-   reason, Apply enabled when the alert closes, or the original's reassign
-   refused.
+   reason, Apply enabled (or blue though disabled) when the alert closes, or
+   the original's reassign refused.
