@@ -86,7 +86,7 @@
 - [ ] Cancel from any step or the summary goes to `/scripts`, and nothing is saved.
 - [ ] After Apply, the timeline shows the repaired script and the store is dirty. Save, then reopening, shows no wizard.
 - [ ] Focus moves to each new step's heading, and every control has an accessible name. Every string comes from `enUS.json`.
-- [ ] QA cases 3–9 written, and walked with Jeff.
+- [ ] QA cases 3–10 written, and walked with Jeff.
 
 ## Out of scope
 
@@ -98,25 +98,25 @@
 ## Verification
 
 - `cd astros_vue && npx vitest run`; `npm run format && npm run lint`; `npm run build`; the story renders in Storybook.
-- **QA walk with Jeff:** cases 3–9, from a web page generated from the plan (`~/.claude/CLAUDE.md`). Use the built API on a fresh copy of the QA database. Each case's Modules page change is made by hand or by SQL as the case says.
+- **QA walk with Jeff:** cases 3–10, from a web page generated from the plan (`~/.claude/CLAUDE.md`). Use the built API on a fresh copy of the QA database. Each case's Modules page change is made by hand or by SQL as the case says.
 
 ## Implementation checklist
 
 - [x] Context's open decisions, settled by Jeff at the start (2026-12-12 and 2026-12-13): the error text, the targets' location names, the heading's parts, a failed Apply, an empty name.
 - [x] Mockup artifact (one step of each kind, the no-target step, the fallback view, the summary, the refused-Apply modal, two phone widths); Jeff approved the look 2026-12-13, after one round (badge colours, Remove's hint, a responsive box whose middle alone scrolls).
-- [ ] `ChannelDetails.locationName`, filled by `useScriptResources` (its spec first).
-- [ ] `brokenChannels`: an empty `channelName` sorts as unnamed (`stores/__tests__/scripter.repairs.spec.ts` first; mutation: compare `''` as a name).
-- [ ] `AstrosScriptRepairWizard` (component spec first, `frontend-design:frontend-design`):
+- [x] `ChannelDetails.locationName`, filled by `useScriptResources` (its spec first).
+- [x] `brokenChannels`: an empty `channelName` sorts as unnamed (`stores/__tests__/scripter.repairs.spec.ts` first; mutation: compare `''` as a name).
+- [x] `AstrosScriptRepairWizard` (component spec first, `frontend-design:frontend-design`):
   - Step order and count, "{n} of {m}"; the heading's rules (repeat dropped, Maestro "ch {n}" from the channel or the events, "<No Name>"); the fallback view.
   - Reassign, Remove, Back (choice kept and changeable), Cancel from a step and from the summary.
   - Targets exclude the picks of the other steps; no target → only Remove, `role="status"`.
   - Summary and `apply`'s payload; Apply disabled after a click until the summary is entered again.
   - Focus to each new step's heading; `role="dialog"`, `aria-modal`, `aria-labelledby`; the select's `<label for>`.
-- [ ] The story: each state, the fallback, no target, the summary.
-- [ ] `ScripterView` wiring (view spec first): wizard shown or not; apply success builds the timeline; failure shows the modal and keeps the summary; cancel goes to `/scripts`.
-- [ ] Sweep (Context, "Sweep when the wizard lands").
-- [ ] QA `scripter-repair-wizard.md` cases 3–9, against the QA database's channels.
-- [ ] Verification.
-- [ ] Per-commit review.
+- [x] The story: each state, the fallback, no target, the summary.
+- [x] `ScripterView` wiring (view spec first): wizard shown or not; apply success builds the timeline; failure shows the modal and keeps the summary; cancel goes to `/scripts`.
+- [x] Sweep (Context, "Sweep when the wizard lands").
+- [x] QA `scripter-repair-wizard.md` cases 3–10, against the QA database's channels (case 10, a refused Apply, from the per-commit review: a Copy reaches it).
+- [x] Verification (2026-12-13): `npx vitest run` 96 files, 2121 passed; `npm run format && npm run lint` and the CI prettier check clean; `npm run build` exit 0; every story renders in Storybook at 1280 × 800 and 390 × 660. The walk is its own item below.
+- [x] Per-commit review (2026-12-13): no Critical. Fixed: the refused Apply walked (case 10), tests for a later step's pick, channel 0, the unknown state, the badge colours, every fallback name and the "or" divider (all mutation-checked), `isSpanEvent` for the times, no empty times block, the alert's raw reason in small monospace (`AstrosAlertModal`'s `reason`, as the mockup drew it), and the alert's title and reason cleared on each Apply. Left: the "no free channel" wording when the free ones are picked on other steps (Jeff, in the walk), and focus and formatting beyond the Contract (PLAN.md Backlog).
 - [ ] Pre-push review (five agents) against the project branch.
-- [ ] QA walk with Jeff, cases 3–9.
+- [ ] QA walk with Jeff, cases 3–10.

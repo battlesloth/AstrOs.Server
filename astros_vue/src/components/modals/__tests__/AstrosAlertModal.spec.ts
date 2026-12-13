@@ -4,7 +4,7 @@ import { createI18n } from 'vue-i18n';
 import enUS from '@/locales/enUS.json';
 import AstrosAlertModal from '@/components/modals/AstrosAlertModal.vue';
 
-function mountAlert(props: { message: string; details?: string[] }) {
+function mountAlert(props: { message: string; details?: string[]; reason?: string }) {
   return mount(AstrosAlertModal, {
     props,
     global: {
@@ -33,5 +33,23 @@ describe('AstrosAlertModal — details', () => {
     const wrapper = mountAlert({ message: 'module_view.save' });
 
     expect(wrapper.find('ul').exists()).toBe(false);
+  });
+});
+
+describe('AstrosAlertModal — reason', () => {
+  it('shows a raw reason under the message as given, in small monospace, not as a list', () => {
+    const reason = "Channel 'x' isn't free for channel 'lane-gone'.";
+    const wrapper = mountAlert({ message: 'scripter.repair.refused.message', reason });
+
+    const line = wrapper.find('[data-testid="modal-reason"]');
+    expect(line.text()).toBe(reason);
+    expect(line.classes()).toEqual(expect.arrayContaining(['font-mono', 'text-xs']));
+    expect(wrapper.find('ul').exists()).toBe(false);
+  });
+
+  it('shows no reason line without one', () => {
+    const wrapper = mountAlert({ message: 'module_view.save' });
+
+    expect(wrapper.find('[data-testid="modal-reason"]').exists()).toBe(false);
   });
 });

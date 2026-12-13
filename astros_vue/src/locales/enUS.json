@@ -619,6 +619,74 @@
       "other": "Random"
     }
   },
+  "scripter": {
+    "repair": {
+      "title": "Fix “{name}”",
+      "counter": "{n} of {m}",
+      "review": "Review",
+      "no_name": "{'<'}No Name{'>'}",
+      "maestro": "Maestro",
+      "maestro_channel": "{module} ch {number}",
+      "fallback_name": {
+        "none": "Channel",
+        "servo": "Servo channel",
+        "gpio": "Digital channel",
+        "audio": "Audio channel",
+        "i2c": "I2C channel",
+        "serial": "Serial channel",
+        "kangaroo": "Kangaroo X2 channel"
+      },
+      "kind": {
+        "none": "channel",
+        "servo": "servo channel",
+        "gpio": "digital channel",
+        "audio": "audio channel",
+        "i2c": "I2C channel",
+        "serial": "serial channel",
+        "kangaroo": "Kangaroo X2 channel"
+      },
+      "state": {
+        "disabled": "Disabled",
+        "missing": "Module deleted",
+        "type_changed": "Type changed",
+        "unknown": "Needs repair"
+      },
+      "why": {
+        "disabled": "This channel is disabled on the Modules page. To keep it, cancel and enable it there.",
+        "missing": "Its module was deleted.",
+        "missing_no_label": "Its module was deleted, and no name was saved for it.",
+        "servo_to_digital": "It was switched from servo to digital. Its servo events can’t play on a digital output.",
+        "digital_to_servo": "It was switched from digital to servo. Its digital events can’t play on a servo.",
+        "unknown": "This channel can’t play its events."
+      },
+      "event_count": "{count} event | {count} events",
+      "event_times": "Event times",
+      "event_time": "{time} s",
+      "event_span": "{start}–{end} s",
+      "reassign_to": "Reassign to",
+      "choose": "Choose a channel",
+      "target": "{name} ({location})",
+      "reassign": "Reassign",
+      "or": "or",
+      "remove": "Remove channel",
+      "remove_hint": "Removes {count} event from the script. | Removes {count} events from the script.",
+      "no_target": "There’s no free {kind} to move it to, so it can only be removed.",
+      "chosen": "Your choice: {choice}",
+      "back": "Back",
+      "cancel": "Cancel",
+      "apply": "Apply",
+      "summary": {
+        "heading": "Check your changes",
+        "intro": "Apply makes these changes to the script. Nothing is saved until you save it.",
+        "reassign": "Reassign to {target}",
+        "remove": "Remove, {count} event | Remove, {count} events"
+      },
+      "refused": {
+        "title": "Repairs not applied",
+        "message": "The repairs couldn’t be applied. Nothing was changed."
+      }
+    }
+  },
   "playlist_settings": {
     "random_delay": "Random Delay",
     "delay": "Delay",

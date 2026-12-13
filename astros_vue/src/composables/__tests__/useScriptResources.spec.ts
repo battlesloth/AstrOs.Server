@@ -203,3 +203,35 @@ describe('useScriptResources tolerates a broken channel (T-035)', () => {
     expect(r.getScriptChannelResource('gpio-ch', ScriptChannelType.GPIO)?.available).toBe(true);
   });
 });
+
+describe('useScriptResources names each listed channel’s location (T-036)', () => {
+  const domeGpio: GpioChannel = { ...gpio, id: 'dome-gpio', parentId: 'loc-dome' };
+  const dome: ControllerLocation = {
+    ...body,
+    id: 'loc-dome',
+    locationName: Location.DOME,
+    gpioModule: {
+      ...body.gpioModule,
+      id: 'dome-gpio-mod',
+      locationId: 'loc-dome',
+      channels: [domeGpio],
+    },
+    uartModules: [],
+  };
+  const both = { bodyModule: body, domeModule: dome } as unknown as LocationCollection;
+
+  it('gives each channel the name of the location it is on, matched by the location id', () => {
+    const r = useScriptResources();
+    r.loadResources(both);
+
+    const gpioDetails = r.getChannelDetailsList(ScriptChannelType.GPIO);
+    expect(gpioDetails.find((d) => d.id === 'gpio-ch')?.locationName).toBe(Location.BODY);
+    expect(gpioDetails.find((d) => d.id === 'dome-gpio')?.locationName).toBe(Location.DOME);
+    expect(r.getChannelDetailsList(ScriptChannelType.SERVO).map((d) => d.locationName)).toEqual([
+      Location.BODY,
+      Location.BODY,
+      Location.BODY,
+      Location.BODY,
+    ]);
+  });
+});

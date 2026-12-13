@@ -17,9 +17,16 @@ import {
   AstrosInterruptModal,
   AstrosAlertModal,
   AstrosConfirmModal,
+  AstrosScriptRepairWizard,
 } from '@/components';
 import router from '@/router';
-import type { AddChannelModalResponse, ScriptEvent, Channel, ChannelTestValue } from '@/models';
+import type {
+  AddChannelModalResponse,
+  ScriptEvent,
+  Channel,
+  ChannelTestValue,
+  RepairChoice,
+} from '@/models';
 import { useScriptEvents } from '@/composables/useScriptEvents';
 import { useToast } from '@/composables/useToast';
 import { useI18n } from 'vue-i18n';
@@ -34,7 +41,14 @@ const scripter = useTemplateRef('scripter');
 const showModal = ref<ModalType>(ModalType.INTERRUPT);
 const modalAction = ref<() => void>(() => {});
 const modalMessage = ref<string>('Loading...');
+const modalTitle = ref<string | undefined>(undefined);
+const modalReason = ref<string | undefined>(undefined);
 const scriptLoadFailed = ref<boolean>(false);
+// The repair wizard is showing (T-036): the script has broken channels, so the
+// timeline isn't built, and Save and Test stay out of reach, until Apply
+// repairs every one. It isn't a showModal state: a refused Apply's error
+// modal opens over it.
+const repairing = ref<boolean>(false);
 
 const selectedChannelId = ref<string>('');
 const selectedChannelType = ref<ScriptChannelType>(ScriptChannelType.NONE);
@@ -313,7 +327,54 @@ function alertClose() {
     router.push('/scripts');
     return;
   }
+  modalTitle.value = undefined;
+  modalReason.value = undefined;
   showModal.value = ModalType.CLOSE_ALL;
+}
+
+async function applyRepairs(choices: RepairChoice[]) {
+  // The refused alert doesn't trap focus, so an Apply can come while it is
+  // open, and that one can work without alertClose running: clear its title
+  // and reason here, or the next error would show them.
+  modalTitle.value = undefined;
+  modalReason.value = undefined;
+  const result = scripterStore.applyRepairs(choices);
+  if (!result.success) {
+    // nothing changed; closing the modal leaves the wizard on its summary
+    modalTitle.value = 'scripter.repair.refused.title';
+    modalMessage.value = 'scripter.repair.refused.message';
+    modalReason.value = result.error;
+    showModal.value = ModalType.ERROR;
+    return;
+  }
+  repairing.value = false;
+  modalMessage.value = 'Initializing...';
+  showModal.value = ModalType.INTERRUPT;
+  await buildTimeline();
+  showModal.value = ModalType.CLOSE_ALL;
+}
+
+function cancelRepairs() {
+  router.push('/scripts');
+}
+
+async function buildTimeline() {
+  const scriptChannels = scripterStore.script?.scriptChannels;
+
+  const channels: Channel[] = [];
+  if (scriptChannels) {
+    for (const sc of scriptChannels) {
+      const ch: Channel = {
+        id: sc.id,
+        name: sc.moduleChannel.channelName,
+        channelType: sc.channelType,
+        events: Object.values(sc.events),
+      };
+      channels.push(ch);
+    }
+  }
+
+  await scripter.value?.initializePixi(channels);
 }
 
 function eventModalClose() {
@@ -353,24 +414,14 @@ onMounted(async () => {
     return;
   }
 
-  modalMessage.value = 'Initializing...';
-
-  const scriptChannels = scripterStore.script?.scriptChannels;
-
-  const channels: Channel[] = [];
-  if (scriptChannels) {
-    for (const sc of scriptChannels) {
-      const ch: Channel = {
-        id: sc.id,
-        name: sc.moduleChannel.channelName,
-        channelType: sc.channelType,
-        events: Object.values(sc.events),
-      };
-      channels.push(ch);
-    }
+  if (scripterStore.brokenChannels.length > 0) {
+    repairing.value = true;
+    showModal.value = ModalType.CLOSE_ALL;
+    return;
   }
 
-  await scripter.value?.initializePixi(channels);
+  modalMessage.value = 'Initializing...';
+  await buildTimeline();
   showModal.value = ModalType.CLOSE_ALL;
 });
 </script>
@@ -378,7 +429,7 @@ onMounted(async () => {
 <template>
   <AstrosLayout>
     <template v-slot:main>
-      <div v-if="scripterStore.script">
+      <div v-if="scripterStore.script && !repairing">
         <div class="flex m-8 mb-4 items-center gap-4">
           <div class="w-1/4 text-2xl font-bold">
             <input
@@ -425,10 +476,20 @@ onMounted(async () => {
         @close="showModal = ModalType.CLOSE_ALL"
         :message="modalMessage"
       />
+      <AstrosScriptRepairWizard
+        v-if="repairing && scripterStore.script"
+        :script-name="scripterStore.script.scriptName"
+        :channels="scripterStore.brokenChannels"
+        :targets-for="scripterStore.repairTargets"
+        @apply="applyRepairs"
+        @cancel="cancelRepairs"
+      />
       <AstrosAlertModal
         v-if="showModal === ModalType.ERROR"
         @close="alertClose"
         :message="modalMessage"
+        :title="modalTitle"
+        :reason="modalReason"
       />
       <AstrosConfirmModal
         v-if="showModal === ModalType.CONFIRM"

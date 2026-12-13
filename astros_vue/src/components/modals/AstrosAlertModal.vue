@@ -3,8 +3,11 @@ withDefaults(
   defineProps<{
     message: string;
     title?: string;
-    // already-translated lines listed under the message
+    // translated lines listed under the message, shown as given
     details?: string[];
+    // an untranslated reason kept for bug reports (a refused repair's, T-036),
+    // shown as given in small monospace under the message
+    reason?: string;
   }>(),
   {
     title: 'modals.alert.title',
@@ -40,6 +43,13 @@ const closeModal = () => {
             {{ detail }}
           </li>
         </ul>
+        <p
+          v-if="reason"
+          class="mt-4 font-mono text-xs break-words"
+          data-testid="modal-reason"
+        >
+          {{ reason }}
+        </p>
       </div>
       <div class="modal-action">
         <button
