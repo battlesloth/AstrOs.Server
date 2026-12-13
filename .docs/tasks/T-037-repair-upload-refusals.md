@@ -4,7 +4,7 @@
 
 ## Context
 
-- **Project:** the 1.4.0 scripter repair wizard, fifth of six. PLAN.md § Scripter repair wizard, the "A deleted module gets its own upload message" item; spec § Decisions (2026-12-02, the follow-up, and 2026-12-11).
+- **Project:** the 1.4.0 scripter repair wizard, fifth of six. PLAN.md § Scripter repair wizard, T-037's line; spec § Decisions (2026-12-02, the follow-up, and 2026-12-11).
 - **Today, a deleted module.** `convertScript` loads through `getScript`, which throws for the missing channel row. The refusal is then `SCRIPT_CONVERSION_FAILED`, with the toast "it couldn't be prepared. Check the server log" (QA `scripts-page.md` case 20 pins it). The Modules page can't fix a deleted module, but opening the script now can. So the message should say "open the script to fix it" (Jeff, 2026-12-02).
 - **Today, a type-changed channel.** Its upload isn't refused at all (checked 2026-12-05). `convertMaestroEvent` has no servo/digital branch, so a servo move goes to a digital output, and a digital on/off (saved as 2500 or 500, speed 0) goes out as a servo move. Its refusal says the same as a deleted module's (Jeff, 2026-12-11: fixing the script is the correct action).
 - **Today, a disabled Maestro channel.** Its points are sent, and since AstrOs.ESP T-015 (ESP v1.3.0) the firmware ignores them. The script then plays without those moves, which is the partial play T-026 forbids. "Disabled" means "never moves" (Jeff, 2026-12-11). The server refuses such points as it does a disabled GPIO channel's (T-026), with the same "check the Modules page" message. Its spans are already skipped as `SPAN_CHANNEL_NOT_FOUND` (`script_converter.ts`, the `!maestroChannel.enabled` check); that is unchanged.
@@ -78,10 +78,27 @@
 - [x] API: the code; `convertScript` loads with `getScriptAllowingMissing`; the channel check runs before the module lookup; the Maestro `enabled` check on points. Comments: both enum comments, `uploadProblems()`, the `getScript` call, `getScript`'s docstring, the integration test's comment.
 - [x] Mutations: convert a type-changed channel's events; drop the Maestro `enabled` check on points.
 - [x] Vue: the mirror and the drift spec, `useUploadRefusal`'s repair group, `upload_refused_repair`, both callers' specs.
-- [x] QA: `scripts-page.md` case 20 and its section's intro, new cases 22 (type-changed) and 23 (disabled Maestro point), Covered by tests.
+- [x] QA: `scripts-page.md` case 20 and its section's intro, new cases 22 (type-changed), 23 (disabled Maestro point) and 24 (restored), Covered by tests.
 - [x] Verification's automated steps (API, Vue, smoke), the per-commit review, commit.
-  - The per-commit review found nothing Critical. Fixed: four `script_repository.ts` comments that still said only the scripter's load uses `allowMissing` (Important); a test for a channel both disabled and type-changed (mutation-checked); the spec's "upload keeps the strict load" line struck through; `random-span-events.md`'s case references; the Backlog item case 20 cites. Left: `missingGpioChannelReason`'s "an unknown channel" fallback (unreachable since T-037, kept as a guard); the "deleted" wording of T-026's channel toasts (Jeff's call); a Vue fixture giving `SCRIPT_CHANNEL_NEEDS_REPAIR` an `eventId` (grouping is by code).
+  - The per-commit review found nothing Critical. Fixed: four `script_repository.ts` comments that still said only the scripter's load uses `allowMissing` (Important); a test for a channel both disabled and type-changed (mutation-checked); the spec's "upload keeps the strict load" line struck through; `random-span-events.md`'s case references; the Backlog item case 20 cites. Left: `missingGpioChannelReason`'s "an unknown channel" fallback (unreachable since T-037, kept as a guard); the "deleted" wording of T-026's channel toasts (changed 2026-12-13, below); a Vue fixture giving `SCRIPT_CHANNEL_NEEDS_REPAIR` an `eventId` (grouping is by code).
 - [x] T-026's two channel toasts say "disabled or can't be found", not "deleted" / "missing" (Jeff, 2026-12-13): a deleted module now gets the repair toast, which says "deleted", so the two toasts no longer both claim it. Specs watched failing first; `scripts-page.md` cases 16 and 23, `scripter-script-test.md` and `random-span-events.md` follow.
-- [ ] Pre-push review (`/pr-review-toolkit:review-pr` against the project branch); fixes.
+- [x] Pre-push review (`/pr-review-toolkit:review-pr` against the project branch, five agents); fixes.
+  - Nothing Critical. Important, fixed (each new test mutation-checked):
+    - No test had two channels needing repair, or a missing lane other than Maestro's. New: two missing channels are two problems; a missing generic serial, HCR, Kangaroo or I2C lane whose module is gone is `SCRIPT_CHANNEL_NEEDS_REPAIR` only.
+    - Stale claims that the upload keeps the strict load or answers `SCRIPT_CONVERSION_FAILED`: PLAN.md's Backlog ("Spans that never reach the converter") and T-034's line; the spec's lines 54, 55, 72, 73, 92 and 93.
+  - Minor, fixed:
+    - The converter's state check names the states that convert (`Ok`, `Disabled`), so a state added later refuses (tested).
+    - Tests: two points on a disabled Maestro channel are two problems; the repair warn line for `missing` too; an unknown channel type through the real repository; the load's missing-row warn asserted where `repoLogger.warn` was only silenced; every Vue code but `SCRIPT_CONVERSION_FAILED` gets its own toast.
+    - Comments: `ScriptUploadProblem`'s header and `ChannelNeedsRepair` (a hand-edited type is missing too); `convertMaestroEvent`'s header; "reported by name"; two long comment lines; the route comment in `scripts_controller.ts`; `SpanSkipReason`'s "missing" (API and Vue).
+    - QA: `scripts-page.md` case 21 restarts the API for case 22; case 23's firmware note; the covered-by-tests list (the GPIO-lane hand edit, the Test modal's single case); `random-span-events.md` case 15 step 9 runs before the Maestro point is added.
+  - Deferred to PLAN.md's Backlog: a Maestro point on a lane with no Maestro channel is sent unchecked (hand edit only; the Contract keeps the rest converting as before); the Test modal's repair toast on a stale scripter tab.
+  - Noted, no change:
+    - The converter's three reads aren't one snapshot (a channel disabled mid-upload; milliseconds, as for GPIO since T-026).
+    - The repair warn line has the lane id, not its label or the switch's direction.
+    - `upload_refused_channel` counts a channel-level problem as one event (T-026's wording).
+    - Type design: the problem helpers take any code; the drift spec pairs values, not names; two sources for "disabled" (GPIO map and Maestro channel); Vue never reads `eventId` or `scriptChannelId`.
+    - No integration test for digital→servo or disabled-and-switched; each piece is pinned elsewhere.
+    - T-038's `needsRepair` counts a disabled channel, which this code doesn't (T-038's Context decides it).
+  - The fix pass's per-commit review: nothing Critical or Important. Fixed: the four non-Maestro missing-lane fixtures now match the stored rows (a UART or I2C lane's channel id is its module's; HCR is `AUDIO`; Kangaroo is `KANGAROO`/`KangarooX2Channel`) and assert the warn line; the unknown-type test asserts the load's warn; both enum comments cover a hand-edited type, the API's an unknown state; the Vue test's name; "names it" wording; the spec's lines 55 and 73; `random-span-events.md` step 9 gives the `DELETE`; case 21's restart command (`tee -a`).
 - [ ] Bench QA walk with Jeff (cases 20, 22, 23, then restored).
 - [ ] Close out: task file to `completed/`, PLAN.md checkbox, Status and Log.

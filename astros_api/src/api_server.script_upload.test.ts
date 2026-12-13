@@ -189,8 +189,9 @@ describe('ApiServer script upload', () => {
     const saved = await saveGpioScript(1, null, { setHigh: true } as GpioEvent);
     // the channel reader logs the missing row at error, and the load warns
     vi.spyOn(repoLogger, 'error').mockImplementation(() => undefined);
-    vi.spyOn(repoLogger, 'warn').mockImplementation(() => undefined);
-    // its channel row gone, as a deleted module leaves it
+    const repoWarnSpy = vi.spyOn(repoLogger, 'warn').mockImplementation(() => undefined);
+    // its channel row gone, as a deleted module leaves a channel (GPIO
+    // channels are never deleted, so a hand edit stands in)
     await getDb()
       .updateTable('script_channels')
       .set({ module_channel_id: 'gone' })
@@ -211,6 +212,11 @@ describe('ApiServer script upload', () => {
       ],
     });
     expect(postMessage).not.toHaveBeenCalled();
+    // the upload's lenient load read the gone row as missing
+    expect(repoWarnSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ scriptChannelId: saved.scriptChannelId }),
+      'ScriptRepository.readScriptChannels: channel row gone or type unknown; loaded as missing',
+    );
   });
 
   it('answers an empty list when every span is sent', async () => {

@@ -1,6 +1,7 @@
 // Why the server refused to upload a script (T-026): a script plays whole or
-// not at all, so any point event that can't be converted refuses the upload
-// and nothing is posted to the controllers. Wire codes in
+// not at all, so any point event that can't be converted, or any channel that
+// needs repair (T-037), refuses the upload and nothing is posted to the
+// controllers. Wire codes in
 // GET /api/scripts/upload's 422 reply: append only. The converter's warn or
 // error line keeps the detail.
 export enum ScriptUploadProblem {
@@ -20,10 +21,11 @@ export enum ScriptUploadProblem {
   // the conversion threw
   ConversionFailed = 'SCRIPT_CONVERSION_FAILED',
   // a script channel whose channelState is missing (its channel row is gone,
-  // as a deleted module leaves it) or typeChanged (a Maestro channel switched
-  // between servo and digital): one channel-level problem, whatever the
-  // channel holds (T-037). Fixed by opening the script: the scripter's repair
-  // wizard
+  // as a deleted module leaves it, or its type is one the server doesn't load:
+  // only a hand edit makes one) or typeChanged (a Maestro channel switched
+  // between servo and digital), or any state the converter doesn't know: one
+  // channel-level problem, whatever the channel holds (T-037). Fixed by
+  // opening the script: the scripter's repair wizard
   ChannelNeedsRepair = 'SCRIPT_CHANNEL_NEEDS_REPAIR',
 }
 

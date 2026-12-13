@@ -233,9 +233,10 @@ export class ScriptRepository {
    * The script with its channels and events, each channel's channelState set.
    * Throws NoResultError if a script channel's channel row is gone, so Run
    * and Copy never act on a script whose module was deleted. (The upload's
-   * converter loads with getScriptAllowingMissing, to name such a channel in
-   * its refusal.) A channel of a type the server doesn't load (only a hand
-   * edit makes one) still loads, as Missing, with its spans dropped.
+   * converter loads with getScriptAllowingMissing, to refuse such a channel
+   * as SCRIPT_CHANNEL_NEEDS_REPAIR.) A channel of a type the server doesn't
+   * load (only a hand edit makes one) still loads, as Missing, with its spans
+   * dropped.
    */
   async getScript(id: string): Promise<Script> {
     return this.loadScript(id, false);
@@ -476,10 +477,10 @@ export class ScriptRepository {
   //#region Channels Read
 
   // allowMissing (the scripter's load and the upload's converter) does two
-  // things for a script channel whose channel row is gone: it is returned (as Missing) rather than failing
-  // the load with NoResultError, and its spans are judged by their own
-  // sub-type. A channel of a type the server doesn't load is Missing under
-  // either load, its spans compared with none.
+  // things for a script channel whose channel row is gone: it is returned (as
+  // Missing) rather than failing the load with NoResultError, and its spans
+  // are judged by their own sub-type. A channel of a type the server doesn't
+  // load is Missing under either load, its spans compared with none.
   private async readScriptChannels(
     scriptId: string,
     allowMissing: boolean,

@@ -23,6 +23,7 @@ import enUS from '@/locales/enUS.json';
 import { SCRIPTS_ALL, SCRIPTS_UPLOAD } from '@/api/endpoints';
 import type { Script } from '@/models';
 import { Location, UploadStatus } from '@/enums';
+import { ScriptUploadProblem } from '@/enums/scriptUploadProblem';
 import { useScriptsStore } from '@/stores/scripts';
 
 const apiGet = apiService.get as ReturnType<typeof vi.fn>;
@@ -243,6 +244,20 @@ describe('ScriptsView upload', () => {
       expect(toast.error).toHaveBeenCalledWith(CHANNEL_REFUSED(1), 10_000);
       expect(toast.error).toHaveBeenCalledWith(EVENT_REFUSED(1), 10_000);
       expect(toast.error).toHaveBeenCalledWith(FAILED_REFUSED, 10_000);
+    });
+
+    // A code added to the enum without its own group would fall into the
+    // server-log error and point the user the wrong way. This test reads the
+    // enum on purpose: it checks the groups cover it.
+    it.each(
+      Object.values(ScriptUploadProblem).filter(
+        (code) => code !== ScriptUploadProblem.ConversionFailed,
+      ),
+    )('gives %s one error, not the server-log one', async (code) => {
+      await clickUpload(refusal(code));
+
+      expect(toast.error).toHaveBeenCalledTimes(1);
+      expect(toast.error).not.toHaveBeenCalledWith(FAILED_REFUSED, 10_000);
     });
 
     it('gives a code it does not know the server-log error', async () => {

@@ -222,7 +222,7 @@ export class ScriptConverter {
       this.locationIds = await this.scriptRepo.getLocationIds();
       this.modulesMap = await this.scriptRepo.getModules();
       // Not getScript, which throws for a channel row that is gone: a channel
-      // that needs repair is reported by name (T-037)
+      // that needs repair is its own problem, with its script channel id (T-037)
       const script = await this.scriptRepo.getScriptAllowingMissing(scriptId);
 
       this.gpioChannelNumberMap = await this.scriptRepo.getGpioChannelMap();
@@ -302,10 +302,12 @@ export class ScriptConverter {
     let locationId = undefined;
 
     // Before the module lookup: a deleted module's channels are missing, and
-    // the fix is the scripter's repair wizard, not the Modules page.
+    // the fix is the scripter's repair wizard, not the Modules page. Named by
+    // the states that convert, so a state added later refuses until it's
+    // taught here (the wizard opens for any state but ok).
     if (
-      channel.channelState === ScriptChannelState.Missing ||
-      channel.channelState === ScriptChannelState.TypeChanged
+      channel.channelState !== ScriptChannelState.Ok &&
+      channel.channelState !== ScriptChannelState.Disabled
     ) {
       this.channelProblem(
         ScriptUploadProblem.ChannelNeedsRepair,
@@ -670,9 +672,8 @@ export class ScriptConverter {
 
   // |___|_________|_____|___|_____|____|____;
   //  evt time_till ctrl  ch  pos  speed accel
-  // The UART module and disabled channel checks run before the payload checks,
-  // as the channel checks do for spans: the Modules page is the fix to make
-  // first.
+  // The UART module and disabled channel checks run before the payload checks:
+  // the Modules page is the fix to make first.
   private convertMaestroEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
     const maestro = evt.event as MaestroEvent;
 

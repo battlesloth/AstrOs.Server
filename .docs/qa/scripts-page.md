@@ -162,7 +162,8 @@ position:
 20. **A deleted channel asks for repair (T-037).** On § Channels that need
     repair (T-037)'s preconditions, below. A module deleted on the Modules page
     takes its channel rows with it; the upload loads the script as the
-    scripter does, so the lane comes back missing and the refusal names it.
+    scripter does, so the lane comes back missing and the refusal gives its
+    id.
     Simulate the deletion by pointing the `Channel 7` lane at a channel that
     doesn't exist:
     `sqlite3 $DB "UPDATE script_channels SET module_channel_id = 'qa-gone' WHERE id = '<lane id>'"`.
@@ -188,7 +189,9 @@ position:
     open (each page change checks the session with the API), stop the API and
     upload.
     Expected: only "Error requesting upload. Check logs.", and none of the
-    "Script not uploaded" toasts.
+    "Script not uploaded" toasts. Start it again on the same copy before case
+    22, appending to its log:
+    `cd astros_api && DATABASE_PATH=/tmp/astros-t037 npm run start 2>&1 | tee -a /tmp/astros-t037/api.log`.
 
 ## Channels that need repair (T-037)
 
@@ -248,7 +251,8 @@ the script would play without them.
     - no new `Saved /sdcard/scripts/<script id>`.
 
     Before T-037 the upload went out, and since AstrOs.ESP T-015 body played
-    it without the point's move. Re-enable it:
+    it without the point's move (once the disabled channel was synced to it).
+    Re-enable it:
     `sqlite3 $DB "UPDATE maestro_channels SET enabled = 1 WHERE id = '<Channel 7 id>'"`.
 24. **Restored.** With the lane and `Channel 7` as in the preconditions,
     upload `T-024 QA`. Expected: the green toast as in the preconditions, and
@@ -259,9 +263,10 @@ the script would play without them.
 
 ## Refused upload: covered by tests (T-026, T-037)
 
-- Each problem code from each converter site: a GPIO channel missing or
+- Each problem code from each converter site: a GPIO channel not found or
   disabled, no UART module (generic serial, HCR, Kangaroo, Maestro), no I2C
-  module, and a script channel whose module is gone, even with no events
+  module, and a script channel whose module is gone while its channel row is
+  still there (a hand edit), even with no events
   (`SCRIPT_CHANNEL_UNAVAILABLE`); a Maestro position that isn't a finite
   number, a Maestro channel below 0 (channel 0 converts), a UART or I2C
   sub-type or module type with no case, and a stored event of module type
@@ -280,18 +285,24 @@ the script would play without them.
   `SCRIPT_CHANNEL_NEEDS_REPAIR`, with points, with only a span (no skip
   logged) and with no events, and convert none of their events; a missing
   channel whose module is gone gives that one problem, not
-  `SCRIPT_CHANNEL_UNAVAILABLE` too; the rest of the script still converts, so
-  its other problems are listed too; the warn line names the channel and its
-  state. A point on a disabled Maestro channel, servo or digital, is
-  `SCRIPT_CHANNEL_UNAVAILABLE` ahead of its own payload checks; a disabled
-  channel with no events, or only spans, uploads (`script_converter.test.ts`).
-  Through the real repository: a deleted Maestro module, a Maestro channel
-  switched to digital, and a point on a disabled Maestro channel
+  `SCRIPT_CHANNEL_UNAVAILABLE` too, for a Maestro, generic serial, HCR,
+  Kangaroo or I2C lane; two such channels are two problems; a state the
+  converter doesn't know refuses too; the rest of the script still converts,
+  so its other problems are listed too; the warn line names the channel and
+  its state. A point on a disabled Maestro channel, servo or digital, is
+  `SCRIPT_CHANNEL_UNAVAILABLE` ahead of its own payload checks, one per
+  point; a disabled channel with no events, or only spans, uploads
+  (`script_converter.test.ts`). Through the real repository: a deleted
+  Maestro module, a channel of a type the server doesn't load, a Maestro
+  channel switched to digital, and a point on a disabled Maestro channel
   (`script_converter.integration.test.ts`). The route's `422` for a channel
-  whose row is gone (`api_server.script_upload.test.ts`). The repair error,
-  with its count, alone and beside the other groups, on the Scripts page and
-  in the Test modal (`ScriptsView.upload.spec.ts`,
-  `AstrosScriptTestModal.spec.ts`).
+  whose row is gone, after the load's missing-row warn
+  (`api_server.script_upload.test.ts`). The repair error, with its count,
+  alone and beside the other groups on the Scripts page
+  (`ScriptsView.upload.spec.ts`), and alone in the Test modal
+  (`AstrosScriptTestModal.spec.ts`); every code but
+  `SCRIPT_CONVERSION_FAILED` gets one error, not the server-log one
+  (`ScriptsView.upload.spec.ts`).
 - The route answers `422` with the problems and posts nothing to the serial
   worker. T-010's reply is unchanged for a script that converts
   (`api_server.script_upload.test.ts`).

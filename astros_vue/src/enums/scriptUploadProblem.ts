@@ -11,8 +11,8 @@ export enum ScriptUploadProblem {
   // error): see the server log
   ConversionFailed = 'SCRIPT_CONVERSION_FAILED',
   // a script channel deleted, or switched between servo and digital, since the
-  // script was saved: one per channel (T-037), fixed by opening the script
-  // (the repair wizard)
+  // script was saved (or, by a hand edit, of a type the server doesn't load):
+  // one per channel (T-037), fixed by opening the script (the repair wizard)
   ChannelNeedsRepair = 'SCRIPT_CHANNEL_NEEDS_REPAIR',
 }
 

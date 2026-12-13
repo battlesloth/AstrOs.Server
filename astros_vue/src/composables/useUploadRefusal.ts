@@ -8,12 +8,12 @@ import type { UploadProblem } from '@/models';
 const UPLOAD_REFUSED_ERROR_MS = 10_000;
 
 // Shows why the server refused an upload (T-026): one error for events whose
-// channel is disabled or can't be found, fixed on the Modules page; one for events that
-// can't be sent as stored, fixed in the script; one for channels deleted or
-// switched between servo and digital, fixed by opening the script (T-037);
-// and one, without a count, for anything else (a read failure, an unexpected
-// error, or a code from a newer server), which only the server log explains.
-// Call from setup.
+// channel is disabled or can't be found, fixed on the Modules page; one for
+// events that can't be sent as stored, fixed in the script; one for channels
+// deleted or switched between servo and digital, fixed by opening the script
+// (T-037); and one, without a count, for anything else (a read failure, an
+// unexpected error, or a code from a newer server), which only the server log
+// explains. Call from setup.
 export function useUploadRefusal() {
   const { t } = useI18n();
   const { error } = useToast();

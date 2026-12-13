@@ -78,7 +78,7 @@ async function getScript(db: Kysely<Database>, req: any, res: any, next: any) {
   try {
     const repo = new ScriptRepository(db);
 
-    // The scripter's load, its only caller: a channel whose module was deleted
+    // Only the scripter calls this route: a channel whose module was deleted
     // comes back as missing, so the repair wizard can open the script.
     const scripts = await repo.getScriptAllowingMissing(req.query.id);
 

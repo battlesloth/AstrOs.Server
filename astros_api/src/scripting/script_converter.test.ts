@@ -1262,6 +1262,25 @@ describe('GPIO and random span conversion', () => {
       expect(await problemsFor(ch)).toEqual([problem('SCRIPT_CHANNEL_UNAVAILABLE', point, ch)]);
     });
 
+    // One per event, so the toast counts every move the firmware would skip.
+    // (The converter walks a controller's events from the last, so the order
+    // isn't asserted.)
+    it('each point on a disabled maestro channel is its own problem', async () => {
+      const ch = coreMaestroScriptCh(true, 4, false);
+      const first = addEvent(ch, 1, null, maestroPoint());
+      const second = addEvent(ch, 2, null, maestroPoint({ position: 2000 }));
+
+      const problems = await problemsFor(ch);
+
+      expect(problems).toHaveLength(2);
+      expect(problems).toEqual(
+        expect.arrayContaining([
+          problem('SCRIPT_CHANNEL_UNAVAILABLE', first, ch),
+          problem('SCRIPT_CHANNEL_UNAVAILABLE', second, ch),
+        ]),
+      );
+    });
+
     // Only a point refuses: a disabled channel's spans are skipped (T-010),
     // and one with no events plays nothing either way.
     it('a disabled maestro channel with no events uploads', async () => {
@@ -1372,16 +1391,97 @@ describe('GPIO and random span conversion', () => {
       ]);
     });
 
-    it("a channel that needs repair logs its state and its channel's id", async () => {
-      const repair = needsRepair(coreMaestroScriptCh(true), ScriptChannelState.TypeChanged);
+    // Each lane as the repository stores it, its module (`moduleId`) deleted: a
+    // UART or I2C lane's channel row is the module's own (the same id), and a
+    // Kangaroo's is deleted with it. Whatever the lane's type, the fix is the
+    // wizard, not the Modules page.
+    it.each([
+      [
+        'generic serial',
+        (moduleId: string) => ({
+          ...uartScriptCh(ModuleSubType.genericSerial, moduleId),
+          moduleChannelId: moduleId,
+        }),
+        { value: 'hello' } as GenericSerialEvent,
+      ],
+      [
+        'HCR',
+        (moduleId: string) => ({
+          ...uartScriptCh(ModuleSubType.humanCyborgRelationsSerial, moduleId),
+          channelType: ScriptChannelType.AUDIO,
+          moduleChannelId: moduleId,
+        }),
+        { commands: [] } as unknown as HumanCyborgRelationsEvent,
+      ],
+      [
+        'Kangaroo',
+        (moduleId: string) => ({
+          ...uartScriptCh(ModuleSubType.kangaroo, moduleId),
+          channelType: ScriptChannelType.KANGAROO,
+          moduleChannelType: ModuleChannelTypes.KangarooX2Channel,
+          moduleChannelId: uuid(),
+        }),
+        {} as KangarooEvent,
+      ],
+      [
+        'I2C',
+        (moduleId: string) => ({ ...i2cScriptCh(moduleId), moduleChannelId: moduleId }),
+        { message: 'hi' } as I2cEvent,
+      ],
+    ])(
+      'a missing %s channel whose module is gone reports only SCRIPT_CHANNEL_NEEDS_REPAIR',
+      async (_label, storedLane, payload) => {
+        const ch = storedLane(uuid());
+        addEvent(ch, 1, null, payload);
+        const repair = needsRepair(ch, ScriptChannelState.Missing);
 
-      await problemsFor(repair);
+        expect(await problemsFor(repair)).toEqual([
+          problem('SCRIPT_CHANNEL_NEEDS_REPAIR', null, repair),
+        ]);
+        expect(warnSpy).toHaveBeenCalledWith(
+          `ScriptConverter: can't convert channel ${repair.id} in script ${scriptId}: ` +
+            `${repair.moduleChannelType} ${repair.moduleChannelId} is missing: open the script to repair it`,
+        );
+      },
+    );
 
-      expect(warnSpy).toHaveBeenCalledWith(
-        `ScriptConverter: can't convert channel ${repair.id} in script ${scriptId}: ` +
-          `MaestroChannel ${repair.moduleChannelId} is typeChanged: open the script to repair it`,
-      );
+    // Deleting a Maestro module breaks every lane on it: one problem each, so
+    // the toast counts them all.
+    it('each channel that needs repair is its own problem', async () => {
+      const first = needsRepair(coreMaestroScriptCh(true, 4), ScriptChannelState.Missing);
+      const second = needsRepair(coreMaestroScriptCh(true, 5), ScriptChannelState.Missing);
+
+      expect(await problemsFor(first, second)).toEqual([
+        problem('SCRIPT_CHANNEL_NEEDS_REPAIR', null, first),
+        problem('SCRIPT_CHANNEL_NEEDS_REPAIR', null, second),
+      ]);
     });
+
+    // A state added later refuses until the converter is taught it, as the
+    // scripter's wizard opens for any state but ok.
+    it('a channel in a state the converter does not know reports SCRIPT_CHANNEL_NEEDS_REPAIR', async () => {
+      const ch = coreMaestroScriptCh(true);
+      addEvent(ch, 1, null, maestroPoint());
+      const unknown = { ...ch, channelState: 'renamed' as unknown as ScriptChannelState };
+
+      expect(await problemsFor(unknown)).toEqual([
+        problem('SCRIPT_CHANNEL_NEEDS_REPAIR', null, unknown),
+      ]);
+    });
+
+    it.each(NEEDS_REPAIR)(
+      "a %s channel logs its state and its channel's id",
+      async (_label, state) => {
+        const repair = needsRepair(coreMaestroScriptCh(true), state);
+
+        await problemsFor(repair);
+
+        expect(warnSpy).toHaveBeenCalledWith(
+          `ScriptConverter: can't convert channel ${repair.id} in script ${scriptId}: ` +
+            `MaestroChannel ${repair.moduleChannelId} is ${state}: open the script to repair it`,
+        );
+      },
+    );
 
     // The rest of the script still converts, so every problem is listed.
     it('a channel that needs repair is listed with the other problems', async () => {

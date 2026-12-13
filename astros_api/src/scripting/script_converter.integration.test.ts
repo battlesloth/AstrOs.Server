@@ -213,13 +213,13 @@ describe('script conversion, save → convert', () => {
   });
 
   // A module deleted on the Modules page takes its channel rows with it. The
-  // converter's load returns that channel as missing (T-034), so the refusal
-  // names it (T-037): never a script sent without that channel's events.
+  // converter's load returns that channel as missing (T-034), so it is its own
+  // problem (T-037): never a script sent without that channel's events.
   it('a point whose module was deleted refuses the script as SCRIPT_CHANNEL_NEEDS_REPAIR', async () => {
     const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
     // the channel reader logs the missing row at error, and the load warns
     vi.spyOn(repoLogger, 'error').mockImplementation(() => undefined);
-    vi.spyOn(repoLogger, 'warn').mockImplementation(() => undefined);
+    const repoWarnSpy = vi.spyOn(repoLogger, 'warn').mockImplementation(() => undefined);
     const maestro = await addMaestroChannel(true);
     const maestroCh = scriptChannel(
       uuid(),
@@ -241,6 +241,43 @@ describe('script conversion, save → convert', () => {
     ]);
     // a refusal, not a failed conversion
     expect(errorSpy).not.toHaveBeenCalled();
+    // the lenient load read the gone row as missing
+    expect(repoWarnSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ scriptChannelId: maestroCh.id }),
+      'ScriptRepository.readScriptChannels: channel row gone or type unknown; loaded as missing',
+    );
+  });
+
+  // Only a hand edit makes a type the server has no reader for (PwmChannel
+  // has none): it loads as missing too, so the scripter's wizard is the fix.
+  it('a channel of a type the server does not load refuses the script as SCRIPT_CHANNEL_NEEDS_REPAIR', async () => {
+    const repoWarnSpy = vi.spyOn(repoLogger, 'warn').mockImplementation(() => undefined);
+    const maestro = await addMaestroChannel(true);
+    const maestroCh = scriptChannel(
+      uuid(),
+      maestro.moduleId,
+      maestro.channel,
+      ScriptChannelType.SERVO,
+    );
+    addEvent(maestroCh, 1, null, maestroPoint());
+    expect(await saveAndConvert(maestroCh)).toBe(`0|1000|0;1|0|${maestro.idx}|6|1500|0|0`);
+
+    await db
+      .updateTable('script_channels')
+      .set({ module_channel_type: 'PwmChannel' })
+      .where('id', '=', maestroCh.id)
+      .execute();
+    const after = new ScriptConverter(new ScriptRepository(db));
+    const result = await after.convertScript(maestroCh.scriptId);
+
+    expect(result.size).toBe(0);
+    expect(after.uploadProblems()).toEqual([
+      { code: 'SCRIPT_CHANNEL_NEEDS_REPAIR', eventId: null, scriptChannelId: maestroCh.id },
+    ]);
+    expect(repoWarnSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ scriptChannelId: maestroCh.id, moduleChannelType: 'PwmChannel' }),
+      'ScriptRepository.readScriptChannels: channel row gone or type unknown; loaded as missing',
+    );
   });
 
   // Switched on the Modules page after the script was built: sent, its servo
