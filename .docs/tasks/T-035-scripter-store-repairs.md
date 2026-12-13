@@ -91,17 +91,22 @@
 
 - [x] Context's open points, decided at the start (2026-12-12):
   - `label` stays in `editableSnapshot`. It is only cleared together with the lane's channel fields (a swap, a reassign), so it decides no `isDirty` result; leaving it out would take a serializer that changes nothing.
-  - A reassigned lane ends `ok` (the Contract). Swap's `updateChannelValues` keeps `channelState` as it is: a swap runs only on a healthy lane (Out of scope).
+  - A reassigned lane ends `ok` (the Contract). Swap's `updateChannelValues` sets `ok` too (from the review: before T-036 a swap can re-point a broken lane as its other end): its replacement is listed under the lane's new type, and for a healthy lane it is a no-op.
   - The snapshot loop (T-034's review): the tolerant `applyScript` fixes it, since the load no longer throws before `takeSnapshot`. A test pins that a broken script loads clean (`isDirty` false).
-- [ ] `useScriptResources` (`composables/__tests__/useScriptResources.spec.ts` first): `setChannelAvailability` returns false and warns for an unlisted resource, true otherwise; `applyScript` marks only `ok` channels. A `disabled` lane whose channel is listed (re-enabled since) stays available. Mutation: mark every channel.
-- [ ] `RepairChoice` (`models/scripter/repairChoice.ts`), exported from `models/scripter/index.ts`.
-- [ ] Store (`stores/__tests__/scripter.repairs.spec.ts` first):
-  - A script with a disabled, a type-changed and a missing lane loads `{ success: true }`, not dirty.
+- [x] `useScriptResources` (`composables/__tests__/useScriptResources.spec.ts` first): `setChannelAvailability` returns false and warns for an unlisted resource, true otherwise; `applyScript` marks only `ok` channels. A `disabled` lane whose channel is listed (turned off between the scripter's two reads, the locations then the script) stays available. Mutation: mark every channel.
+- [x] `RepairChoice` (`models/scripter/repairChoice.ts`), exported from `models/scripter/index.ts`.
+- [x] Store (`stores/__tests__/scripter.repairs.spec.ts` first):
+  - A script with a disabled, a type-changed and a missing lane loads `{ success: true }`, not dirty, also over an earlier script's snapshot (T-034's prompt loop; mutation: no snapshot on load).
   - `brokenChannels`: location, then name, then id; no location and no label last.
   - `repairTargets`: the lane's type at every location, less `exclude`; GPIO ↔ Maestro digital both ways; an unknown lane id gives `[]`.
   - `applyRepairs` refusals: a broken lane with no choice, a choice for an `ok` lane or an unknown id, two choices for one lane, an unlisted or unavailable target, a target picked twice. Each leaves the script, the resources and `brokenChannels` as they were. Mutation: apply before checking every choice.
   - The event conversion is checked first too, on a copy: the converter throws for a payload it can't convert (only a hand edit makes one on a same-kind target), and a throw midway would break all or nothing. Each event converts from its own `moduleSubType`.
   - Remove; reassign (id and `channelType` kept, the target's fields, `ok`, `label` null, the target unavailable); a missing GPIO-kind lane's point and span converted onto a Maestro digital channel (mutation: convert from the placeholder's sub-type); afterwards `isDirty` true and `brokenChannels` empty.
 - [ ] Verification.
-- [ ] Per-commit review.
+- [x] Per-commit review: nothing Critical or Important. Fixed:
+  - `removeChannel` frees a lane's channel only when the lane was `ok`, as `applyRepairs`' remove does: a broken lane holds nothing, and its channel can be listed and held by a lane added since. Tests for both removes (mutations: always free, never free, the repair's remove frees).
+  - Comments: `repairTargets` offers the Add dialog's free list (the Contract's "the list Swap offers" names Swap, but pins the `true` call the code makes, and Swap's own list is every channel); the listed-anyway case is a channel turned off between the two reads, not re-enabled; the converter's JSDoc names `applyRepairs`' dry run.
+  - Tests: the T-034 prompt loop pinned over an earlier script's snapshot; `No script loaded.`; fixtures as the API sends them (a JSON copy per load, each lane's stored `moduleChannelType`); a vacuous assertion dropped.
+  - Noted for T-036: the refusals are English with internal ids (show them under a translated message); an empty `channelName` sorts first.
+  - A second review, of the fix pass: nothing Critical or Important. Fixed: a swap whose other end is a broken lane left that lane's stale state, so `removeChannel` then never freed its new channel; `updateChannelValues` now sets `ok` (mutation: leaves it broken). The prompt-loop test seeds its snapshot with `createNewScript` (mutation: no snapshot on load, now caught by it); the store spec checks a listed disabled lane's channel stays free (mutation: mark every channel); the resources spec sends a missing lane's stored id; comment wording.
 - [ ] Pre-push review (five agents) against the project branch.
