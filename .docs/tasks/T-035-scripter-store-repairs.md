@@ -89,4 +89,19 @@
 
 ## Implementation checklist
 
-<!-- Added when work starts. -->
+- [x] Context's open points, decided at the start (2026-12-12):
+  - `label` stays in `editableSnapshot`. It is only cleared together with the lane's channel fields (a swap, a reassign), so it decides no `isDirty` result; leaving it out would take a serializer that changes nothing.
+  - A reassigned lane ends `ok` (the Contract). Swap's `updateChannelValues` keeps `channelState` as it is: a swap runs only on a healthy lane (Out of scope).
+  - The snapshot loop (T-034's review): the tolerant `applyScript` fixes it, since the load no longer throws before `takeSnapshot`. A test pins that a broken script loads clean (`isDirty` false).
+- [ ] `useScriptResources` (`composables/__tests__/useScriptResources.spec.ts` first): `setChannelAvailability` returns false and warns for an unlisted resource, true otherwise; `applyScript` marks only `ok` channels. A `disabled` lane whose channel is listed (re-enabled since) stays available. Mutation: mark every channel.
+- [ ] `RepairChoice` (`models/scripter/repairChoice.ts`), exported from `models/scripter/index.ts`.
+- [ ] Store (`stores/__tests__/scripter.repairs.spec.ts` first):
+  - A script with a disabled, a type-changed and a missing lane loads `{ success: true }`, not dirty.
+  - `brokenChannels`: location, then name, then id; no location and no label last.
+  - `repairTargets`: the lane's type at every location, less `exclude`; GPIO ↔ Maestro digital both ways; an unknown lane id gives `[]`.
+  - `applyRepairs` refusals: a broken lane with no choice, a choice for an `ok` lane or an unknown id, two choices for one lane, an unlisted or unavailable target, a target picked twice. Each leaves the script, the resources and `brokenChannels` as they were. Mutation: apply before checking every choice.
+  - The event conversion is checked first too, on a copy: the converter throws for a payload it can't convert (only a hand edit makes one on a same-kind target), and a throw midway would break all or nothing. Each event converts from its own `moduleSubType`.
+  - Remove; reassign (id and `channelType` kept, the target's fields, `ok`, `label` null, the target unavailable); a missing GPIO-kind lane's point and span converted onto a Maestro digital channel (mutation: convert from the placeholder's sub-type); afterwards `isDirty` true and `brokenChannels` empty.
+- [ ] Verification.
+- [ ] Per-commit review.
+- [ ] Pre-push review (five agents) against the project branch.
