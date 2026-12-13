@@ -1,6 +1,6 @@
 # T-035: Open a broken script in the scripter store, and apply repair choices
 
-<!-- File: .docs/tasks/T-035-scripter-store-repairs.md. Branch: feature/T-035-scripter-store-repairs, off the project branch feature/scripter-repair-wizard (PR --base feature/scripter-repair-wizard). PR title: "T-035: Open a broken script in the scripter store, and apply repair choices". -->
+<!-- File: .docs/tasks/completed/T-035-scripter-store-repairs.md (completed 2026-12-12; PR pending). Branch: feature/T-035-scripter-store-repairs, off the project branch feature/scripter-repair-wizard (PR --base feature/scripter-repair-wizard). PR title: "T-035: Open a broken script in the scripter store, and apply repair choices". -->
 
 ## Context
 
@@ -102,7 +102,7 @@
   - `applyRepairs` refusals: a broken lane with no choice, a choice for an `ok` lane or an unknown id, two choices for one lane, an unlisted or unavailable target, a target picked twice. Each leaves the script, the resources and `brokenChannels` as they were. Mutation: apply before checking every choice.
   - The event conversion is checked first too, on a copy: the converter throws for a payload it can't convert (on a same-kind target, only a hand edit or a Copy's refreshed `isServo` makes one: PLAN.md Backlog), and a throw midway would break all or nothing. Each event converts from its own `moduleSubType`.
   - Remove; reassign (id and `channelType` kept, the target's fields, `ok`, `label` null, the target unavailable); a missing GPIO-kind lane's point and span converted onto a Maestro digital channel (mutation: convert from the placeholder's sub-type); afterwards `isDirty` true and `brokenChannels` empty.
-- [ ] Verification.
+- [x] Verification (2026-12-12, after `81a52f33`'s fixes): `npx vitest run` 94 files, 2,054 tests pass (1 todo); `npm run format && npm run lint` clean, `npx prettier --check --experimental-cli "src/**"` clean; `npm run build` passes. The one API file touched (a test comment) passes `npm run prettier:check` and `lint:fix`. No QA walk: nothing user-facing changes until T-036, which walks the repair (the QA plan's note says what the scripter shows meanwhile).
 - [x] Per-commit review: nothing Critical or Important. Fixed:
   - `removeChannel` frees a lane's channel only when the lane was `ok`, as `applyRepairs`' remove does: a broken lane holds nothing, and its channel can be listed and held by a lane added since. Tests for both removes (mutations: always free, never free, the repair's remove frees).
   - Comments: `repairTargets` offers the Add dialog's free list (the Contract's "the list Swap offers" names Swap, but pins the `true` call the code makes, and Swap's own list is every channel); the listed-anyway case is a channel turned off between the two reads, not re-enabled; the converter's JSDoc names `applyRepairs`' dry run.
