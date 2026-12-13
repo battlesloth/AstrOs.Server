@@ -482,6 +482,74 @@ describe('ScripterView — the repair wizard (T-036)', () => {
     expect(store.script!.scriptChannels.map((c) => c.id)).toEqual(['lane-ok', 'lane-gone']);
     expect(pixi.initializePixi).not.toHaveBeenCalled();
   });
+
+  it('keeps Save and Test out of reach of a broken script a Cancel left in the store, while the next load runs', async () => {
+    const store = useScripterStore();
+    // Cancel leaves the broken script in the store; the next visit's load
+    // replaces it only when its GET returns (here, never). The loading modal
+    // blocks the mouse, not the keyboard. Two broken lanes, so the gate counts
+    // any, not exactly one.
+    store.script = script([
+      healthy,
+      gone,
+      gpioLane(
+        'lane-off',
+        ScriptChannelState.Disabled,
+        {
+          ...lightGpio,
+          id: 'gpio-logic',
+          channelNumber: 3,
+          channelName: 'Logic light',
+          enabled: false,
+        },
+        'Logic light',
+      ),
+    ]);
+    vi.spyOn(store, 'loadScripterData').mockReturnValue(new Promise(() => {}));
+
+    wrapper = mount(ScripterView, {
+      attachTo: document.body,
+      global: {
+        plugins: [i18n],
+        stubs: {
+          AstrosLayout: LayoutStub,
+          AstrosPixiView: PixiViewStub,
+          AstrosWriteButton: WriteButtonStub,
+        },
+      },
+    });
+    await flushPromises();
+
+    expect(loading(wrapper).exists()).toBe(true);
+    expect(wrapper.findAllComponents(WriteButtonStub)).toHaveLength(0);
+  });
+
+  it('keeps Save and Test out of reach of a broken script still in the store while a new script is created', async () => {
+    route.params.id = '0';
+    const store = useScripterStore();
+    // createNewScript replaces the earlier script only after an await (here,
+    // never), and the empty timeline closes the loading modal first: with no
+    // modal, the mouse could reach Save too
+    store.script = script([healthy, gone]);
+    vi.spyOn(store, 'createNewScript').mockReturnValue(new Promise(() => {}));
+
+    wrapper = mount(ScripterView, {
+      attachTo: document.body,
+      global: {
+        plugins: [i18n],
+        stubs: {
+          AstrosLayout: LayoutStub,
+          AstrosPixiView: PixiViewStub,
+          AstrosWriteButton: WriteButtonStub,
+        },
+      },
+    });
+    await flushPromises();
+
+    expect(pixi.initializePixi).toHaveBeenCalledWith([]);
+    expect(loading(wrapper).exists()).toBe(false);
+    expect(wrapper.findAllComponents(WriteButtonStub)).toHaveLength(0);
+  });
 });
 
 // Loaded through the store's own loadScripterData (the API and locations

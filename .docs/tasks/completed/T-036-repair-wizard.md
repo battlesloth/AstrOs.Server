@@ -1,6 +1,6 @@
 # T-036: Show the repair wizard before the timeline when a script has broken channels
 
-<!-- File: .docs/tasks/completed/T-036-repair-wizard.md (completed 2026-12-13; PR pending). Branch: feature/T-036-repair-wizard, off the project branch feature/scripter-repair-wizard (PR --base feature/scripter-repair-wizard). PR title: "T-036: Show the repair wizard before the timeline when a script has broken channels". -->
+<!-- File: .docs/tasks/completed/T-036-repair-wizard.md (completed 2026-12-13; PR #161). Branch: feature/T-036-repair-wizard, off the project branch feature/scripter-repair-wizard (PR --base feature/scripter-repair-wizard). PR title: "T-036: Show the repair wizard before the timeline when a script has broken channels". -->
 
 ## Context
 
@@ -132,3 +132,6 @@
   - Jeff's calls: the refused alert's text stays as it is (no next step added); case 5's "There’s no free servo channel" on a step whose free channels are picked on other steps passed with no change asked.
   - The walk also saw that closing the refused alert leaves focus on the page body (already in PLAN.md's Backlog, from the per-commit review). The `!important` overrides' other side effects went to the Backlog.
   - Verification at `a1c352b6`: `npx vitest run` 96 files, 2137 passed, 1 todo; `npm run format && npm run lint` and the CI prettier check clean; `npm run build` exit 0 (its one CSS warning, DaisyUI's `@property`, is there at the base too).
+- [x] PR #161 review (Copilot, 2026-12-13), two findings:
+  - Fixed: a Cancel leaves the broken script in the store, and the next visit showed its Save and Test behind the loading modal (it blocks the mouse, not the keyboard) until the load returned, since `repairing` starts false. The header is now gated on `brokenChannels` instead of `repairing`. A view test (an earlier broken script with two broken lanes, the next load pending) failed first; a second covers `/scripter/0`, where the empty timeline closes the loading modal before `createNewScript` replaces the script. Mutations of the gate (`true`, `>= 0`, `!== 1`, `< 2`, the old `!repairing`) are all caught. QA case 8 step 8 checks it with the network throttled. Its per-commit review: nothing Critical or Important; its Minors (the new-script window, a realistic disabled fixture, the comments, the QA step, the slow-load Backlog item's symptom) fixed. The same window with an earlier healthy script goes to PLAN.md's Backlog (Jeff).
+  - Backlog (Jeff): two Maestro modules at one location both offer a `Channel 0`, shown alike in the wizard (`Channel 0 (body)`) and, before T-036, in the Add Channel and Swap dialogs; to be fixed in all three pickers together.

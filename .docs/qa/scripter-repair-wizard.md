@@ -286,11 +286,16 @@ does.
    no list, on **Remove channel** (focus went to the step's heading).
 7. Press **Cancel** on step 3. **Pass:** the Scripts page, no prompt, and
    step 1's query prints what it did before.
-8. Open `Servo Test` again. **Pass:** `1 of 4`, nothing chosen. Press
-   **Remove channel** four times. On the summary, press **Cancel**.
-   **Pass:** the Scripts page, no prompt, and the query unchanged.
+8. In DevTools, set the Network tab's throttling to **Slow 3G**, then open
+   `Servo Test` again. **Pass:** while the loading modal shows, no script
+   name, Save or Test behind it (the Cancel left the broken script in the
+   store). Set throttling back to **No throttling**. **Pass:** `1 of 4`,
+   nothing chosen. Press **Remove channel** four times. On the summary,
+   press **Cancel**. **Pass:** the Scripts page, no prompt, and the query
+   unchanged.
 9. **Fail:** Back losing the choice, a list offering the other step's pick,
-   any change in the query, or a prompt on Cancel.
+   any change in the query, a prompt on Cancel, or Save or Test behind the
+   loading modal.
 
 ### 9. After Apply: the repaired timeline, the unsaved prompt, and a save that opens with no wizard
 

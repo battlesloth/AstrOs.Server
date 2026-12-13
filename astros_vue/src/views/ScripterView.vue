@@ -45,9 +45,9 @@ const modalTitle = ref<string | undefined>(undefined);
 const modalReason = ref<string | undefined>(undefined);
 const scriptLoadFailed = ref<boolean>(false);
 // The repair wizard is showing: the script has broken channels, so the
-// timeline isn't built, and Save and Test stay out of reach, until Apply
-// repairs every one. It isn't a showModal state: a refused Apply's error
-// modal opens over it.
+// timeline isn't built until Apply repairs every one. It isn't a showModal
+// state: a refused Apply's error modal opens over it. (The header, Save and
+// Test included, is gated on brokenChannels itself; see the template.)
 const repairing = ref<boolean>(false);
 
 const selectedChannelId = ref<string>('');
@@ -454,7 +454,12 @@ onMounted(async () => {
 <template>
   <AstrosLayout>
     <template v-slot:main>
-      <div v-if="scripterStore.script && !repairing">
+      <!-- On brokenChannels, not repairing: a Cancel leaves the broken script
+           in the store. The next visit holds it until its load returns, behind
+           a loading modal that blocks the mouse but not the keyboard; on a new
+           script, until createNewScript sets one, and there the empty timeline
+           closes the loading modal first. -->
+      <div v-if="scripterStore.script && scripterStore.brokenChannels.length === 0">
         <div class="flex m-8 mb-4 items-center gap-4">
           <div class="w-1/4 text-2xl font-bold">
             <input
