@@ -7,8 +7,9 @@ PLAN.md § Scripter repair wizard, T-033–T-038). T-033 saves a label on each
 script channel, its channel's name, location and module name, so the wizard can
 still name a channel after its module is deleted (case 1). T-034 sends each
 script channel's state with the script, and the scripter's load returns a
-channel whose module was deleted rather than failing (case 2). T-036 opens such
-a script in the wizard instead of the timeline (cases 3–10).
+channel whose module was deleted rather than failing (case 2). T-036 opens a
+script with any broken channel in the wizard instead of the timeline (cases
+3–10).
 
 ## Preconditions
 
@@ -202,7 +203,7 @@ does.
 
 1. On the Modules page, in the Dome Module's **Serial Modules**, press the
    add button (**Add serial module**), choose **Maestro** under Select Module
-   Type, and press **Add Module**. Rename the new `New Serial Module` to
+   Type, and press **Add Module**. Rename the new `New Maestro Module` to
    `Dome Maestro`, set its `Channel 0` and `Channel 1` to **Servo**, and press
    Save.
 2. Press × on the body's `Maestro` module header, confirm "Are you sure you
@@ -223,11 +224,11 @@ does.
 8. **Pass:** the summary lists the four channels in step order with
    `Reassign to Channel 0 (dome)`, `Reassign to Channel 1 (dome)`,
    `Remove, 2 events`, `Remove, 2 events`.
-9. Narrow the browser to a phone (DevTools device toolbar, 390 × 660).
-   **Pass:** the dialog fits the width; each row puts its choice under its
-   channel; the title, progress bar and `Check your changes` stay at the top
-   and Back, Cancel and Apply at the bottom while the rows between them
-   scroll. Restore the window.
+9. Narrow the browser to a phone (DevTools device toolbar, 390 × 480, short
+   enough that the four rows overflow). **Pass:** the dialog fits the width;
+   each row puts its choice under its channel; the title, progress bar and
+   `Check your changes` stay at the top and Back, Cancel and Apply at the
+   bottom while the rows between them scroll. Restore the window.
 10. Press **Apply**. **Pass:** the timeline shows two lanes, `Channel 0` and
     `Channel 1`, with two events each at 0 s and 2.1 s.
 11. Go to the Scripts page without saving. **Pass:** the browser asks about

@@ -19,9 +19,9 @@ import type {
   ScriptEvent,
 } from '@/models';
 
-// The repair wizard on the script "Greeting", as in Jeff's approved mockup
-// (2026-12-13): six broken channels in the store's order. targetsFor stands
-// in for the store's repairTargets.
+// The repair wizard on the script "Greeting", as in Jeff's approved mockup:
+// six broken channels in the store's order. targetsFor stands in for the
+// store's repairTargets.
 
 const PLACEHOLDER: BaseChannel = {
   id: '',

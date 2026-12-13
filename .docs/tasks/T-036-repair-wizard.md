@@ -75,6 +75,7 @@
    - Case 7: no free channel of the kind, so only Remove is offered.
    - Case 8: Back changes a choice; Cancel from a step and from the summary leaves the database unchanged.
    - Case 9: after Apply the timeline shows the repaired channels; leaving prompts; Save and reopen opens with no wizard.
+   - Case 10 (added by the per-commit review): a refused Apply, from a Copy whose digital lane's spans became servo spans, reassigned to ESP GPIO; the original's reassign works.
 
 ## Acceptance criteria
 
@@ -118,5 +119,12 @@
 - [x] QA `scripter-repair-wizard.md` cases 3–10, against the QA database's channels (case 10, a refused Apply, from the per-commit review: a Copy reaches it).
 - [x] Verification (2026-12-13): `npx vitest run` 96 files, 2121 passed; `npm run format && npm run lint` and the CI prettier check clean; `npm run build` exit 0; every story renders in Storybook at 1280 × 800 and 390 × 660. The walk is its own item below.
 - [x] Per-commit review (2026-12-13): no Critical. Fixed: the refused Apply walked (case 10), tests for a later step's pick, channel 0, the unknown state, the badge colours, every fallback name and the "or" divider (all mutation-checked), `isSpanEvent` for the times, no empty times block, the alert's raw reason in small monospace (`AstrosAlertModal`'s `reason`, as the mockup drew it), and the alert's title and reason cleared on each Apply. Left: the "no free channel" wording when the free ones are picked on other steps (Jeff, in the walk), and focus and formatting beyond the Contract (PLAN.md Backlog).
-- [ ] Pre-push review (five agents) against the project branch.
+- [x] Pre-push review (five agents) against the project branch (2026-12-13): no Critical. Fixed:
+  - a timeline that fails to build (after Apply or on load) now shows an alert, with Save in reach, not a loading modal that can't close (`showTimeline`);
+  - a double click on Remove no longer records the next step too; a null event payload no longer blanks the wizard; `apply()` and `choiceText()` are exhaustive over `StepChoice`;
+  - the alert is `role="alertdialog"`, `aria-modal` and labelled, so WebKit/VoiceOver reaches it over the wizard (it takes no focus yet: Backlog); `'Initializing...'` is a locale key; a refused Apply is logged with every choice;
+  - tests: a real-load view block (Reassign through `repairTargets`, the leave guard after Apply, none on Cancel), the loading modal's close, Apply only on the summary, every target picked elsewhere, a missing-key guard on the component spec (all mutation-checked);
+  - QA case 5's module name (`New Maestro Module`) and phone height, comment drift.
+  Left in PLAN.md's Backlog: `applyRepairs`' second conversion, the "no free channel" fallbacks, the view's literal English. For Jeff in the walk: the refused message's next step, and "no free channel" when the free ones are picked on other steps.
+  - The fix pass's own per-commit review: the new-script path gets the same guard (its empty timeline kept: the store can still hold an earlier visit's script), every alert goes through `showError()` (so a title or reason can't reach a later error raised behind an open alert), the loading modal's key pinned, once-queued mocks reset between tests. The Remove guard's cost (a deliberate click within the double-click time is ignored) is noted in its comment.
 - [ ] QA walk with Jeff, cases 3–10.

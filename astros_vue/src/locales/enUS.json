@@ -617,7 +617,9 @@
       "servo_no_max_move": "Random · every {minGap}–{maxGap} s / pos {minPos}–{maxPos}% · move ≥{minMove}%",
       "gpio": "Random · toggle every {minGap}–{maxGap} s",
       "other": "Random"
-    }
+    },
+    "initializing": "Initializing...",
+    "timeline_failed": "The timeline couldn’t be drawn. If you changed anything, save it, then reload the page."
   },
   "scripter": {
     "repair": {

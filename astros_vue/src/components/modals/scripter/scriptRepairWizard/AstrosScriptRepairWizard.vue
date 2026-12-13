@@ -6,7 +6,7 @@ import type { ChannelDetails, MaestroChannel, RepairChoice, ScriptChannel } from
 import { isSpanEvent } from '@/utils/spanRules';
 import type { ScriptRepairWizardProps, StepChoice } from './types';
 
-// The scripter's repair wizard (T-036): one step per broken channel, then a
+// The scripter's repair wizard: one step per broken channel, then a
 // summary. It holds the choices itself; nothing reaches the store until
 // `apply`, which carries one choice per channel.
 const props = defineProps<ScriptRepairWizardProps>();
@@ -35,7 +35,7 @@ const TYPE_KEYS: Record<ScriptChannelType, string> = {
 
 // 0 to channels.length - 1: that channel's step; channels.length: the summary
 const index = ref(0);
-// keyed on the script channel's id; a Map keeps the order choices were first made
+// keyed on the script channel's id (apply follows props.channels' order)
 const choices = ref(new Map<string, StepChoice>());
 // the target picked in the select, by id ('' for none)
 const selected = ref('');
@@ -86,7 +86,8 @@ function maestroNumber(ch: ScriptChannel): number | undefined {
   }
   for (const e of Object.values(ch.events)) {
     if (e.moduleSubType !== ModuleSubType.MAESTRO) continue;
-    const n = (e.event as { channel?: unknown }).channel;
+    // a hand-edited row can carry a null payload
+    const n = (e.event as { channel?: unknown } | null)?.channel;
     if (typeof n === 'number') return n;
   }
   return undefined;
@@ -94,7 +95,8 @@ function maestroNumber(ch: ScriptChannel): number | undefined {
 
 // From the label: "{channelName} · {location} · {moduleName}", the parts that
 // are present; a module name equal to the channel name left out; a Maestro
-// channel's module part ending "ch {n}"; an empty name shown as "<No Name>".
+// channel's module part ending "ch {n}" (the generic "Maestro ch {n}" when its
+// module name is left out or absent); an empty name shown as "<No Name>".
 // With no label: the channel's type, and its Maestro number if any.
 function channelHeading(ch: ScriptChannel): string {
   const number = maestroNumber(ch);
@@ -167,12 +169,21 @@ function targetLabel(d: ChannelDetails): string {
     : d.name;
 }
 
+// Exhaustive over StepChoice here and in apply(): a new kind of choice fails
+// to compile rather than reading as a Remove, which would drop its events.
 function choiceText(ch: ScriptChannel, choice: StepChoice): string {
-  if (choice.action === 'reassign') {
-    return t('scripter.repair.summary.reassign', { target: targetLabel(choice.target) });
+  switch (choice.action) {
+    case 'reassign':
+      return t('scripter.repair.summary.reassign', { target: targetLabel(choice.target) });
+    case 'remove': {
+      const count = eventCount(ch);
+      return t('scripter.repair.summary.remove', { count }, count);
+    }
+    default: {
+      const unknown: never = choice;
+      throw new Error(`Unknown repair choice: ${JSON.stringify(unknown)}`);
+    }
   }
-  const count = eventCount(ch);
-  return t('scripter.repair.summary.remove', { count }, count);
 }
 
 function summaryChoice(ch: ScriptChannel): string {
@@ -192,6 +203,16 @@ function reassign() {
   if (target) record({ action: 'reassign', target });
 }
 
+// The next step's Remove sits where this one did, so a double click's second
+// click (detail 2) would record that step too: ignore it. A key press clicks
+// with detail 0. The cost: a deliberate click on the next step's Remove within
+// the system's double-click time is ignored too (nothing is recorded; click
+// again), which beats recording a step the user never saw.
+function remove(event: MouseEvent) {
+  if (event.detail > 1) return;
+  record({ action: 'remove' });
+}
+
 function back() {
   if (index.value > 0) index.value -= 1;
 }
@@ -205,11 +226,18 @@ function apply() {
     // every step records a choice before the summary; a channel without one
     // is left out, and applyRepairs refuses the set, naming it
     if (!choice) continue;
-    payload.push(
-      choice.action === 'reassign'
-        ? { scriptChannelId: ch.id, action: 'reassign', resourceId: choice.target.id }
-        : { scriptChannelId: ch.id, action: 'remove' },
-    );
+    switch (choice.action) {
+      case 'reassign':
+        payload.push({ scriptChannelId: ch.id, action: 'reassign', resourceId: choice.target.id });
+        break;
+      case 'remove':
+        payload.push({ scriptChannelId: ch.id, action: 'remove' });
+        break;
+      default: {
+        const unknown: never = choice;
+        throw new Error(`Unknown repair choice: ${JSON.stringify(unknown)}`);
+      }
+    }
   }
   emit('apply', payload);
 }
@@ -406,7 +434,7 @@ onMounted(() => {
               type="button"
               class="btn btn-outline"
               data-testid="repair-remove"
-              @click="record({ action: 'remove' })"
+              @click="remove"
             >
               {{ t('scripter.repair.remove') }}
             </button>

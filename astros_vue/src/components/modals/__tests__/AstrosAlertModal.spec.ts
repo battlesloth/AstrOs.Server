@@ -53,3 +53,19 @@ describe('AstrosAlertModal — reason', () => {
     expect(wrapper.find('[data-testid="modal-reason"]').exists()).toBe(false);
   });
 });
+
+describe('AstrosAlertModal — as a dialog', () => {
+  // Over the repair wizard (itself aria-modal) it is aria-modal too, so a
+  // browser that keeps the last aria-modal in the page (WebKit) reaches it; it
+  // takes no focus yet (PLAN.md Backlog), so one that follows focus may not.
+  it('is a modal alert dialog labelled by its title', () => {
+    const wrapper = mountAlert({ message: 'module_view.save' });
+
+    const dialog = wrapper.find('dialog');
+    expect(dialog.attributes('role')).toBe('alertdialog');
+    expect(dialog.attributes('aria-modal')).toBe('true');
+    const title = wrapper.find(`#${dialog.attributes('aria-labelledby')}`);
+    expect(title.exists()).toBe(true);
+    expect(title.text()).toBe(enUS.modals.alert.title);
+  });
+});

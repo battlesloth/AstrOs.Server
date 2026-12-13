@@ -5,15 +5,20 @@ import { createPinia, setActivePinia } from 'pinia';
 import { defineComponent, h } from 'vue';
 
 vi.mock('@/api/apiService', () => ({ default: { post: vi.fn(), get: vi.fn(), put: vi.fn() } }));
+// the route ScripterView reads; a test can open a new script ('0')
+const route = vi.hoisted(() => ({ params: { id: 'script-1' } }));
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ params: { id: 'script-1' } }),
+  useRoute: () => route,
   onBeforeRouteLeave: vi.fn(),
 }));
 vi.mock('@/router', () => ({ default: { push: vi.fn() } }));
 
 import ScripterView from '../ScripterView.vue';
 import router from '@/router';
+import apiService from '@/api/apiService';
+import { onBeforeRouteLeave } from 'vue-router';
 import { useScripterStore } from '@/stores/scripter';
+import { useLocationStore } from '@/stores/location';
 import {
   Location,
   ModuleSubType,
@@ -22,7 +27,14 @@ import {
   ScriptChannelType,
   UploadStatus,
 } from '@/enums';
-import type { BaseChannel, GpioChannel, Script, ScriptChannel } from '@/models';
+import type {
+  BaseChannel,
+  ControllerLocation,
+  GpioChannel,
+  LocationCollection,
+  Script,
+  ScriptChannel,
+} from '@/models';
 import enUS from '@/locales/enUS.json';
 
 const i18n = createI18n({ legacy: false, locale: 'enUS', messages: { enUS } });
@@ -168,6 +180,8 @@ async function mountView(channels: ScriptChannel[]) {
 }
 
 const wizard = (w: VueWrapper) => w.find('[data-testid="repair-wizard"]');
+const loading = (w: VueWrapper) => w.find('[data-testid="loading-modal"]');
+const alertModal = (w: VueWrapper) => w.findComponent({ name: 'AstrosAlertModal' });
 
 async function click(w: VueWrapper, testId: string) {
   await w.find(`[data-testid="${testId}"]`).trigger('click');
@@ -177,6 +191,11 @@ async function click(w: VueWrapper, testId: string) {
 beforeEach(() => {
   setActivePinia(createPinia());
   vi.clearAllMocks();
+  // clearAllMocks keeps queued Once values: a test that fails before using
+  // one would hand it to the next
+  for (const fn of Object.values(pixi)) fn.mockReset();
+  vi.mocked(apiService.get).mockReset();
+  route.params.id = 'script-1';
 });
 
 afterEach(() => {
@@ -199,11 +218,29 @@ describe('ScripterView — the repair wizard (T-036)', () => {
     const { wrapper } = await mountView([healthy, gone]);
 
     expect(wizard(wrapper).exists()).toBe(true);
+    expect(wrapper.find('[data-testid="repair-wizard"] h2').text()).toBe('Fix “Greeting”');
     expect(wrapper.find('[data-testid="repair-step-heading"]').text()).toBe('Holo light · dome');
     expect(pixi.initializePixi).not.toHaveBeenCalled();
     expect(wrapper.findAllComponents(WriteButtonStub)).toHaveLength(0);
     // the loading modal is gone
     expect(wrapper.findComponent({ name: 'AstrosInterruptModal' }).exists()).toBe(false);
+  });
+
+  it('shows the loading modal while the repaired timeline is built, then closes it', async () => {
+    const { wrapper } = await mountView([healthy, gone]);
+    let finish!: () => void;
+    pixi.initializePixi.mockReturnValueOnce(new Promise<void>((r) => (finish = r)));
+
+    await click(wrapper, 'repair-remove');
+    await click(wrapper, 'repair-apply');
+    expect(loading(wrapper).exists()).toBe(true);
+    expect(wrapper.findComponent({ name: 'AstrosInterruptModal' }).props('message')).toBe(
+      'scripter_view.initializing',
+    );
+
+    finish();
+    await flushPromises();
+    expect(loading(wrapper).exists()).toBe(false);
   });
 
   it('applies the choices, then builds the timeline from the repaired script', async () => {
@@ -229,9 +266,11 @@ describe('ScripterView — the repair wizard (T-036)', () => {
     await click(wrapper, 'repair-remove');
     await click(wrapper, 'repair-apply');
 
-    const alert = wrapper.findComponent({ name: 'AstrosAlertModal' });
+    const alert = alertModal(wrapper);
     expect(alert.exists()).toBe(true);
-    expect(alert.text()).toContain(text.refused.title);
+    expect(alert.props('title')).toBe('scripter.repair.refused.title');
+    expect(alert.props('message')).toBe('scripter.repair.refused.message');
+    expect(alert.find('h2').text()).toBe(text.refused.title);
     expect(alert.text()).toContain(text.refused.message);
     // the raw reason, kept for bug reports, as the alert's reason line
     expect(alert.props('reason')).toBe(reason);
@@ -245,8 +284,133 @@ describe('ScripterView — the repair wizard (T-036)', () => {
     expect(router.push).not.toHaveBeenCalled();
     expect(pixi.initializePixi).not.toHaveBeenCalled();
     expect(wrapper.findAllComponents(WriteButtonStub)).toHaveLength(0);
+    // every choice kept, and Apply off until the summary is entered again
+    expect(wrapper.find('[data-testid="repair-summary-choice"]').text()).toBe('Remove, 1 event');
+    expect(wrapper.find('[data-testid="repair-apply"]').attributes('disabled')).toBeDefined();
+    await click(wrapper, 'repair-back');
+    expect(wrapper.find('[data-testid="repair-chosen"]').text()).toBe(
+      'Your choice: Remove, 1 event',
+    );
   });
 
+  it('logs a refused Apply with every choice and broken channel, for a bug report', async () => {
+    const { wrapper, store } = await mountView([healthy, gone]);
+    vi.spyOn(store, 'applyRepairs').mockReturnValue({ success: false, error: 'nope' });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await click(wrapper, 'repair-remove');
+    await click(wrapper, 'repair-apply');
+
+    expect(logged).toHaveBeenCalledWith(
+      'ScripterView: applyRepairs refused',
+      {
+        scriptId: 'script-1',
+        choices: [{ scriptChannelId: 'lane-gone', action: 'remove' }],
+        broken: ['lane-gone'],
+      },
+      'nope',
+    );
+    logged.mockRestore();
+  });
+
+  it('when the timeline can’t be built after Apply, says so over the repaired script, Save in reach', async () => {
+    const { wrapper } = await mountView([healthy, gone]);
+    pixi.initializePixi.mockRejectedValueOnce(new Error('webgl lost'));
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await click(wrapper, 'repair-remove');
+    await click(wrapper, 'repair-apply');
+
+    expect(wizard(wrapper).exists()).toBe(false);
+    expect(loading(wrapper).exists()).toBe(false);
+    const alert = alertModal(wrapper);
+    expect(alert.props('message')).toBe('scripter_view.timeline_failed');
+    expect(alert.props('reason')).toBe('webgl lost');
+    expect(alert.text()).toContain(enUS.scripter_view.timeline_failed);
+    expect(logged).toHaveBeenCalledWith(
+      'ScripterView: the timeline could not be built',
+      { scriptId: 'script-1' },
+      expect.objectContaining({ message: 'webgl lost' }),
+    );
+    logged.mockRestore();
+
+    // closing it leaves the header, so Save is in reach; a later error
+    // doesn't carry this one's reason (every alert sets its own, through showError)
+    await click(wrapper, 'modal-close');
+    expect(wrapper.findAllComponents(WriteButtonStub)).toHaveLength(2);
+    const store = useScripterStore();
+    vi.spyOn(store, 'saveScript').mockResolvedValue({ success: false, error: 'boom' });
+    await wrapper.findAllComponents(WriteButtonStub)[0]!.trigger('click');
+    await flushPromises();
+    expect(alertModal(wrapper).props('reason')).toBeUndefined();
+    expect(alertModal(wrapper).text()).not.toContain('webgl lost');
+  });
+
+  it('a save that fails while the timeline alert is still open shows its own message, without that reason', async () => {
+    const { wrapper, store } = await mountView([healthy, gone]);
+    pixi.initializePixi.mockRejectedValueOnce(new Error('webgl lost'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await click(wrapper, 'repair-remove');
+    await click(wrapper, 'repair-apply');
+    expect(alertModal(wrapper).props('reason')).toBe('webgl lost');
+
+    // the alert doesn't trap focus: Save, behind it, can still be pressed
+    vi.spyOn(store, 'saveScript').mockResolvedValue({ success: false, error: 'boom' });
+    await wrapper.findAllComponents(WriteButtonStub)[0]!.trigger('click');
+    await flushPromises();
+
+    expect(alertModal(wrapper).props('message')).toBe('Failed to save script: boom');
+    expect(alertModal(wrapper).props('reason')).toBeUndefined();
+    // no title of its own: the alert's default
+    expect(alertModal(wrapper).props('title')).toBe('modals.alert.title');
+  });
+
+  it('when a new script’s timeline can’t be built, says so instead of a loading modal that never closes', async () => {
+    route.params.id = '0';
+    const store = useScripterStore();
+    // an earlier visit's script, still in the store: createNewScript replaces
+    // it only after an await (here, never)
+    store.script = script([healthy]);
+    vi.spyOn(store, 'createNewScript').mockResolvedValue({ success: true });
+    pixi.initializePixi.mockRejectedValueOnce(new Error('webgl lost'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    wrapper = mount(ScripterView, {
+      attachTo: document.body,
+      global: {
+        plugins: [i18n],
+        stubs: {
+          AstrosLayout: LayoutStub,
+          AstrosPixiView: PixiViewStub,
+          AstrosWriteButton: WriteButtonStub,
+        },
+      },
+    });
+    await flushPromises();
+
+    // a new script's timeline is empty, whatever script the store still holds
+    expect(pixi.initializePixi).toHaveBeenCalledWith([]);
+    expect(loading(wrapper).exists()).toBe(false);
+    expect(alertModal(wrapper).props('message')).toBe('scripter_view.timeline_failed');
+    expect(alertModal(wrapper).props('reason')).toBe('webgl lost');
+  });
+
+  it('when the timeline can’t be built on load, says so instead of a loading modal that never closes', async () => {
+    pixi.initializePixi.mockRejectedValueOnce(new Error('webgl lost'));
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const { wrapper } = await mountView([healthy]);
+
+    expect(loading(wrapper).exists()).toBe(false);
+    expect(alertModal(wrapper).props('message')).toBe('scripter_view.timeline_failed');
+    expect(alertModal(wrapper).props('reason')).toBe('webgl lost');
+    logged.mockRestore();
+  });
+
+  // Every alert sets its own title and reason (showError), so the refused
+  // one's can't reach the save failure here, however it was dismissed; the
+  // tests after it reach a later error with an earlier alert still open.
   it('a later error after a refused Apply shows its own title, without the repair’s reason', async () => {
     const { wrapper, store } = await mountView([healthy, gone]);
     const reason = 'refused once';
@@ -296,6 +460,19 @@ describe('ScripterView — the repair wizard (T-036)', () => {
     expect(alert.text()).not.toContain(reason);
   });
 
+  it('on Cancel from the summary, goes to /scripts without applying the recorded choices', async () => {
+    const { wrapper, store } = await mountView([healthy, gone]);
+    const before = JSON.stringify(store.script);
+    const applied = vi.spyOn(store, 'applyRepairs');
+
+    await click(wrapper, 'repair-remove');
+    await click(wrapper, 'repair-cancel');
+
+    expect(router.push).toHaveBeenCalledWith('/scripts');
+    expect(applied).not.toHaveBeenCalled();
+    expect(JSON.stringify(store.script)).toBe(before);
+  });
+
   it('on Cancel, goes to /scripts with nothing changed', async () => {
     const { wrapper, store } = await mountView([healthy, gone]);
 
@@ -304,5 +481,137 @@ describe('ScripterView — the repair wizard (T-036)', () => {
     expect(router.push).toHaveBeenCalledWith('/scripts');
     expect(store.script!.scriptChannels.map((c) => c.id)).toEqual(['lane-ok', 'lane-gone']);
     expect(pixi.initializePixi).not.toHaveBeenCalled();
+  });
+});
+
+// Loaded through the store's own loadScripterData (the API and locations
+// mocked), so the resources and the saved snapshot are real: the wizard's
+// targets come from repairTargets, and isDirty drives the leave guard.
+describe('ScripterView — the repair wizard, on a real load (T-036)', () => {
+  const spare: GpioChannel = {
+    ...lightGpio,
+    id: 'gpio-spare',
+    channelNumber: 2,
+    channelName: 'Spare',
+  };
+
+  function controllerLocation(id: string, name: Location, gpio: GpioChannel[]): ControllerLocation {
+    return {
+      id,
+      locationName: name,
+      description: '',
+      configFingerprint: '',
+      controller: { id: `ctl-${name}`, name, address: '', fingerprint: '' },
+      gpioModule: {
+        idx: 0,
+        id: `gpio-${name}`,
+        name: 'GPIO',
+        locationId: id,
+        moduleType: ModuleType.GPIO,
+        moduleSubType: ModuleSubType.GENERIC_GPIO,
+        channels: gpio,
+      },
+      i2cModules: [],
+      uartModules: [],
+    } as unknown as ControllerLocation;
+  }
+
+  async function mountLoaded(channels: ScriptChannel[]) {
+    const collection = {
+      bodyModule: controllerLocation('loc-body', Location.BODY, []),
+      coreModule: controllerLocation('loc-core', Location.CORE, []),
+      domeModule: controllerLocation('loc-dome', Location.DOME, [
+        { ...lightGpio, parentId: 'loc-dome' },
+        { ...spare, parentId: 'loc-dome' },
+      ]),
+    } as unknown as LocationCollection;
+    const locationStore = useLocationStore();
+    vi.spyOn(locationStore, 'loadLocationsFromApi').mockResolvedValue({
+      success: true,
+      data: collection,
+    });
+    vi.spyOn(locationStore, 'getLocationCollection').mockReturnValue(collection);
+    vi.mocked(apiService.get).mockResolvedValue(JSON.parse(JSON.stringify(script(channels))));
+
+    wrapper = mount(ScripterView, {
+      attachTo: document.body,
+      global: {
+        plugins: [i18n],
+        stubs: {
+          AstrosLayout: LayoutStub,
+          AstrosPixiView: PixiViewStub,
+          AstrosWriteButton: WriteButtonStub,
+        },
+      },
+    });
+    await flushPromises();
+    return wrapper;
+  }
+
+  // the guard ScripterView registered on this mount
+  function leave() {
+    const calls = vi.mocked(onBeforeRouteLeave).mock.calls;
+    const guard = calls[calls.length - 1]![0] as (
+      to: unknown,
+      from: unknown,
+      next: (v?: boolean) => void,
+    ) => void;
+    const next = vi.fn();
+    guard({}, {}, next);
+    return next;
+  }
+
+  it('offers the free channel by name and location, and Apply moves the events onto it', async () => {
+    const w = await mountLoaded([healthy, gone]);
+
+    const options = w
+      .findAll('[data-testid="repair-target-select"] option')
+      .filter((o) => o.attributes('value') !== '')
+      .map((o) => o.text());
+    expect(options).toEqual(['Spare (dome)']);
+
+    await w.find('[data-testid="repair-target-select"]').setValue('gpio-spare');
+    await click(w, 'repair-reassign');
+    await click(w, 'repair-apply');
+
+    expect(wizard(w).exists()).toBe(false);
+    const built = pixi.initializePixi.mock.calls[0]![0] as {
+      id: string;
+      name: string;
+      channelType: ScriptChannelType;
+      events: unknown[];
+    }[];
+    expect(built.find((c) => c.id === 'lane-gone')).toMatchObject({
+      name: 'Spare',
+      channelType: ScriptChannelType.GPIO,
+      events: [expect.objectContaining({ id: 'lane-gone-ev', time: 1 })],
+    });
+  });
+
+  it('asks before leaving once Apply has changed the script', async () => {
+    const w = await mountLoaded([healthy, gone]);
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+
+    await click(w, 'repair-remove');
+    await click(w, 'repair-apply');
+    const next = leave();
+
+    expect(ask).toHaveBeenCalledWith(enUS.scripter_view.unsaved_changes);
+    expect(next).toHaveBeenCalledWith(false);
+    ask.mockRestore();
+  });
+
+  it('leaves without asking from the wizard, before Apply', async () => {
+    const w = await mountLoaded([healthy, gone]);
+    const ask = vi.spyOn(window, 'confirm');
+
+    await click(w, 'repair-remove');
+    await click(w, 'repair-cancel');
+    const next = leave();
+
+    expect(router.push).toHaveBeenCalledWith('/scripts');
+    expect(ask).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith();
+    ask.mockRestore();
   });
 });

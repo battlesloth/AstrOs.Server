@@ -25,12 +25,17 @@ import type {
 
 const text = enUS.scripter.repair;
 
+// A key missing from enUS.json throws, so every string the wizard shows in
+// these tests is known to come from the locale file.
 function createTestI18n() {
   return createI18n({
     legacy: false,
     locale: 'enUS',
     fallbackLocale: 'enUS',
     messages: { enUS },
+    missing: (_locale, key) => {
+      throw new Error(`missing i18n key: ${key}`);
+    },
   });
 }
 
@@ -242,6 +247,14 @@ async function click(w: VueWrapper, id: string) {
   await nextTick();
 }
 
+// A real click's detail counts the clicks in a row (2 for a double click's
+// second); a key press on a button clicks it with detail 0. VTU's trigger
+// can't set it.
+async function clickNth(w: VueWrapper, id: string, detail: number) {
+  find(w, id).element.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+  await nextTick();
+}
+
 async function pick(w: VueWrapper, targetId: string) {
   await find(w, 'repair-target-select').setValue(targetId);
 }
@@ -412,14 +425,14 @@ describe('AstrosScriptRepairWizard', () => {
     });
 
     it.each([
-      [ScriptChannelType.NONE, text.fallback_name.none],
-      [ScriptChannelType.SERVO, text.fallback_name.servo],
-      [ScriptChannelType.GPIO, text.fallback_name.gpio],
-      [ScriptChannelType.AUDIO, text.fallback_name.audio],
-      [ScriptChannelType.GENERIC_I2C, text.fallback_name.i2c],
-      [ScriptChannelType.GENERIC_UART, text.fallback_name.serial],
-      [ScriptChannelType.KANGAROO, text.fallback_name.kangaroo],
-    ])('is headed by its type, %s, with no events', (channelType, expected) => {
+      ['NONE', ScriptChannelType.NONE, text.fallback_name.none],
+      ['SERVO', ScriptChannelType.SERVO, text.fallback_name.servo],
+      ['GPIO', ScriptChannelType.GPIO, text.fallback_name.gpio],
+      ['AUDIO', ScriptChannelType.AUDIO, text.fallback_name.audio],
+      ['GENERIC_I2C', ScriptChannelType.GENERIC_I2C, text.fallback_name.i2c],
+      ['GENERIC_UART', ScriptChannelType.GENERIC_UART, text.fallback_name.serial],
+      ['KANGAROO', ScriptChannelType.KANGAROO, text.fallback_name.kangaroo],
+    ])('is headed by its type, %s, with no events', (_name, channelType, expected) => {
       const w = mountWizard([
         lane('lane-bare', channelType, ScriptChannelState.Missing, null, PLACEHOLDER, []),
       ]);
@@ -472,6 +485,18 @@ describe('AstrosScriptRepairWizard', () => {
 
       const times = w.findAll('[data-testid="repair-event-times"] li').map((li) => li.text());
       expect(times).toEqual(['1.0 s']);
+    });
+
+    it('survives a Maestro event whose payload is null (a hand edit): no number from it', () => {
+      const broken = { ...maestroPoint('null-1', 1, 4), event: null } as unknown as ScriptEvent;
+      const w = mountWizard([
+        lane('lane-null', ScriptChannelType.SERVO, ScriptChannelState.Missing, null, PLACEHOLDER, [
+          broken,
+          maestroPoint('ok-1', 2, 6),
+        ]),
+      ]);
+
+      expect(heading(w)).toBe('Servo channel · Maestro ch 6');
     });
 
     it('lists no event times for a channel with a label', () => {
@@ -539,9 +564,9 @@ describe('AstrosScriptRepairWizard', () => {
 
     it.each([
       ['disabled: amber', ScriptChannelState.Disabled, 'badge-warning'],
-      ['missing: red', ScriptChannelState.Missing, 'badge-error'],
+      ['missing: pink', ScriptChannelState.Missing, 'badge-error'],
       ['type changed: blue', ScriptChannelState.TypeChanged, 'badge-info'],
-      ['unknown: grey', 'renamed' as unknown as ScriptChannelState, 'badge-neutral'],
+      ['unknown: neutral (dark)', 'renamed' as unknown as ScriptChannelState, 'badge-neutral'],
     ])('colours the badge for %s', (_case, channelState, badgeClass) => {
       const w = mountWizard([
         lane('lane-c', ScriptChannelType.SERVO, channelState, null, PLACEHOLDER, []),
@@ -645,6 +670,26 @@ describe('AstrosScriptRepairWizard', () => {
     });
   });
 
+  describe('every target picked on another step', () => {
+    it('leaves only Remove, until that pick is undone', async () => {
+      const w = mountWizard([rightPan, utilityArm], targetsFrom([TARGETS[0]!]));
+
+      await reassign(w, 't-left');
+      expect(find(w, 'repair-no-target').exists()).toBe(true);
+      expect(find(w, 'repair-target-select').exists()).toBe(false);
+
+      await click(w, 'repair-back');
+      await click(w, 'repair-remove');
+
+      expect(heading(w)).toBe('Utility Arm · core');
+      expect(find(w, 'repair-no-target').exists()).toBe(false);
+      const options = w
+        .findAll('[data-testid="repair-target-select"] option')
+        .map((o) => o.attributes('value'));
+      expect(options).toEqual(['', 't-left']);
+    });
+  });
+
   describe('no free target', () => {
     it('says so, as a status, and offers only Remove', () => {
       const w = mountWizard([periscope], targetsFrom([]));
@@ -658,7 +703,7 @@ describe('AstrosScriptRepairWizard', () => {
       expect(find(w, 'repair-remove').exists()).toBe(true);
     });
 
-    it('sets Reassign apart from Remove with "or" only while there is a target', () => {
+    it('sets Reassign apart from Remove with "or" when there is a target', () => {
       const w = mountWizard([periscope]);
 
       expect(find(w, 'repair-or').text()).toBe(text.or);
@@ -670,6 +715,25 @@ describe('AstrosScriptRepairWizard', () => {
       const w = mountWizard([utilityArm]);
 
       expect(find(w, 'repair-remove-hint').text()).toBe('Removes 3 events from the script.');
+    });
+
+    it('records one step for a double click: its second click, on the next step’s button, is ignored', async () => {
+      const w = mountWizard([rightPan, utilityArm, periscope]);
+
+      await clickNth(w, 'repair-remove', 1);
+      await clickNth(w, 'repair-remove', 2);
+
+      expect(counter(w)).toBe('2 of 3');
+      expect(find(w, 'repair-chosen').exists()).toBe(false);
+    });
+
+    it('records a step for each separate click, and for a key press (detail 0)', async () => {
+      const w = mountWizard([rightPan, utilityArm, periscope]);
+
+      await clickNth(w, 'repair-remove', 1);
+      await clickNth(w, 'repair-remove', 0);
+
+      expect(counter(w)).toBe('3 of 3');
     });
   });
 
@@ -685,7 +749,7 @@ describe('AstrosScriptRepairWizard', () => {
 
       await reassign(w, 't-ch9');
       // the next step starts with nothing picked; a pick left there unrecorded
-      // is dropped by Back
+      // is dropped by Back (else step 1 couldn't be given t-holo below)
       expect((find(w, 'repair-target-select').element as HTMLSelectElement).value).toBe('');
       expect(find(w, 'repair-reassign').attributes('disabled')).toBeDefined();
       await pick(w, 't-holo');
@@ -748,6 +812,18 @@ describe('AstrosScriptRepairWizard', () => {
   });
 
   describe('the summary', () => {
+    it('is the only place Apply is offered', async () => {
+      const w = mountWizard([rightPan, utilityArm]);
+
+      expect(find(w, 'repair-apply').exists()).toBe(false);
+      await click(w, 'repair-remove');
+      expect(find(w, 'repair-apply').exists()).toBe(false);
+      await click(w, 'repair-remove');
+      expect(find(w, 'repair-apply').exists()).toBe(true);
+      await click(w, 'repair-back');
+      expect(find(w, 'repair-apply').exists()).toBe(false);
+    });
+
     it('lists each channel with its choice', async () => {
       const w = mountWizard([rightPan, utilityArm, periscope]);
 

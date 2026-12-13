@@ -44,7 +44,7 @@ const modalMessage = ref<string>('Loading...');
 const modalTitle = ref<string | undefined>(undefined);
 const modalReason = ref<string | undefined>(undefined);
 const scriptLoadFailed = ref<boolean>(false);
-// The repair wizard is showing (T-036): the script has broken channels, so the
+// The repair wizard is showing: the script has broken channels, so the
 // timeline isn't built, and Save and Test stay out of reach, until Apply
 // repairs every one. It isn't a showModal state: a refused Apply's error
 // modal opens over it.
@@ -126,8 +126,7 @@ function swapChannel(id: string, chType: ScriptChannelType) {
 
   if (!result.success) {
     console.log(`Failed to get resource ID for channel ID ${id}`);
-    modalMessage.value = `Failed to get resource ID for channel. Open a bug report.`;
-    showModal.value = ModalType.ERROR;
+    showError(`Failed to get resource ID for channel. Open a bug report.`);
     return;
   }
 
@@ -143,8 +142,7 @@ function doSwapChannel(payload: { oldId: string; newId: string; chType: ScriptCh
 
   const result = scripterStore.swapChannels(payload.oldId, payload.newId, payload.chType);
   if (!result.success) {
-    modalMessage.value = `Failed to swap channel: ${result.error}`;
-    showModal.value = ModalType.ERROR;
+    showError(`Failed to swap channel: ${result.error}`);
     return;
   }
 
@@ -304,8 +302,7 @@ async function scriptTest() {
 
   const result = await scripterStore.saveScript();
   if (!result.success) {
-    modalMessage.value = `Failed to save script: ${result.error}`;
-    showModal.value = ModalType.ERROR;
+    showError(`Failed to save script: ${result.error}`);
     return;
   }
 
@@ -315,8 +312,7 @@ async function scriptTest() {
 async function saveScript() {
   const result = await scripterStore.saveScript();
   if (!result.success) {
-    modalMessage.value = `Failed to save script: ${result.error}`;
-    showModal.value = ModalType.ERROR;
+    showError(`Failed to save script: ${result.error}`);
   } else {
     success(t('scripter_view.save_success'));
   }
@@ -327,31 +323,41 @@ function alertClose() {
     router.push('/scripts');
     return;
   }
-  modalTitle.value = undefined;
-  modalReason.value = undefined;
   showModal.value = ModalType.CLOSE_ALL;
 }
 
+// Every alert goes through here and sets all three, so a title or reason
+// never outlives its own error. (The alert doesn't trap focus: Save or Apply
+// behind an open one can raise the next error without it being closed.)
+function showError(message: string, { title, reason }: { title?: string; reason?: string } = {}) {
+  modalMessage.value = message;
+  modalTitle.value = title;
+  modalReason.value = reason;
+  showModal.value = ModalType.ERROR;
+}
+
 async function applyRepairs(choices: RepairChoice[]) {
-  // The refused alert doesn't trap focus, so an Apply can come while it is
-  // open, and that one can work without alertClose running: clear its title
-  // and reason here, or the next error would show them.
-  modalTitle.value = undefined;
-  modalReason.value = undefined;
   const result = scripterStore.applyRepairs(choices);
   if (!result.success) {
+    // the reason on screen names one id; the log keeps the whole set
+    console.error(
+      'ScripterView: applyRepairs refused',
+      {
+        scriptId: scripterStore.script?.id,
+        choices,
+        broken: scripterStore.brokenChannels.map((ch) => ch.id),
+      },
+      result.error,
+    );
     // nothing changed; closing the modal leaves the wizard on its summary
-    modalTitle.value = 'scripter.repair.refused.title';
-    modalMessage.value = 'scripter.repair.refused.message';
-    modalReason.value = result.error;
-    showModal.value = ModalType.ERROR;
+    showError('scripter.repair.refused.message', {
+      title: 'scripter.repair.refused.title',
+      reason: result.error,
+    });
     return;
   }
   repairing.value = false;
-  modalMessage.value = 'Initializing...';
-  showModal.value = ModalType.INTERRUPT;
-  await buildTimeline();
-  showModal.value = ModalType.CLOSE_ALL;
+  await showTimeline();
 }
 
 function cancelRepairs() {
@@ -377,6 +383,27 @@ async function buildTimeline() {
   await scripter.value?.initializePixi(channels);
 }
 
+// Builds the timeline under the loading modal. If Pixi can't start (no
+// WebGL, an asset that won't load), the loading modal has no close button:
+// show an alert instead, which leaves the header, and so Save, in reach.
+async function showTimeline(build: () => Promise<void> = buildTimeline) {
+  modalMessage.value = 'scripter_view.initializing';
+  showModal.value = ModalType.INTERRUPT;
+  try {
+    await build();
+    showModal.value = ModalType.CLOSE_ALL;
+  } catch (err) {
+    console.error(
+      'ScripterView: the timeline could not be built',
+      { scriptId: scripterStore.script?.id },
+      err,
+    );
+    showError('scripter_view.timeline_failed', {
+      reason: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
 function eventModalClose() {
   showModal.value = ModalType.CLOSE_ALL;
   selectedScriptEvent.value = null;
@@ -389,9 +416,8 @@ function confirm() {
 
 onMounted(async () => {
   if (!route.params.id) {
-    modalMessage.value = 'No script ID provided.';
     scriptLoadFailed.value = true;
-    showModal.value = ModalType.ERROR;
+    showError('No script ID provided.');
     return;
   }
 
@@ -399,18 +425,19 @@ onMounted(async () => {
 
   if (route.params.id === '0') {
     scripterStore.createNewScript();
-    modalMessage.value = 'Initializing...';
-    await scripter.value?.initializePixi([]);
-    showModal.value = ModalType.CLOSE_ALL;
+    // empty, not buildTimeline(): createNewScript sets the new script only
+    // after an await, so the store can still hold an earlier visit's
+    await showTimeline(async () => {
+      await scripter.value?.initializePixi([]);
+    });
     return;
   }
 
   const result = await scripterStore.loadScripterData(route.params.id as string);
 
   if (!result.success) {
-    modalMessage.value = `Failed to load script: ${result.error}`;
     scriptLoadFailed.value = true;
-    showModal.value = ModalType.ERROR;
+    showError(`Failed to load script: ${result.error}`);
     return;
   }
 
@@ -420,9 +447,7 @@ onMounted(async () => {
     return;
   }
 
-  modalMessage.value = 'Initializing...';
-  await buildTimeline();
-  showModal.value = ModalType.CLOSE_ALL;
+  await showTimeline();
 });
 </script>
 

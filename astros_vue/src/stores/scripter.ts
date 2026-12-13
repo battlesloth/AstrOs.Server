@@ -339,9 +339,9 @@ export const useScripterStore = defineStore('scripter', () => {
   const NO_LOCATION_RANK = Object.keys(LOCATION_RANK).length;
 
   // The loaded script's broken channels (channelState not ok), in the order
-  // the repair wizard (T-036) shows them: body, core, dome, then no location;
-  // then by name, with no name (no label, or an empty name, which the wizard
-  // shows as "<No Name>") last; then by id, so the order is stable.
+  // the repair wizard shows them: body, core, dome, then no location; then by
+  // name, with no name last (no label, or an empty channelName, which the
+  // wizard heads "<No Name>"); then by id, so the order is stable.
   const brokenChannels = computed<ScriptChannel[]>(() =>
     (script.value?.scriptChannels ?? [])
       .filter((ch) => ch.channelState !== ScriptChannelState.Ok)

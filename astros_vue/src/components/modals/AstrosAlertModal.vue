@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import { useId } from 'vue';
+
 withDefaults(
   defineProps<{
     message: string;
     title?: string;
     // translated lines listed under the message, shown as given
     details?: string[];
-    // an untranslated reason kept for bug reports (a refused repair's, T-036),
+    // a raw, untranslated reason (e.g. a store error) kept for bug reports,
     // shown as given in small monospace under the message
     reason?: string;
   }>(),
@@ -14,6 +16,8 @@ withDefaults(
     details: () => [],
   },
 );
+
+const titleId = useId();
 
 const emit = defineEmits({
   close: null,
@@ -25,9 +29,19 @@ const closeModal = () => {
 </script>
 
 <template>
-  <dialog class="modal modal-open">
+  <dialog
+    class="modal modal-open"
+    role="alertdialog"
+    aria-modal="true"
+    :aria-labelledby="titleId"
+  >
     <div class="modal-box">
-      <h2 class="text-2xl font-bold mb-4">{{ $t(title) }}</h2>
+      <h2
+        :id="titleId"
+        class="text-2xl font-bold mb-4"
+      >
+        {{ $t(title) }}
+      </h2>
       <div class="modal-body py-4">
         <div class="flex justify-center">
           <span class="text-lg text-center">{{ $t(message) }}</span>
