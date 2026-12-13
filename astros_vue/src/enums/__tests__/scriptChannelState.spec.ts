@@ -6,8 +6,8 @@ import { ScriptChannelState } from '@/enums/scripts/scriptChannelState';
 
 // Read from the API source text, as scriptUploadProblem.spec.ts does, so the
 // Vue project never imports API files. A state the API adds without Vue would
-// reach the scripter as a code it can't name (T-035 is to set aside every
-// channel that isn't ok).
+// reach the scripter as a code it can't name (applyScript and brokenChannels
+// set aside every channel that isn't ok).
 const apiSource = readFileSync(
   fileURLToPath(
     new URL('../../../../astros_api/src/models/scripts/script_channel_state.ts', import.meta.url),

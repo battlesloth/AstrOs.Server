@@ -122,9 +122,10 @@ start the cases after it on a fresh copy.
     Backlog). That isn't a fail.
 13. On the Scripts page, press Copy on `T-024 QA`.
 14. **Pass:** the toast `Error copying script. Check logs.`, and no
-    `T-024 QA (Copy)` in the list: Copy keeps the strict load. Opening
-    `T-024 QA` in the scripter still fails until T-035; that isn't a fail
-    either.
+    `T-024 QA (Copy)` in the list: Copy keeps the strict load. The scripter
+    opens `T-024 QA` since T-035; until T-036 it shows the broken lanes on
+    the timeline (a missing lane with no name), and from T-036 the repair
+    wizard. Neither is a fail.
 15. **Fail:** any other state than the one listed, a missing lane without its
     label or with fewer events, no `loaded as missing` warning for a missing
     lane, `jq: error … Cannot iterate over null` from

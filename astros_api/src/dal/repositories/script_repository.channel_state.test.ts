@@ -394,7 +394,7 @@ describe('ScriptRepository: script channel state', () => {
       ]);
     });
 
-    // T-035's wizard falls back to the type and events for such a lane.
+    // T-036's wizard falls back to the type and events for such a lane.
     it('gives a missing channel with no stored label a null label', async () => {
       raw
         .prepare(

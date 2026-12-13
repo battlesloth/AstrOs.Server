@@ -21,7 +21,8 @@ export interface ScriptChannel {
   // the live label, or keeps the stored one where the live one can't be read;
   // it ignores this copy.
   label: ScriptChannelLabel | null;
-  // Worked out by the API on every load from the channel as stored now; a
-  // lane added in the browser starts ok. A save ignores it.
+  // Worked out by the API on every load from the channel as stored now; the
+  // browser sets it ok on an add or a repair (a swap touches only ok lanes).
+  // A save ignores it.
   channelState: ScriptChannelState;
 }

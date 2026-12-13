@@ -13,7 +13,7 @@ import { isSpanEvent } from '@/utils/spanRules';
 
 export function useEventConverter() {
   /**
-   * Converts a lane's events for a swap from `fromSubType` to `toChannel`.
+   * Converts a lane's events for a swap or a repair from `fromSubType` to `toChannel`.
    * Rewrites `events` and its event objects in place and returns the same
    * map: the timeline's boxes hold these objects, so a drag or edit after a
    * swap still reaches the store.
@@ -22,8 +22,9 @@ export function useEventConverter() {
    * share the 0.02 s gap floor, so a span valid on one is valid on the other,
    * and its times and gaps carry over unchanged. Every guard runs, and every
    * new payload is built, before the first write, so a throw leaves the
-   * events as they were. The caller (`updateChannelValues`) has already
-   * re-pointed the lane by then: PLAN.md Backlog.
+   * events as they were. A swap's caller (`updateChannelValues`) has already
+   * re-pointed the lane by then: PLAN.md Backlog. The scripter store's
+   * `applyRepairs` tries each conversion on a copy before it changes anything.
    */
   function convertEventsForChannelType(
     events: { [key: string]: ScriptEvent },
