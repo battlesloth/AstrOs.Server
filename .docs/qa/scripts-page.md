@@ -126,7 +126,7 @@ position:
     `sqlite3 $DB "UPDATE gpio_channels SET enabled = 0 WHERE name = 'QA gpio'"`.
     Upload the script from its row. Expected:
     - one red toast for 10 s: "Script not uploaded: 1 event(s) use a channel
-      that is disabled or deleted. Check the Modules page";
+      that is disabled or can't be found. Check the Modules page";
     - no green "Script upload started!", no "Error requesting upload", and the
       row's status badges don't change;
     - in the Network tab, `422` with `"message":"script_not_converted"` and one
@@ -237,8 +237,8 @@ the script would play without them.
     `sqlite3 $DB "UPDATE maestro_channels SET enabled = 0 WHERE id = '<Channel 7 id>'"`.
     Upload `T-024 QA` from its row. Expected:
     - one red toast for 10 s: "Script not uploaded: 1 event(s) use a channel
-      that is disabled or deleted. Check the Modules page", and no repair
-      toast: a disabled channel is fixed on the Modules page;
+      that is disabled or can't be found. Check the Modules page", and no
+      repair toast: a disabled channel is fixed on the Modules page;
     - `422` with one `SCRIPT_CHANNEL_UNAVAILABLE` problem naming the point's
       `eventId` and the lane, and no `skipped`;
     - the converter's `can't convert event <point id> … Maestro channel 7

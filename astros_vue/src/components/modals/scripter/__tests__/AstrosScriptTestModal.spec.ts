@@ -203,7 +203,7 @@ describe('AstrosScriptTestModal', () => {
 
     expect(toast.warning).toHaveBeenCalledTimes(1);
     expect(toast.warning).toHaveBeenCalledWith(
-      "1 random span(s) won't play: their channel is disabled or missing. Check the Modules page",
+      "1 random span(s) won't play: their channel is disabled or can't be found. Check the Modules page",
       10_000,
     );
   });

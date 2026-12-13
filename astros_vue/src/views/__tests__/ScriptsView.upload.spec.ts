@@ -62,7 +62,7 @@ function skippedSpan(eventId: string, reason = 'SPAN_PARAMETERS_INVALID') {
 const SCRIPT_TEXT = (count: number) =>
   `${count} random span(s) won't play: open the script to fix them`;
 const CHANNEL_TEXT = (count: number) =>
-  `${count} random span(s) won't play: their channel is disabled or missing. Check the Modules page`;
+  `${count} random span(s) won't play: their channel is disabled or can't be found. Check the Modules page`;
 
 // What apiService rethrows for a non-2xx answer.
 function axiosError(status: number, data?: unknown) {
@@ -175,7 +175,7 @@ describe('ScriptsView upload', () => {
   // T-026: the server refuses a script it can't fully convert.
   describe('a refused upload', () => {
     const CHANNEL_REFUSED = (count: number) =>
-      `Script not uploaded: ${count} event(s) use a channel that is disabled or deleted. Check the Modules page`;
+      `Script not uploaded: ${count} event(s) use a channel that is disabled or can't be found. Check the Modules page`;
     const EVENT_REFUSED = (count: number) =>
       `Script not uploaded: ${count} event(s) are incomplete. Open the script to fix them`;
     const FAILED_REFUSED = "Script not uploaded: it couldn't be prepared. Check the server log";

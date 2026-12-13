@@ -81,6 +81,7 @@
 - [x] QA: `scripts-page.md` case 20 and its section's intro, new cases 22 (type-changed) and 23 (disabled Maestro point), Covered by tests.
 - [x] Verification's automated steps (API, Vue, smoke), the per-commit review, commit.
   - The per-commit review found nothing Critical. Fixed: four `script_repository.ts` comments that still said only the scripter's load uses `allowMissing` (Important); a test for a channel both disabled and type-changed (mutation-checked); the spec's "upload keeps the strict load" line struck through; `random-span-events.md`'s case references; the Backlog item case 20 cites. Left: `missingGpioChannelReason`'s "an unknown channel" fallback (unreachable since T-037, kept as a guard); the "deleted" wording of T-026's channel toasts (Jeff's call); a Vue fixture giving `SCRIPT_CHANNEL_NEEDS_REPAIR` an `eventId` (grouping is by code).
+- [x] T-026's two channel toasts say "disabled or can't be found", not "deleted" / "missing" (Jeff, 2026-12-13): a deleted module now gets the repair toast, which says "deleted", so the two toasts no longer both claim it. Specs watched failing first; `scripts-page.md` cases 16 and 23, `scripter-script-test.md` and `random-span-events.md` follow.
 - [ ] Pre-push review (`/pr-review-toolkit:review-pr` against the project branch); fixes.
 - [ ] Bench QA walk with Jeff (cases 20, 22, 23, then restored).
 - [ ] Close out: task file to `completed/`, PLAN.md checkbox, Status and Log.
