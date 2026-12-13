@@ -20,6 +20,7 @@ import {
   MaestroChannel,
   RandomGpioEvent,
   RandomMaestroEvent,
+  ScriptChannelState,
 } from '../models/index.js';
 import { v4 as uuid } from 'uuid';
 import { logger } from '../logger.js';
@@ -187,11 +188,12 @@ export class ScriptConverter {
   // The problems the last convertScript call found (T-026), empty when the
   // script converted. A script plays whole or not at all, so with any problem
   // it returned no commands and the upload is refused. Every point problem is
-  // listed. A whole-channel problem (its module is missing, or has no location
-  // id) adds one entry with that channel's id and eventId null. A read failure
-  // or an unexpected throw adds one ConversionFailed entry with both ids null.
-  // A deleted module usually fails the read (getScript throws when a module
-  // channel row is gone), so it shows as ConversionFailed.
+  // listed. A whole-channel problem (it needs repair, or its module is missing
+  // or has no location id) adds one entry with that channel's id and eventId
+  // null. A read failure or an unexpected throw adds one ConversionFailed
+  // entry with both ids null. A deleted module takes its channel rows with it;
+  // the load returns such a channel as missing, so it shows as
+  // ChannelNeedsRepair (T-037).
   // This and skippedSpans() describe the last call on this instance: don't
   // share one instance between concurrent conversions.
   public uploadProblems(): readonly UploadProblem[] {
@@ -219,7 +221,9 @@ export class ScriptConverter {
     try {
       this.locationIds = await this.scriptRepo.getLocationIds();
       this.modulesMap = await this.scriptRepo.getModules();
-      const script = await this.scriptRepo.getScript(scriptId);
+      // Not getScript, which throws for a channel row that is gone: a channel
+      // that needs repair is reported by name (T-037)
+      const script = await this.scriptRepo.getScriptAllowingMissing(scriptId);
 
       this.gpioChannelNumberMap = await this.scriptRepo.getGpioChannelMap();
 
@@ -296,6 +300,20 @@ export class ScriptConverter {
     map: Map<string, Map<number, Array<ScriptEvent>>>,
   ): void {
     let locationId = undefined;
+
+    // Before the module lookup: a deleted module's channels are missing, and
+    // the fix is the scripter's repair wizard, not the Modules page.
+    if (
+      channel.channelState === ScriptChannelState.Missing ||
+      channel.channelState === ScriptChannelState.TypeChanged
+    ) {
+      this.channelProblem(
+        ScriptUploadProblem.ChannelNeedsRepair,
+        channel,
+        `${channel.moduleChannelType} ${channel.moduleChannelId} is ${channel.channelState}: open the script to repair it`,
+      );
+      return;
+    }
 
     const module = this.modulesMap.get(channel.parentModuleId);
 
@@ -652,14 +670,27 @@ export class ScriptConverter {
 
   // |___|_________|_____|___|_____|____|____;
   //  evt time_till ctrl  ch  pos  speed accel
-  // The UART module lookup runs before the payload checks, as the channel
-  // checks do for spans: the Modules page is the fix to make first.
+  // The UART module and disabled channel checks run before the payload checks,
+  // as the channel checks do for spans: the Modules page is the fix to make
+  // first.
   private convertMaestroEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
     const maestro = evt.event as MaestroEvent;
 
     const uart = this.getUartValues(evt.scriptChannel);
     if (uart === undefined) {
       return this.noUartModule(evt, timeTillNextEvent);
+    }
+
+    // Since AstrOs.ESP T-015 the firmware ignores moves on a disabled channel,
+    // so the script would play without them (T-037)
+    const maestroChannel = this.getMaestroChannel(evt.scriptChannel);
+    if (maestroChannel !== undefined && !maestroChannel.enabled) {
+      return this.eventProblem(
+        ScriptUploadProblem.ChannelUnavailable,
+        evt,
+        `Maestro channel ${maestroChannel.channelNumber} (${maestroChannel.id}) is disabled`,
+        timeTillNextEvent,
+      );
     }
 
     if (maestro.channel < 0) {

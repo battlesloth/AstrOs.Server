@@ -74,12 +74,13 @@
 
 ## Implementation checklist
 
-- [ ] API tests first, watched failing: the unit tests' stubs move to `getScriptAllowingMissing`; `SCRIPT_CHANNEL_NEEDS_REPAIR` for a `missing` and a `typeChanged` channel (with points, with only a span, with no events, and a missing channel whose module is gone too: one problem, no `SCRIPT_CHANNEL_UNAVAILABLE`); a point on a `disabled` Maestro channel (`SCRIPT_CHANNEL_UNAVAILABLE`, ahead of its payload checks, the log naming the channel); a disabled Maestro channel holding only a span uploads. Integration: a deleted Maestro module and a switched Maestro channel. The route's 422.
-- [ ] API: the code; `convertScript` loads with `getScriptAllowingMissing`; the channel check runs before the module lookup; the Maestro `enabled` check on points. Comments: both enum comments, `uploadProblems()`, the `getScript` call, `getScript`'s docstring, the integration test's comment.
-- [ ] Mutations: convert a type-changed channel's events; drop the Maestro `enabled` check on points.
-- [ ] Vue: the mirror and the drift spec, `useUploadRefusal`'s repair group, `upload_refused_repair`, both callers' specs.
-- [ ] QA: `scripts-page.md` case 20 and its section's intro, new cases 22 (type-changed) and 23 (disabled Maestro point), Covered by tests.
-- [ ] Verification's automated steps (API, Vue, smoke), the per-commit review, commit.
+- [x] API tests first, watched failing: the unit tests' stubs move to `getScriptAllowingMissing`; `SCRIPT_CHANNEL_NEEDS_REPAIR` for a `missing` and a `typeChanged` channel (with points, with only a span, with no events, and a missing channel whose module is gone too: one problem, no `SCRIPT_CHANNEL_UNAVAILABLE`); a point on a `disabled` Maestro channel (`SCRIPT_CHANNEL_UNAVAILABLE`, ahead of its payload checks, the log naming the channel); a disabled Maestro channel holding only a span uploads. Integration: a deleted Maestro module and a switched Maestro channel. The route's 422.
+- [x] API: the code; `convertScript` loads with `getScriptAllowingMissing`; the channel check runs before the module lookup; the Maestro `enabled` check on points. Comments: both enum comments, `uploadProblems()`, the `getScript` call, `getScript`'s docstring, the integration test's comment.
+- [x] Mutations: convert a type-changed channel's events; drop the Maestro `enabled` check on points.
+- [x] Vue: the mirror and the drift spec, `useUploadRefusal`'s repair group, `upload_refused_repair`, both callers' specs.
+- [x] QA: `scripts-page.md` case 20 and its section's intro, new cases 22 (type-changed) and 23 (disabled Maestro point), Covered by tests.
+- [x] Verification's automated steps (API, Vue, smoke), the per-commit review, commit.
+  - The per-commit review found nothing Critical. Fixed: four `script_repository.ts` comments that still said only the scripter's load uses `allowMissing` (Important); a test for a channel both disabled and type-changed (mutation-checked); the spec's "upload keeps the strict load" line struck through; `random-span-events.md`'s case references; the Backlog item case 20 cites. Left: `missingGpioChannelReason`'s "an unknown channel" fallback (unreachable since T-037, kept as a guard); the "deleted" wording of T-026's channel toasts (Jeff's call); a Vue fixture giving `SCRIPT_CHANNEL_NEEDS_REPAIR` an `eventId` (grouping is by code).
 - [ ] Pre-push review (`/pr-review-toolkit:review-pr` against the project branch); fixes.
 - [ ] Bench QA walk with Jeff (cases 20, 22, 23, then restored).
 - [ ] Close out: task file to `completed/`, PLAN.md checkbox, Status and Log.

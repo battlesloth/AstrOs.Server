@@ -179,6 +179,8 @@ describe('ScriptsView upload', () => {
     const EVENT_REFUSED = (count: number) =>
       `Script not uploaded: ${count} event(s) are incomplete. Open the script to fix them`;
     const FAILED_REFUSED = "Script not uploaded: it couldn't be prepared. Check the server log";
+    const REPAIR_REFUSED = (count: number) =>
+      `Script not uploaded: ${count} channel(s) were deleted or changed type. Open the script to fix it`;
 
     // Codes are written out, not read from the enum: they are wire codes.
     function refusal(...codes: string[]) {
@@ -215,6 +217,31 @@ describe('ScriptsView upload', () => {
       await clickUpload(refusal('SCRIPT_CONVERSION_FAILED', 'SCRIPT_CONVERSION_FAILED'));
 
       expect(toast.error).toHaveBeenCalledTimes(1);
+      expect(toast.error).toHaveBeenCalledWith(FAILED_REFUSED, 10_000);
+    });
+
+    // T-037: one per channel, deleted or switched between servo and digital
+    it('shows the repair error, with its count, for channels that need repair', async () => {
+      await clickUpload(refusal('SCRIPT_CHANNEL_NEEDS_REPAIR', 'SCRIPT_CHANNEL_NEEDS_REPAIR'));
+
+      expect(toast.error).toHaveBeenCalledTimes(1);
+      expect(toast.error).toHaveBeenCalledWith(REPAIR_REFUSED(2), 10_000);
+    });
+
+    it('shows the repair error beside the other groups', async () => {
+      await clickUpload(
+        refusal(
+          'SCRIPT_CHANNEL_NEEDS_REPAIR',
+          'SCRIPT_CHANNEL_UNAVAILABLE',
+          'SCRIPT_EVENT_INVALID',
+          'SCRIPT_CONVERSION_FAILED',
+        ),
+      );
+
+      expect(toast.error).toHaveBeenCalledTimes(4);
+      expect(toast.error).toHaveBeenCalledWith(REPAIR_REFUSED(1), 10_000);
+      expect(toast.error).toHaveBeenCalledWith(CHANNEL_REFUSED(1), 10_000);
+      expect(toast.error).toHaveBeenCalledWith(EVENT_REFUSED(1), 10_000);
       expect(toast.error).toHaveBeenCalledWith(FAILED_REFUSED, 10_000);
     });
 

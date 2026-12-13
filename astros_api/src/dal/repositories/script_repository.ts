@@ -231,18 +231,20 @@ export class ScriptRepository {
 
   /**
    * The script with its channels and events, each channel's channelState set.
-   * Throws NoResultError if a script channel's channel row is gone, so Run,
-   * Copy and the converter never act on a script whose module was deleted. A
-   * channel of a type the server doesn't load (only a hand edit makes one)
-   * still loads, as Missing, with its spans dropped.
+   * Throws NoResultError if a script channel's channel row is gone, so Run
+   * and Copy never act on a script whose module was deleted. (The upload's
+   * converter loads with getScriptAllowingMissing, to name such a channel in
+   * its refusal.) A channel of a type the server doesn't load (only a hand
+   * edit makes one) still loads, as Missing, with its spans dropped.
    */
   async getScript(id: string): Promise<Script> {
     return this.loadScript(id, false);
   }
 
   /**
-   * getScript for the scripter's load (GET /api/scripts?id=): a script channel
-   * whose channel row is gone is returned rather than thrown, with
+   * getScript for the scripter's load (GET /api/scripts?id=) and the upload's
+   * converter, which refuses a channel that needs repair (T-037): a script
+   * channel whose channel row is gone is returned rather than thrown, with
    * channelState Missing, the placeholder moduleChannel, its stored label (or
    * null) and its events as stored: a span is kept whatever its sub-type,
    * unless that sub-type has no span payload. A channel of a type the server
@@ -473,8 +475,8 @@ export class ScriptRepository {
 
   //#region Channels Read
 
-  // allowMissing (the scripter's load) does two things for a script channel
-  // whose channel row is gone: it is returned (as Missing) rather than failing
+  // allowMissing (the scripter's load and the upload's converter) does two
+  // things for a script channel whose channel row is gone: it is returned (as Missing) rather than failing
   // the load with NoResultError, and its spans are judged by their own
   // sub-type. A channel of a type the server doesn't load is Missing under
   // either load, its spans compared with none.
@@ -529,9 +531,9 @@ export class ScriptRepository {
       };
 
       // The sub-type a span must match. A channel whose row is gone (only the
-      // scripter's load returns one) has no sub-type, so its spans are judged
-      // by their own; a type with no reader gets ModuleSubType.none, so its
-      // spans are dropped.
+      // allowMissing load returns one) has no sub-type, so its spans are
+      // judged by their own; a type with no reader gets ModuleSubType.none, so
+      // its spans are dropped.
       let spanSubType: ModuleSubType | undefined;
       if (moduleChannel !== undefined) {
         spanSubType = moduleChannel.moduleSubType;
@@ -662,8 +664,8 @@ export class ScriptRepository {
 
   //#region Events Read
 
-  // channelSubType: undefined when the scripter's load found the channel's row
-  // gone, so a span is judged by its own sub-type alone.
+  // channelSubType: undefined when the allowMissing load found the channel's
+  // row gone, so a span is judged by its own sub-type alone.
   private async readScriptEvents(
     scriptId: string,
     channelId: string,
@@ -693,7 +695,7 @@ export class ScriptRepository {
       // is not its channel's (validateScriptSpans refuses both).
       // Leave it out so neither the editor nor the converter sees it; the
       // editor's next save removes the row. The second check needs the
-      // channel's sub-type, so the scripter's load skips it for a channel
+      // channel's sub-type, so the allowMissing load skips it for a channel
       // whose row is gone (channelSubType undefined). Parsing it first makes an unknown
       // sub-type or unreadable data fail the read, as for a point row, rather
       // than be dropped.

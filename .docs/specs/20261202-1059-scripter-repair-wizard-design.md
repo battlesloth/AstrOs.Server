@@ -69,7 +69,7 @@ Text sketch (look to be settled with the build):
 
 ## My calls (from the builder check, 2026-12-02; Jeff can overrule at planning)
 
-- **Only the scripter's load tolerates missing channels.** The scripter gets a load path that returns a script whose channel rows are gone, with those channels marked as missing, instead of throwing. Run, Copy and upload keep the strict load and refuse a broken script, so Run can't quietly play an old copy and Copy can't duplicate a broken script. So this is a separate load path, not a change to `getScript` alone.
+- **Only the scripter's load tolerates missing channels.** The scripter gets a load path that returns a script whose channel rows are gone, with those channels marked as missing, instead of throwing. ~~Run, Copy and upload keep the strict load~~ → Run and Copy keep the strict load (upload takes the scripter's, to name each channel that needs repair in its refusal: T-037's Contract, 2026-12-11) and refuse a broken script, so Run can't quietly play an old copy and Copy can't duplicate a broken script. So this is a separate load path, not a change to `getScript` alone.
   - Today `getScript` throws `NoResultError`: `readMaestroChannel` and the other `read*Channel` use `executeTakeFirstOrThrow`. The scripter then shows "Failed to load script".
   - How the state is represented on the wire is the builder's call (see Open questions).
 - **The label migration backfills** every script channel whose channel still exists when it runs. Only modules deleted before 1.4.0 fall back to the "what's left" view, rather than every script not saved since the upgrade.

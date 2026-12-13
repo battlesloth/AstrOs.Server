@@ -101,9 +101,11 @@ that its table fits at any desktop width (no horizontal scrollbar in case
 ## Refused upload (T-026)
 
 A script plays whole or not at all. If even one point event can't be
-converted, the upload answers `422 { message: 'script_not_converted', problems }`
-and nothing is posted, so the controllers keep their stored copy. Random spans
-are still skipped and reported instead (`random-span-events.md` case 15).
+converted, or a channel needs repair (since T-037), the upload answers
+`422 { message: 'script_not_converted', problems }` and nothing is posted, so
+the controllers keep their stored copy. Random spans are still skipped and
+reported instead (`random-span-events.md` case 15). Case 20 runs on § Channels
+that need repair (T-037)'s preconditions, below.
 
 **Preconditions:** the bench, and the copy of the dev database that
 `random-span-events.md` works on (`$DB` is its `database.sqlite3`). Run the
@@ -157,28 +159,105 @@ position:
     Upload. Expected: the green toast and the usual `200` with `skipped`, and
     `Saved /sdcard/scripts/<script id>` on the ESP consoles; **Run** plays the
     whole script.
-20. **A deleted channel gets the server-log error.** A module deleted on the
-    Modules page takes its channel rows with it, and loading the script then
-    fails before the converter can name the channel. Note the Maestro script
-    channel's current module channel first:
-    `sqlite3 $DB "SELECT module_channel_id FROM script_channels WHERE id = (SELECT script_channel_id FROM script_events WHERE id = '<Maestro point id>')"`.
-    Then simulate the deletion by pointing it at a channel that doesn't exist:
-    `sqlite3 $DB "UPDATE script_channels SET module_channel_id = 'qa-gone' WHERE id = (SELECT script_channel_id FROM script_events WHERE id = '<Maestro point id>')"`.
-    Upload. Expected: one red toast, "Script not uploaded: it
-    couldn't be prepared. Check the server log", and one
-    `SCRIPT_CONVERSION_FAILED` problem with `eventId` and `scriptChannelId`
-    `null`. The API log has `UartRepository.readMaestroChannel`, then
-    `Exception converting script <id>` with an `err` of type `NoResultError`.
-    Nothing is sent. Put the noted `module_channel_id` back
-    and upload once more to confirm the green toast. A message of its own
-    for this case is planned for 1.4.0 (PLAN.md § 1.4.0).
+20. **A deleted channel asks for repair (T-037).** On § Channels that need
+    repair (T-037)'s preconditions, below. A module deleted on the Modules page
+    takes its channel rows with it; the upload loads the script as the
+    scripter does, so the lane comes back missing and the refusal names it.
+    Simulate the deletion by pointing the `Channel 7` lane at a channel that
+    doesn't exist:
+    `sqlite3 $DB "UPDATE script_channels SET module_channel_id = 'qa-gone' WHERE id = '<lane id>'"`.
+    Upload `T-024 QA` from its row. Expected:
+    - one red toast for 10 s: "Script not uploaded: 1 channel(s) were
+      deleted or changed type. Open the script to fix it", and no other toast;
+    - in the Network tab, `422` with `"message":"script_not_converted"` and
+      one `SCRIPT_CHANNEL_NEEDS_REPAIR` problem, with `eventId` `null` and the
+      lane's id as `scriptChannelId`;
+    - in the API log, the load's `readScriptChannels: channel row gone or type
+      unknown; loaded as missing` warn, then the converter's `can't convert
+      channel <lane id> in script <script id>: MaestroChannel qa-gone is
+      missing: open the script to repair it` and `can't be fully converted (1
+      problem(s))` lines, and no `Exception converting script`.
+      (`UartRepository.readMaestroChannel` still logs the missing row at
+      error: PLAN.md Backlog);
+    - no new `Saved /sdcard/scripts/<script id>` on body's ESP console.
+
+    Before T-037 this was "it couldn't be prepared. Check the server log" and
+    one `SCRIPT_CONVERSION_FAILED`. Put the lane back:
+    `sqlite3 $DB "UPDATE script_channels SET module_channel_id = '<Channel 7 id>' WHERE id = '<lane id>'"`.
 21. **Another failure keeps the generic error.** With the Scripts page already
     open (each page change checks the session with the API), stop the API and
     upload.
     Expected: only "Error requesting upload. Check logs.", and none of the
     "Script not uploaded" toasts.
 
-### Covered by tests
+## Channels that need repair (T-037)
+
+Since T-037 the upload loads a script as the scripter does. A channel
+deleted, or switched between servo and digital, since the script was saved
+refuses it as one `SCRIPT_CHANNEL_NEEDS_REPAIR` per channel, whatever the
+channel holds: opening the script fixes it (`scripter-repair-wizard.md`). A
+point on a disabled Maestro channel refuses it as a disabled GPIO channel's
+does: since AstrOs.ESP T-015 the firmware ignores moves on that channel, so
+the script would play without them.
+
+**Preconditions** (case 20 too):
+- The bench, with body's controller on AstrOs.ESP v1.3.0, or a build of its
+  `develop` with T-015.
+- A fresh copy of the QA database. It must hold `T-024 QA` (the dev database
+  doesn't), and it is migrated to `m012` when the API starts:
+  ```
+  mkdir -p /tmp/astros-t037
+  cp /tmp/astros-t015/database.sqlite3 /tmp/astros-t037/
+  DB=/tmp/astros-t037/database.sqlite3
+  ```
+- Run the **built** API on it:
+  `cd astros_api && npm run build && DATABASE_PATH=/tmp/astros-t037 npm run start 2>&1 | tee /tmp/astros-t037/api.log`.
+  Read the log with `jq -rR 'fromjson? | .msg' /tmp/astros-t037/api.log`.
+- Note `T-024 QA`'s id, its `Channel 7` lane (a body Maestro servo channel
+  that no other QA script uses) and that lane's channel, then the lane's one
+  point (at 16.0 s):
+  `sqlite3 $DB "SELECT s.id, sc.id, sc.module_channel_id FROM script_channels sc JOIN scripts s ON s.id = sc.script_id JOIN maestro_channels mc ON mc.id = sc.module_channel_id WHERE s.name = 'T-024 QA' AND mc.name = 'Channel 7'"`
+  and `sqlite3 $DB "SELECT id FROM script_events WHERE script_channel_id = '<lane id>' AND end_time IS NULL"`.
+- Upload `T-024 QA` once from the Scripts page: the green toast, and
+  `Saved /sdcard/scripts/<script id>` on body's ESP console. That copy is what
+  the refused uploads below leave on the controller.
+
+22. **A channel switched to digital asks for repair.** Switch `Channel 7` to
+    digital, as the Modules page's servo/digital setting would:
+    `sqlite3 $DB "UPDATE maestro_channels SET is_servo = 0 WHERE id = '<Channel 7 id>'"`.
+    Upload `T-024 QA` from its row. Expected: case 20's toast and its one
+    `SCRIPT_CHANNEL_NEEDS_REPAIR` problem naming the lane, the converter's
+    warn ending `MaestroChannel <Channel 7 id> is typeChanged: open the script
+    to repair it`, and no new `Saved /sdcard/scripts/<script id>`. Before
+    T-037 the upload went out, and the lane's servo moves were sent to what is
+    now a digital output. Switch it back:
+    `sqlite3 $DB "UPDATE maestro_channels SET is_servo = 1 WHERE id = '<Channel 7 id>'"`.
+23. **A point on a disabled Maestro channel refuses the upload.** Disable
+    `Channel 7`:
+    `sqlite3 $DB "UPDATE maestro_channels SET enabled = 0 WHERE id = '<Channel 7 id>'"`.
+    Upload `T-024 QA` from its row. Expected:
+    - one red toast for 10 s: "Script not uploaded: 1 event(s) use a channel
+      that is disabled or deleted. Check the Modules page", and no repair
+      toast: a disabled channel is fixed on the Modules page;
+    - `422` with one `SCRIPT_CHANNEL_UNAVAILABLE` problem naming the point's
+      `eventId` and the lane, and no `skipped`;
+    - the converter's `can't convert event <point id> … Maestro channel 7
+      (<Channel 7 id>) is disabled` warn. The lane's three spans also log
+      their `skipping random span` warns: spans on a disabled channel are
+      skipped as before, but the refused reply reports none;
+    - no new `Saved /sdcard/scripts/<script id>`.
+
+    Before T-037 the upload went out, and since AstrOs.ESP T-015 body played
+    it without the point's move. Re-enable it:
+    `sqlite3 $DB "UPDATE maestro_channels SET enabled = 1 WHERE id = '<Channel 7 id>'"`.
+24. **Restored.** With the lane and `Channel 7` as in the preconditions,
+    upload `T-024 QA`. Expected: the green toast as in the preconditions, and
+    `Saved /sdcard/scripts/<script id>` on body's ESP console. **Run** it from
+    its row: body's console shows the `Channel 7` point play at 16.0 s, among
+    the rest of the script. (It runs for 600 s; the walk needn't wait for the
+    end.)
+
+## Refused upload: covered by tests (T-026, T-037)
 
 - Each problem code from each converter site: a GPIO channel missing or
   disabled, no UART module (generic serial, HCR, Kangaroo, Maestro), no I2C
@@ -196,7 +275,23 @@ position:
   or position and before an I2C point's sub-type. The warn lines name the event and the detail, and the refusal
   logs one summary line (`script_converter.test.ts`). Through the real
   repository: a point on a disabled GPIO channel, and a point whose module was
-  deleted (`SCRIPT_CONVERSION_FAILED`) (`script_converter.integration.test.ts`).
+  deleted (`SCRIPT_CHANNEL_NEEDS_REPAIR`) (`script_converter.integration.test.ts`).
+- T-037: a missing and a type-changed channel each give one channel-level
+  `SCRIPT_CHANNEL_NEEDS_REPAIR`, with points, with only a span (no skip
+  logged) and with no events, and convert none of their events; a missing
+  channel whose module is gone gives that one problem, not
+  `SCRIPT_CHANNEL_UNAVAILABLE` too; the rest of the script still converts, so
+  its other problems are listed too; the warn line names the channel and its
+  state. A point on a disabled Maestro channel, servo or digital, is
+  `SCRIPT_CHANNEL_UNAVAILABLE` ahead of its own payload checks; a disabled
+  channel with no events, or only spans, uploads (`script_converter.test.ts`).
+  Through the real repository: a deleted Maestro module, a Maestro channel
+  switched to digital, and a point on a disabled Maestro channel
+  (`script_converter.integration.test.ts`). The route's `422` for a channel
+  whose row is gone (`api_server.script_upload.test.ts`). The repair error,
+  with its count, alone and beside the other groups, on the Scripts page and
+  in the Test modal (`ScriptsView.upload.spec.ts`,
+  `AstrosScriptTestModal.spec.ts`).
 - The route answers `422` with the problems and posts nothing to the serial
   worker. T-010's reply is unchanged for a script that converts
   (`api_server.script_upload.test.ts`).

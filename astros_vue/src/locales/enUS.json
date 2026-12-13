@@ -591,6 +591,7 @@
     "upload_skipped_spans_channel": "{count} random span(s) won't play: their channel is disabled or missing. Check the Modules page",
     "upload_refused_channel": "Script not uploaded: {count} event(s) use a channel that is disabled or deleted. Check the Modules page",
     "upload_refused_event": "Script not uploaded: {count} event(s) are incomplete. Open the script to fix them",
+    "upload_refused_repair": "Script not uploaded: {count} channel(s) were deleted or changed type. Open the script to fix it",
     "upload_refused_failed": "Script not uploaded: it couldn't be prepared. Check the server log"
   },
   "playlists_view": {

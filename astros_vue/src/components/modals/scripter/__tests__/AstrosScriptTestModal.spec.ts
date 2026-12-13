@@ -262,6 +262,39 @@ describe('AstrosScriptTestModal', () => {
     );
   });
 
+  // T-037: from the scripter only a stale tab reaches it (the wizard repairs
+  // every channel before Test), but the modal shows the refusal as the Scripts
+  // page does.
+  it('shows the repair error when the server refuses a script that needs repair', async () => {
+    scripterStore.script = makeScript({});
+    apiGet.mockRejectedValue(
+      Object.assign(new Error('Request failed with status code 422'), {
+        isAxiosError: true,
+        response: {
+          status: 422,
+          data: {
+            message: 'script_not_converted',
+            problems: [
+              { code: 'SCRIPT_CHANNEL_NEEDS_REPAIR', eventId: null, scriptChannelId: 'c1' },
+            ],
+          },
+        },
+      }),
+    );
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const wrapper = mountModal();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Body: Failed');
+    expect(wrapper.get('[data-testid="run-button"]').attributes('disabled')).toBeDefined();
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(toast.error).toHaveBeenCalledWith(
+      'Script not uploaded: 1 channel(s) were deleted or changed type. Open the script to fix it',
+      10_000,
+    );
+  });
+
   // A late ack (from a cancelled earlier run, or a request that failed after
   // the server posted) must not turn a failed run into "Upload Complete." with
   // Run enabled: the sum check would count FAILED as done.
