@@ -195,6 +195,10 @@ From the 1.3.0-RC.1 release regression (2026-12-14):
   - Upload, Run and Play also stay enabled. Run and Play don't write the DB, so they can work.
 
   The server refuses every write correctly, so these are UI polish only.
+- **A flagged playlist's name is cut off, with no hover hints** (regression issue 24, new in 1.3.0 from T-038; Jeff, 2026-12-14: Backlog). At 1400 px the name truncates ("Nested Lo…") while Description sits mostly empty: the repair badge takes room in the name cell, and both cells are `max-w-0`. Fixes for `AstrosPlaylistRow.vue`:
+  - give the name a `title`;
+  - rebalance the columns;
+  - give the playlist repair badge a hint, as the script and track badges have. That needs new copy, e.g. "Open the playlist to see which script needs repair" (Jeff to word it).
 - **Keyboard and landmark gaps found by the regression** (regression issue 11; same decision, for the a11y pass):
   - The Modules page's Body/Core/Dome headers (`role="button"`) aren't focusable or keyboard-operable.
   - Modals have duplicate "Cancel" buttons and unnamed "×" close buttons.
