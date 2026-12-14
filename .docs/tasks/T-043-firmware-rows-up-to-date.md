@@ -59,6 +59,9 @@ The Firmware page's controller rows (`AstrosFirmwareControllerRow` → `AstrosFi
 **Quick fix riding on this branch** (regression issue 10; Jeff, 2026-12-14). It's a separate quick-tier commit, not part of this task's diff review:
 - In `astros_vue/src/locales/enUS.json`, fix "Humnan Cyborg Relations" → "Human Cyborg Relations" in all three `hcr` keys.
 - Reword `firmware_view.controllers.status_dot_aria`, `"{label} is {status}"`, which reads "Body is needs sync", to `"{label}: {status}"`.
+- Also a quick fix (regression issue 23, new in 1.3.0 from T-038; Jeff, 2026-12-14): in `AstrosScriptRow.vue`, the disabled Run button's `.tooltip` wrapper (`data-testid="script-run-tooltip"`) gets `tooltip-left`. Its hidden 320 px bubble, centred above a button near the row's right edge, widens the Scripts list at 1024–1060 px (scrollWidth 1038 vs clientWidth 1009) and fails Scripts-page QA case 11.
+  - Verify with the headless layout probe at 1024 px with a needs-repair script: scrollWidth equals clientWidth. Then rerun case 11.
+  - If `tooltip-left` doesn't settle it, stop and raise it rather than clipping the list's overflow.
 
 ## Verification
 
