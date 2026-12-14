@@ -66,4 +66,38 @@
 
 ## Implementation checklist
 
-<!-- Added when work starts. -->
+API, test-first (`astros_api/`):
+
+- [ ] `Script.needsRepair` on the model. `loadScript` (both loads) sets it from its channels: any `channelState` other than `ok`. `copyScript`'s result takes its source's value: Copy loads with the strict `getScript`, so a disabled or type-changed lane is copied with the script.
+- [ ] `ScriptRepository.getScriptIdsNeedingRepair(scriptIds?)`:
+  - Reads the enabled scripts' channel rows in one query, all of them or only the given ids.
+  - Reads each row's channel with `readModuleChannelIfPresent`, one query per script channel, and judges it with `scriptChannelState`. A comment says one query per script channel is acceptable at droid scale.
+  - `getScripts` sets `needsRepair` from it.
+- [ ] `GET /api/scripts/all-names` (the playlist editor's track picker) adds `needsRepair` to each entry.
+- [ ] `Playlist.needsRepair` on the model. `PlaylistRepository`:
+  - Reads the enabled playlists' tracks in one query.
+  - Walks each playlist's Script tracks, and its nested Playlist tracks through that graph, to the scripts it reaches. A visited set ends a cycle already stored; a nested playlist that was deleted adds nothing, as at playback.
+  - Asks `getScriptIdsNeedingRepair` about those scripts. `getAllPlaylists` and `getPlaylist` set the field; `copyPlaylist`'s result keeps it.
+- [ ] Specs:
+  - Each of `disabled`, `missing` and `typeChanged` flags the script, from `getScripts`, `getScript` (where it loads) and `getScriptAllowingMissing`; `ok` doesn't.
+  - A request's `needsRepair: true` isn't stored.
+  - A playlist is flagged for a direct, a nested and a two-deep flagged script. It isn't flagged for an `ok` script, a Wait track or a deleted nested playlist, and a stored cycle still ends.
+  - Mutation: count only `missing`.
+- [ ] Fixtures: `needsRepair` wherever the compiler asks for it.
+- [ ] Each missing channel's reader logs at error level (PLAN.md Backlog, "The tolerant load logs an error for every missing channel"). Since T-038, every Scripts and Playlists page load does too. Note it in that item; the fix stays out of scope.
+
+Vue, with component specs (`astros_vue/`):
+
+- [ ] `Script.needsRepair`, `Playlist.needsRepair`, `ScriptData.needsRepair`. A new script or playlist starts `false`; mocks and fixtures get the field.
+- [ ] `enUS.json`: `scripts.needs_repair`, `scripts.needs_repair_hint`, `playlists.needs_repair`.
+- [ ] `AstrosScriptRow`: the badge (its text, with the hint as its `title`) beside the name. Run is disabled with the hint as its `title`; Upload, Edit, Copy and Delete are unchanged.
+- [ ] `AstrosPlaylistRow` (the Playlists page's rows): the playlist badge.
+- [ ] `AstrosPlaylistTrack` (the editor's tracks): a Script track whose script needs repair, by the store's `scripts`, shows the script badge's text.
+- [ ] Stories updated.
+
+Smoke test and QA:
+
+- [ ] `astros_smoke_test`: `npm run typecheck` (no fixture builds a `Script` or `Playlist` today).
+- [ ] `scripts-page.md`: the badge, Run disabled, Upload refused with T-037's toast, and the badge gone once repaired and saved.
+- [ ] `playlist-playback.md`: the playlist badge, and the track mark, direct and nested.
+- [ ] Verification, then the QA walk with Jeff.
