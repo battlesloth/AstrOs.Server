@@ -13,7 +13,14 @@ vi.mock('@/router', () => ({ default: { push: vi.fn() } }));
 
 import ScripterView from '../ScripterView.vue';
 import { useScripterStore } from '@/stores/scripter';
-import { Location, ModuleSubType, ModuleType, ScriptChannelType, UploadStatus } from '@/enums';
+import {
+  Location,
+  ModuleSubType,
+  ModuleType,
+  ScriptChannelState,
+  ScriptChannelType,
+  UploadStatus,
+} from '@/enums';
 import type {
   GpioChannel,
   MaestroChannel,
@@ -150,6 +157,8 @@ function script(): Script {
         moduleChannel: servoChannel,
         maxDuration: 0,
         events: { 'span-1': storedSpan() },
+        label: null,
+        channelState: ScriptChannelState.Ok,
       },
       {
         id: 'ch-2',
@@ -161,10 +170,13 @@ function script(): Script {
         moduleChannel: gpioChannel,
         maxDuration: 0,
         events: { 'span-2': storedGpioSpan() },
+        label: null,
+        channelState: ScriptChannelState.Ok,
       },
     ],
     durationDS: 150,
     playlistCount: 0,
+    needsRepair: false,
   };
 }
 

@@ -571,6 +571,10 @@
     "change_password_success": "Password updated.",
     "change_password_error": "Error changing password. Check logs."
   },
+  "scripts": {
+    "needs_repair": "Needs repair",
+    "needs_repair_hint": "Open the script to fix its channels"
+  },
   "scripts_view": {
     "title": "Scripts",
     "new": "New",
@@ -582,16 +586,20 @@
     "delete_success": "Script deleted successfully",
     "delete_error": "Failed to delete script",
     "run_success": "Script run queued!",
-    "run_error": "Error requesting upload. Check logs.",
+    "run_error": "Error starting script. Check logs.",
     "copy_success": "Script copied successfully!",
     "copy_error": "Error copying script. Check logs.",
     "upload_success": "Script upload started!",
     "upload_error": "Error requesting upload. Check logs.",
     "upload_skipped_spans": "{count} random span(s) won't play: open the script to fix them",
-    "upload_skipped_spans_channel": "{count} random span(s) won't play: their channel is disabled or missing. Check the Modules page",
-    "upload_refused_channel": "Script not uploaded: {count} event(s) use a channel that is disabled or deleted. Check the Modules page",
+    "upload_skipped_spans_channel": "{count} random span(s) won't play: their channel is disabled or can't be found. Check the Modules page",
+    "upload_refused_channel": "Script not uploaded: {count} event(s) use a channel that is disabled or can't be found. Check the Modules page",
     "upload_refused_event": "Script not uploaded: {count} event(s) are incomplete. Open the script to fix them",
+    "upload_refused_repair": "Script not uploaded: {count} channel(s) were deleted or changed type. Open the script to fix it",
     "upload_refused_failed": "Script not uploaded: it couldn't be prepared. Check the server log"
+  },
+  "playlists": {
+    "needs_repair": "A script needs repair"
   },
   "playlists_view": {
     "title": "Playlists",
@@ -617,6 +625,76 @@
       "servo_no_max_move": "Random · every {minGap}–{maxGap} s / pos {minPos}–{maxPos}% · move ≥{minMove}%",
       "gpio": "Random · toggle every {minGap}–{maxGap} s",
       "other": "Random"
+    },
+    "initializing": "Initializing...",
+    "timeline_failed": "The timeline couldn’t be drawn. If you changed anything, save it, then reload the page."
+  },
+  "scripter": {
+    "repair": {
+      "title": "Fix “{name}”",
+      "counter": "{n} of {m}",
+      "review": "Review",
+      "no_name": "{'<'}No Name{'>'}",
+      "maestro": "Maestro",
+      "maestro_channel": "{module} ch {number}",
+      "fallback_name": {
+        "none": "Channel",
+        "servo": "Servo channel",
+        "gpio": "Digital channel",
+        "audio": "Audio channel",
+        "i2c": "I2C channel",
+        "serial": "Serial channel",
+        "kangaroo": "Kangaroo X2 channel"
+      },
+      "kind": {
+        "none": "channel",
+        "servo": "servo channel",
+        "gpio": "digital channel",
+        "audio": "audio channel",
+        "i2c": "I2C channel",
+        "serial": "serial channel",
+        "kangaroo": "Kangaroo X2 channel"
+      },
+      "state": {
+        "disabled": "Disabled",
+        "missing": "Module deleted",
+        "type_changed": "Type changed",
+        "unknown": "Needs repair"
+      },
+      "why": {
+        "disabled": "This channel is disabled on the Modules page. To keep it, cancel and enable it there.",
+        "missing": "Its module was deleted.",
+        "missing_no_label": "Its module was deleted, and no name was saved for it.",
+        "servo_to_digital": "It was switched from servo to digital. Its servo events can’t play on a digital output.",
+        "digital_to_servo": "It was switched from digital to servo. Its digital events can’t play on a servo.",
+        "unknown": "This channel can’t play its events."
+      },
+      "event_count": "{count} event | {count} events",
+      "event_times": "Event times",
+      "event_time": "{time} s",
+      "event_span": "{start}–{end} s",
+      "reassign_to": "Reassign to",
+      "choose": "Choose a channel",
+      "target": "{name} ({location})",
+      "reassign": "Reassign",
+      "or": "or",
+      "remove": "Remove channel",
+      "remove_hint": "Removes {count} event from the script. | Removes {count} events from the script.",
+      "no_target": "There’s no free {kind} to move it to, so it can only be removed.",
+      "chosen": "Your choice: {choice}",
+      "back": "Back",
+      "cancel": "Cancel",
+      "apply": "Apply",
+      "summary": {
+        "heading": "Check your changes",
+        "intro": "Apply makes these changes to the script. Nothing is saved until you save it.",
+        "reassign": "Reassign to {target}",
+        "remove": "Remove, {count} event | Remove, {count} events"
+      },
+      "refused": {
+        "title": "Repairs not applied",
+        "message": "The repairs couldn’t be applied. Nothing was changed."
+      }
     }
   },
   "playlist_settings": {

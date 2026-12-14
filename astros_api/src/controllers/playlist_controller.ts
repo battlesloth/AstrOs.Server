@@ -49,7 +49,7 @@ export async function getPlaylist(db: Kysely<Database>, req: any, res: any, next
       res.json({ error: 'Playlist not found' });
     }
   } catch (error) {
-    logger.error(error);
+    logger.error({ err: error, playlistId: req.query?.id }, 'getPlaylist: load failed');
     res.status(500);
     res.json({ error: 'Internal Server Error' });
   }
@@ -101,7 +101,7 @@ async function deletePlaylist(db: Kysely<Database>, req: any, res: any, next: an
   }
 }
 
-async function copyPlaylist(db: Kysely<Database>, req: any, res: any, next: any) {
+export async function copyPlaylist(db: Kysely<Database>, req: any, res: any, next: any) {
   try {
     const repo = new PlaylistRepository(db);
     const copiedPlaylist = await repo.copyPlaylist(req.body.id);
@@ -114,7 +114,7 @@ async function copyPlaylist(db: Kysely<Database>, req: any, res: any, next: any)
       res.json({ error: 'Playlist not found' });
     }
   } catch (error) {
-    logger.error(error);
+    logger.error({ err: error, playlistId: req.body?.id }, 'copyPlaylist: copy failed');
     res.status(500);
     res.json({ error: 'Internal Server Error' });
   }

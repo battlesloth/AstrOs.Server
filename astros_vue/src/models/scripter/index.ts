@@ -7,3 +7,4 @@ export * from './scriptChannelValue';
 export * from './scriptEventModalResponse';
 export * from './channel';
 export * from './channelTestValue';
+export * from './repairChoice';

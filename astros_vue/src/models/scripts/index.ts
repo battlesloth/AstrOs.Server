@@ -1,6 +1,7 @@
 export * from './deploymentStatus';
 export * from './script';
 export * from './scriptChannel';
+export * from './scriptChannelLabel';
 export * from './scriptEvent';
 export * from './scriptTest';
 export * from './events';

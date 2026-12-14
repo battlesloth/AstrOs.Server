@@ -28,6 +28,7 @@ function makeOriginal(): Script {
     playlistCount: 1,
     deploymentStatus: {},
     scriptChannels: [],
+    needsRepair: false,
   };
 }
 

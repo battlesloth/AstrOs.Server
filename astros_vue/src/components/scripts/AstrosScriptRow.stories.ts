@@ -47,6 +47,7 @@ const defaultLocations = [Location.BODY, Location.CORE, Location.DOME];
 export const Default: Story = {
   args: {
     script: {
+      needsRepair: false,
       id: '1',
       scriptName: 'Open Dome',
       description: 'Opens the observatory dome',
@@ -60,9 +61,29 @@ export const Default: Story = {
   },
 };
 
+// T-038: a channel is disabled, gone or switched servo/digital. The name truncates before the
+// badge, and Run is disabled with the hint as its tooltip.
+export const NeedsRepair: Story = {
+  args: {
+    script: {
+      needsRepair: true,
+      id: '1b',
+      scriptName: 'Open Dome and wave the periscope at the crowd',
+      description: 'Its periscope module was deleted',
+      deploymentStatus: {
+        [Location.BODY]: { value: UploadStatus.UPLOADED, date: new Date('2025-12-20T10:30:00') },
+        [Location.CORE]: { value: UploadStatus.NOT_UPLOADED, date: undefined },
+        [Location.DOME]: { value: UploadStatus.UPLOADED, date: new Date('2025-12-20T10:30:00') },
+      },
+    },
+    locations: defaultLocations,
+  },
+};
+
 export const NotUploaded: Story = {
   args: {
     script: {
+      needsRepair: false,
       id: '2',
       scriptName: 'Close Dome',
       description: 'Closes the observatory dome',
@@ -79,6 +100,7 @@ export const NotUploaded: Story = {
 export const Uploading: Story = {
   args: {
     script: {
+      needsRepair: false,
       id: '3',
       scriptName: 'Start Tracking',
       description: 'Begin telescope tracking',
@@ -95,6 +117,7 @@ export const Uploading: Story = {
 export const MixedStatus: Story = {
   args: {
     script: {
+      needsRepair: false,
       id: '4',
       scriptName: 'Emergency Stop',
       description: 'Emergency stop all motors',
@@ -111,6 +134,7 @@ export const MixedStatus: Story = {
 export const LongName: Story = {
   args: {
     script: {
+      needsRepair: false,
       id: '5',
       scriptName: 'Very Long Script Name That Should Truncate',
       description:
@@ -128,6 +152,7 @@ export const LongName: Story = {
 export const ShortDescription: Story = {
   args: {
     script: {
+      needsRepair: false,
       id: '6',
       scriptName: 'Calibrate',
       description: 'Cal',
@@ -144,6 +169,7 @@ export const ShortDescription: Story = {
 export const NoDescription: Story = {
   args: {
     script: {
+      needsRepair: false,
       id: '7',
       scriptName: 'Test Script',
       description: '',
@@ -160,6 +186,7 @@ export const NoDescription: Story = {
 export const PartialDeployment: Story = {
   args: {
     script: {
+      needsRepair: false,
       id: '8',
       scriptName: 'Park Telescope',
       description: 'Parks the telescope in home position',
@@ -174,6 +201,7 @@ export const PartialDeployment: Story = {
 export const AllUploading: Story = {
   args: {
     script: {
+      needsRepair: false,
       id: '9',
       scriptName: 'System Update',
       description: 'Updates all system components',
@@ -190,6 +218,7 @@ export const AllUploading: Story = {
 export const Interactive: Story = {
   args: {
     script: {
+      needsRepair: false,
       id: '10',
       scriptName: 'Interactive Script',
       description: 'Click buttons to see events fired',

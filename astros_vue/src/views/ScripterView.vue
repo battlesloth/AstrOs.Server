@@ -17,9 +17,16 @@ import {
   AstrosInterruptModal,
   AstrosAlertModal,
   AstrosConfirmModal,
+  AstrosScriptRepairWizard,
 } from '@/components';
 import router from '@/router';
-import type { AddChannelModalResponse, ScriptEvent, Channel, ChannelTestValue } from '@/models';
+import type {
+  AddChannelModalResponse,
+  ScriptEvent,
+  Channel,
+  ChannelTestValue,
+  RepairChoice,
+} from '@/models';
 import { useScriptEvents } from '@/composables/useScriptEvents';
 import { useToast } from '@/composables/useToast';
 import { useI18n } from 'vue-i18n';
@@ -34,7 +41,14 @@ const scripter = useTemplateRef('scripter');
 const showModal = ref<ModalType>(ModalType.INTERRUPT);
 const modalAction = ref<() => void>(() => {});
 const modalMessage = ref<string>('Loading...');
+const modalTitle = ref<string | undefined>(undefined);
+const modalReason = ref<string | undefined>(undefined);
 const scriptLoadFailed = ref<boolean>(false);
+// The repair wizard is showing: the script has broken channels, so the
+// timeline isn't built until Apply repairs every one. It isn't a showModal
+// state: a refused Apply's error modal opens over it. (The header, Save and
+// Test included, is gated on brokenChannels itself; see the template.)
+const repairing = ref<boolean>(false);
 
 const selectedChannelId = ref<string>('');
 const selectedChannelType = ref<ScriptChannelType>(ScriptChannelType.NONE);
@@ -112,8 +126,7 @@ function swapChannel(id: string, chType: ScriptChannelType) {
 
   if (!result.success) {
     console.log(`Failed to get resource ID for channel ID ${id}`);
-    modalMessage.value = `Failed to get resource ID for channel. Open a bug report.`;
-    showModal.value = ModalType.ERROR;
+    showError(`Failed to get resource ID for channel. Open a bug report.`);
     return;
   }
 
@@ -129,8 +142,7 @@ function doSwapChannel(payload: { oldId: string; newId: string; chType: ScriptCh
 
   const result = scripterStore.swapChannels(payload.oldId, payload.newId, payload.chType);
   if (!result.success) {
-    modalMessage.value = `Failed to swap channel: ${result.error}`;
-    showModal.value = ModalType.ERROR;
+    showError(`Failed to swap channel: ${result.error}`);
     return;
   }
 
@@ -290,8 +302,7 @@ async function scriptTest() {
 
   const result = await scripterStore.saveScript();
   if (!result.success) {
-    modalMessage.value = `Failed to save script: ${result.error}`;
-    showModal.value = ModalType.ERROR;
+    showError(`Failed to save script: ${result.error}`);
     return;
   }
 
@@ -301,8 +312,7 @@ async function scriptTest() {
 async function saveScript() {
   const result = await scripterStore.saveScript();
   if (!result.success) {
-    modalMessage.value = `Failed to save script: ${result.error}`;
-    showModal.value = ModalType.ERROR;
+    showError(`Failed to save script: ${result.error}`);
   } else {
     success(t('scripter_view.save_success'));
   }
@@ -316,45 +326,45 @@ function alertClose() {
   showModal.value = ModalType.CLOSE_ALL;
 }
 
-function eventModalClose() {
-  showModal.value = ModalType.CLOSE_ALL;
-  selectedScriptEvent.value = null;
+// Every alert goes through here and sets all three, so a title or reason
+// never outlives its own error. (The alert doesn't trap focus: Save or Apply
+// behind an open one can raise the next error without it being closed.)
+function showError(message: string, { title, reason }: { title?: string; reason?: string } = {}) {
+  modalMessage.value = message;
+  modalTitle.value = title;
+  modalReason.value = reason;
+  showModal.value = ModalType.ERROR;
 }
 
-function confirm() {
-  modalAction.value();
-  showModal.value = ModalType.CLOSE_ALL;
-}
-
-onMounted(async () => {
-  if (!route.params.id) {
-    modalMessage.value = 'No script ID provided.';
-    scriptLoadFailed.value = true;
-    showModal.value = ModalType.ERROR;
-    return;
-  }
-
-  console.log(`Loading script with ID: ${route.params.id}`);
-
-  if (route.params.id === '0') {
-    scripterStore.createNewScript();
-    modalMessage.value = 'Initializing...';
-    await scripter.value?.initializePixi([]);
-    showModal.value = ModalType.CLOSE_ALL;
-    return;
-  }
-
-  const result = await scripterStore.loadScripterData(route.params.id as string);
-
+async function applyRepairs(choices: RepairChoice[]) {
+  const result = scripterStore.applyRepairs(choices);
   if (!result.success) {
-    modalMessage.value = `Failed to load script: ${result.error}`;
-    scriptLoadFailed.value = true;
-    showModal.value = ModalType.ERROR;
+    // the reason on screen names one id; the log keeps the whole set
+    console.error(
+      'ScripterView: applyRepairs refused',
+      {
+        scriptId: scripterStore.script?.id,
+        choices,
+        broken: scripterStore.brokenChannels.map((ch) => ch.id),
+      },
+      result.error,
+    );
+    // nothing changed; closing the modal leaves the wizard on its summary
+    showError('scripter.repair.refused.message', {
+      title: 'scripter.repair.refused.title',
+      reason: result.error,
+    });
     return;
   }
+  repairing.value = false;
+  await showTimeline();
+}
 
-  modalMessage.value = 'Initializing...';
+function cancelRepairs() {
+  router.push('/scripts');
+}
 
+async function buildTimeline() {
   const scriptChannels = scripterStore.script?.scriptChannels;
 
   const channels: Channel[] = [];
@@ -371,14 +381,85 @@ onMounted(async () => {
   }
 
   await scripter.value?.initializePixi(channels);
+}
+
+// Builds the timeline under the loading modal. If Pixi can't start (no
+// WebGL, an asset that won't load), the loading modal has no close button:
+// show an alert instead, which leaves the header, and so Save, in reach.
+async function showTimeline(build: () => Promise<void> = buildTimeline) {
+  modalMessage.value = 'scripter_view.initializing';
+  showModal.value = ModalType.INTERRUPT;
+  try {
+    await build();
+    showModal.value = ModalType.CLOSE_ALL;
+  } catch (err) {
+    console.error(
+      'ScripterView: the timeline could not be built',
+      { scriptId: scripterStore.script?.id },
+      err,
+    );
+    showError('scripter_view.timeline_failed', {
+      reason: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+function eventModalClose() {
   showModal.value = ModalType.CLOSE_ALL;
+  selectedScriptEvent.value = null;
+}
+
+function confirm() {
+  modalAction.value();
+  showModal.value = ModalType.CLOSE_ALL;
+}
+
+onMounted(async () => {
+  if (!route.params.id) {
+    scriptLoadFailed.value = true;
+    showError('No script ID provided.');
+    return;
+  }
+
+  console.log(`Loading script with ID: ${route.params.id}`);
+
+  if (route.params.id === '0') {
+    scripterStore.createNewScript();
+    // empty, not buildTimeline(): createNewScript sets the new script only
+    // after an await, so the store can still hold an earlier visit's
+    await showTimeline(async () => {
+      await scripter.value?.initializePixi([]);
+    });
+    return;
+  }
+
+  const result = await scripterStore.loadScripterData(route.params.id as string);
+
+  if (!result.success) {
+    scriptLoadFailed.value = true;
+    showError(`Failed to load script: ${result.error}`);
+    return;
+  }
+
+  if (scripterStore.brokenChannels.length > 0) {
+    repairing.value = true;
+    showModal.value = ModalType.CLOSE_ALL;
+    return;
+  }
+
+  await showTimeline();
 });
 </script>
 
 <template>
   <AstrosLayout>
     <template v-slot:main>
-      <div v-if="scripterStore.script">
+      <!-- On brokenChannels, not repairing: a Cancel leaves the broken script
+           in the store. The next visit holds it until its load returns, behind
+           a loading modal that blocks the mouse but not the keyboard; on a new
+           script, until createNewScript sets one, and there the empty timeline
+           closes the loading modal first. -->
+      <div v-if="scripterStore.script && scripterStore.brokenChannels.length === 0">
         <div class="flex m-8 mb-4 items-center gap-4">
           <div class="w-1/4 text-2xl font-bold">
             <input
@@ -425,10 +506,20 @@ onMounted(async () => {
         @close="showModal = ModalType.CLOSE_ALL"
         :message="modalMessage"
       />
+      <AstrosScriptRepairWizard
+        v-if="repairing && scripterStore.script"
+        :script-name="scripterStore.script.scriptName"
+        :channels="scripterStore.brokenChannels"
+        :targets-for="scripterStore.repairTargets"
+        @apply="applyRepairs"
+        @cancel="cancelRepairs"
+      />
       <AstrosAlertModal
         v-if="showModal === ModalType.ERROR"
         @close="alertClose"
         :message="modalMessage"
+        :title="modalTitle"
+        :reason="modalReason"
       />
       <AstrosConfirmModal
         v-if="showModal === ModalType.CONFIRM"

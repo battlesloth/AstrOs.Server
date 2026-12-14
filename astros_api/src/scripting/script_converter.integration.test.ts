@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi, MockInstance } from 'vitest';
-import { Kysely, NoResultError } from 'kysely';
+import { Kysely } from 'kysely';
 import { v4 as uuid } from 'uuid';
 import { Database } from '../dal/types.js';
 import { createKyselyConnection, migrateToLatest } from '../dal/database.js';
@@ -29,6 +29,7 @@ import {
   ScriptEvent,
   ScriptEventTypes,
   UartModule,
+  ScriptChannelState,
 } from '../models/index.js';
 
 const SERVO_SPAN: RandomMaestroEvent = {
@@ -48,8 +49,9 @@ const SERVO_SPAN: RandomMaestroEvent = {
 };
 
 // The unit tests mock the repository, so they can only assume how
-// getGpioChannelMap keys its map and what getScript puts in moduleChannel.
-// These tests check both against the real repository.
+// getGpioChannelMap keys its map and what getScriptAllowingMissing puts in
+// moduleChannel and channelState. These tests check them against the real
+// repository.
 describe('script conversion, save → convert', () => {
   let db: Kysely<Database>;
   let locationId: string;
@@ -146,6 +148,7 @@ describe('script conversion, save → convert', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: channels,
     });
     converter = new ScriptConverter(repo);
@@ -210,12 +213,14 @@ describe('script conversion, save → convert', () => {
     );
   });
 
-  // A module deleted on the Modules page takes its channel rows with it, so
-  // getScript throws before the converter sees the script: one
-  // SCRIPT_CONVERSION_FAILED, never a script sent without that channel's events.
-  it('a point whose module was deleted refuses the script as SCRIPT_CONVERSION_FAILED', async () => {
+  // A module deleted on the Modules page takes its channel rows with it. The
+  // converter's load returns that channel as missing (T-034), so it is its own
+  // problem (T-037): never a script sent without that channel's events.
+  it('a point whose module was deleted refuses the script as SCRIPT_CHANNEL_NEEDS_REPAIR', async () => {
     const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
-    const repoErrorSpy = vi.spyOn(repoLogger, 'error').mockImplementation(() => undefined);
+    // the channel reader logs the missing row at error, and the load warns
+    vi.spyOn(repoLogger, 'error').mockImplementation(() => undefined);
+    const repoWarnSpy = vi.spyOn(repoLogger, 'warn').mockImplementation(() => undefined);
     const maestro = await addMaestroChannel(true);
     const maestroCh = scriptChannel(
       uuid(),
@@ -223,14 +228,7 @@ describe('script conversion, save → convert', () => {
       maestro.channel,
       ScriptChannelType.SERVO,
     );
-    const point: MaestroEvent = {
-      channel: -1,
-      isServo: true,
-      position: 1500,
-      speed: 0,
-      acceleration: 0,
-    };
-    addEvent(maestroCh, 1, null, point);
+    addEvent(maestroCh, 1, null, maestroPoint());
     // it converts while the module is there
     expect(await saveAndConvert(maestroCh)).toBe(`0|1000|0;1|0|${maestro.idx}|6|1500|0|0`);
 
@@ -240,15 +238,95 @@ describe('script conversion, save → convert', () => {
 
     expect(result.size).toBe(0);
     expect(after.uploadProblems()).toEqual([
-      { code: 'SCRIPT_CONVERSION_FAILED', eventId: null, scriptChannelId: null },
+      { code: 'SCRIPT_CHANNEL_NEEDS_REPAIR', eventId: null, scriptChannelId: maestroCh.id },
     ]);
-    expect(repoErrorSpy).toHaveBeenCalledWith(
-      'UartRepository.readMaestroChannel',
-      expect.any(NoResultError),
+    // a refusal, not a failed conversion
+    expect(errorSpy).not.toHaveBeenCalled();
+    // the lenient load read the gone row as missing
+    expect(repoWarnSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ scriptChannelId: maestroCh.id }),
+      'ScriptRepository.readScriptChannels: channel row gone or type unknown; loaded as missing',
     );
-    expect(errorSpy).toHaveBeenCalledWith(
-      { err: expect.any(NoResultError) },
-      `Exception converting script ${maestroCh.scriptId}: returning no commands for any controller`,
+  });
+
+  // Only a hand edit makes a type the server has no reader for (PwmChannel
+  // has none): it loads as missing too, so the scripter's wizard is the fix.
+  it('a channel of a type the server does not load refuses the script as SCRIPT_CHANNEL_NEEDS_REPAIR', async () => {
+    const repoWarnSpy = vi.spyOn(repoLogger, 'warn').mockImplementation(() => undefined);
+    const maestro = await addMaestroChannel(true);
+    const maestroCh = scriptChannel(
+      uuid(),
+      maestro.moduleId,
+      maestro.channel,
+      ScriptChannelType.SERVO,
+    );
+    addEvent(maestroCh, 1, null, maestroPoint());
+    expect(await saveAndConvert(maestroCh)).toBe(`0|1000|0;1|0|${maestro.idx}|6|1500|0|0`);
+
+    await db
+      .updateTable('script_channels')
+      .set({ module_channel_type: 'PwmChannel' })
+      .where('id', '=', maestroCh.id)
+      .execute();
+    const after = new ScriptConverter(new ScriptRepository(db));
+    const result = await after.convertScript(maestroCh.scriptId);
+
+    expect(result.size).toBe(0);
+    expect(after.uploadProblems()).toEqual([
+      { code: 'SCRIPT_CHANNEL_NEEDS_REPAIR', eventId: null, scriptChannelId: maestroCh.id },
+    ]);
+    expect(repoWarnSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ scriptChannelId: maestroCh.id, moduleChannelType: 'PwmChannel' }),
+      'ScriptRepository.readScriptChannels: channel row gone or type unknown; loaded as missing',
+    );
+  });
+
+  // Switched on the Modules page after the script was built: sent, its servo
+  // moves would go to what is now a digital output.
+  it('a point on a maestro channel switched to digital refuses the script as SCRIPT_CHANNEL_NEEDS_REPAIR', async () => {
+    const maestro = await addMaestroChannel(true);
+    const maestroCh = scriptChannel(
+      uuid(),
+      maestro.moduleId,
+      maestro.channel,
+      ScriptChannelType.SERVO,
+    );
+    addEvent(maestroCh, 1, null, maestroPoint());
+    // it converts while the channel is a servo
+    expect(await saveAndConvert(maestroCh)).toBe(`0|1000|0;1|0|${maestro.idx}|6|1500|0|0`);
+
+    await db
+      .updateTable('maestro_channels')
+      .set({ is_servo: 0 })
+      .where('id', '=', maestro.channel.id)
+      .execute();
+    const after = new ScriptConverter(new ScriptRepository(db));
+    const result = await after.convertScript(maestroCh.scriptId);
+
+    expect(result.size).toBe(0);
+    expect(after.uploadProblems()).toEqual([
+      { code: 'SCRIPT_CHANNEL_NEEDS_REPAIR', eventId: null, scriptChannelId: maestroCh.id },
+    ]);
+  });
+
+  // T-037: since AstrOs.ESP T-015 the firmware ignores moves on a disabled
+  // channel, so the script would play without them.
+  it('a point on a disabled maestro channel refuses the script, naming the channel', async () => {
+    const maestro = await addMaestroChannel(true, false);
+    const maestroCh = scriptChannel(
+      uuid(),
+      maestro.moduleId,
+      maestro.channel,
+      ScriptChannelType.SERVO,
+    );
+    const point = addEvent(maestroCh, 1, null, maestroPoint());
+
+    expect(await saveAndConvert(maestroCh)).toBeUndefined();
+    expect(converter.uploadProblems()).toEqual([
+      { code: 'SCRIPT_CHANNEL_UNAVAILABLE', eventId: point.id, scriptChannelId: maestroCh.id },
+    ]);
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining(`Maestro channel 6 (${maestro.channel.id}) is disabled`),
     );
   });
 
@@ -313,7 +391,17 @@ function scriptChannel(
     moduleChannel,
     maxDuration: 0,
     events: {},
+    label: null,
+    // the request's word, which nothing stores: the converter's load works the
+    // state out again (disabled for the disabled channels below)
+    channelState: ScriptChannelState.Ok,
   };
+}
+
+// A Maestro servo point. Its channel -1 is the UI placeholder, which the save
+// overwrites with the channel's number: a fresh one each time.
+function maestroPoint(): MaestroEvent {
+  return { channel: -1, isServo: true, position: 1500, speed: 0, acceleration: 0 };
 }
 
 function addEvent(

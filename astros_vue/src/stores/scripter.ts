@@ -6,13 +6,23 @@ import apiService from '@/api/apiService';
 import { SCRIPTS } from '@/api/endpoints';
 import type {
   Channel,
+  ChannelDetails,
+  ModuleChannelType,
+  RepairChoice,
   Script,
   ScriptChannel,
+  ScriptChannelLabel,
   ScriptChannelResource,
   ScriptEvent,
   ScriptStatus,
 } from '@/models';
-import { ScriptChannelType, Location, UploadStatus } from '@/enums';
+import {
+  ModuleSubType,
+  ScriptChannelType,
+  ScriptChannelState,
+  Location,
+  UploadStatus,
+} from '@/enums';
 import { v4 as uuid } from 'uuid';
 import { moduleChannelTypeFromSubType } from '@/models';
 import { useEventConverter } from '@/composables/useEventConverter';
@@ -87,6 +97,7 @@ export const useScripterStore = defineStore('scripter', () => {
         scriptChannels: [],
         durationDS: 0,
         playlistCount: 0,
+        needsRepair: false,
       };
 
       script.value = newScript;
@@ -95,6 +106,9 @@ export const useScripterStore = defineStore('scripter', () => {
       return { success: true };
     } catch (error) {
       console.error('Failed to create new script:', error);
+      // as in loadScripterData: no earlier script left to show, save or prompt about
+      script.value = null;
+      savedSnapshot.value = '';
       return { success: false, error: error instanceof Error ? error.message : String(error) };
     } finally {
       isLoading.value = false;
@@ -126,6 +140,10 @@ export const useScripterStore = defineStore('scripter', () => {
       return { success: true };
     } catch (error) {
       console.error('Failed to load scripter data:', error);
+      // An earlier visit's script and snapshot would read as unsaved changes
+      // to a script that isn't shown, and leaving would prompt for them.
+      script.value = null;
+      savedSnapshot.value = '';
       return { success: false, error: error instanceof Error ? error.message : String(error) };
     } finally {
       isLoading.value = false;
@@ -174,6 +192,9 @@ export const useScripterStore = defineStore('scripter', () => {
       moduleChannel: resource.channel,
       maxDuration: 0,
       events: {},
+      label: null,
+      // a channel offered by the add dialog is enabled and of its lane's type
+      channelState: ScriptChannelState.Ok,
     };
 
     script.value.scriptChannels.push(newChannel);
@@ -195,10 +216,12 @@ export const useScripterStore = defineStore('scripter', () => {
       console.warn(`Channel with id ${id} not found in script.`);
       return;
     }
-    const channelType = script.value.scriptChannels[index]!.channelType;
-    const resourceId = script.value.scriptChannels[index]!.moduleChannelId;
-    script.value.scriptChannels.splice(index, 1);
-    setChannelAvailability(resourceId, channelType, true);
+    const [removed] = script.value.scriptChannels.splice(index, 1);
+    // A broken channel holds no resource (applyScript marks only ok ones), so
+    // it frees none: its channel may be listed, and held by another lane.
+    if (removed!.channelState === ScriptChannelState.Ok) {
+      setChannelAvailability(removed!.moduleChannelId, removed!.channelType, true);
+    }
   }
 
   function swapChannels(
@@ -220,12 +243,14 @@ export const useScripterStore = defineStore('scripter', () => {
       };
     }
 
-    const idxA = script.value.scriptChannels.findIndex(
-      (ch) => ch.moduleChannel.id === resourceA.channel.id,
-    );
-    const idxB = script.value?.scriptChannels.findIndex(
-      (ch) => ch.moduleChannel.id === resourceB.channel.id,
-    );
+    // A broken lane is set aside: it holds no resource, so a swap onto its
+    // channel (listed, free) takes the unused-channel path and leaves it. A
+    // swap from it never starts: getResourceIdByChannelId gives it no
+    // resource. Only the wizard re-points a broken lane.
+    const holds = (ch: ScriptChannel, resource: ScriptChannelResource) =>
+      ch.channelState === ScriptChannelState.Ok && ch.moduleChannel.id === resource.channel.id;
+    const idxA = script.value.scriptChannels.findIndex((ch) => holds(ch, resourceA));
+    const idxB = script.value?.scriptChannels.findIndex((ch) => holds(ch, resourceB));
 
     if (idxA === undefined || idxA === -1) {
       return { success: false, error: `Channel with id ${chAResourceId} not found in script.` };
@@ -297,6 +322,8 @@ export const useScripterStore = defineStore('scripter', () => {
       replacement.channel.moduleSubType,
     );
     script.value!.scriptChannels[index]!.moduleChannel = replacement.channel;
+    // The label named the old channel; the API writes the new one on save.
+    script.value!.scriptChannels[index]!.label = null;
 
     script.value!.scriptChannels[index]!.events = convertEventsForChannelType(
       events,
@@ -305,13 +332,176 @@ export const useScripterStore = defineStore('scripter', () => {
     );
   }
 
+  const LOCATION_RANK: Record<NonNullable<ScriptChannelLabel['locationName']>, number> = {
+    [Location.BODY]: 0,
+    [Location.CORE]: 1,
+    [Location.DOME]: 2,
+  };
+  const NO_LOCATION_RANK = Object.keys(LOCATION_RANK).length;
+
+  // The loaded script's broken channels (channelState not ok), in the order
+  // the repair wizard shows them: body, core, dome, then no location; then by
+  // name, with no name last (no label, or an empty channelName, which the
+  // wizard heads "<No Name>"); then by id, so the order is stable.
+  const brokenChannels = computed<ScriptChannel[]>(() =>
+    (script.value?.scriptChannels ?? [])
+      .filter((ch) => ch.channelState !== ScriptChannelState.Ok)
+      .sort(compareBrokenChannels),
+  );
+
+  function compareBrokenChannels(a: ScriptChannel, b: ScriptChannel): number {
+    const rank = (ch: ScriptChannel) =>
+      ch.label?.locationName ? LOCATION_RANK[ch.label.locationName] : NO_LOCATION_RANK;
+    if (rank(a) !== rank(b)) return rank(a) - rank(b);
+
+    const nameA = a.label?.channelName || undefined;
+    const nameB = b.label?.channelName || undefined;
+    if (nameA !== undefined && nameB !== undefined) {
+      const byName = nameA.localeCompare(nameB);
+      if (byName !== 0) return byName;
+    } else if (nameA !== undefined || nameB !== undefined) {
+      return nameA !== undefined ? -1 : 1;
+    }
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  }
+
+  // What a broken channel can be reassigned to: the free channels of its type
+  // (the Add dialog's list), at any location, less the targets picked on the
+  // wizard's other steps.
+  function repairTargets(scriptChannelId: string, exclude: readonly string[]): ChannelDetails[] {
+    const channel = getChannel(scriptChannelId);
+    if (!channel) {
+      // not "no free channel": a wrong id (a moduleChannel id, say) reads as one
+      console.warn(`repairTargets: no channel '${scriptChannelId}' in the script.`);
+      return [];
+    }
+    return getChannelDetailsList(channel.channelType, true).filter(
+      (target) => !exclude.includes(target.id),
+    );
+  }
+
+  // Applies the repair wizard's choices, one for each broken channel, all or
+  // none: every choice, and every event conversion, is checked before the
+  // script changes. Choices are keyed on the script channel's id, never its
+  // moduleChannel: every missing channel's placeholder has the id ''. The changes
+  // stay unsaved (the snapshot is untouched) until Save.
+  function applyRepairs(
+    choices: readonly RepairChoice[],
+  ): { success: true } | { success: false; error: string } {
+    const refuse = (error: string) => ({ success: false as const, error });
+    if (!script.value) return refuse('No script loaded.');
+
+    const broken = new Map(brokenChannels.value.map((ch) => [ch.id, ch]));
+    const chosen = new Set<string>();
+    const picked = new Set<string>();
+    const reassigns: { channel: ScriptChannel; target: ScriptChannelResource }[] = [];
+
+    for (const choice of choices) {
+      const channel = broken.get(choice.scriptChannelId);
+      if (!channel) {
+        return refuse(`No broken channel '${choice.scriptChannelId}' in the script.`);
+      }
+      if (chosen.has(channel.id)) return refuse(`Two choices for channel '${channel.id}'.`);
+      chosen.add(channel.id);
+
+      if (choice.action === 'reassign') {
+        const target = getScriptChannelResource(choice.resourceId, channel.channelType);
+        if (!target?.available) {
+          return refuse(`Channel '${choice.resourceId}' isn't free for channel '${channel.id}'.`);
+        }
+        if (picked.has(target.channelId)) {
+          return refuse(`Channel '${choice.resourceId}' is picked twice.`);
+        }
+        picked.add(target.channelId);
+        reassigns.push({ channel, target });
+      } else if (choice.action !== 'remove') {
+        return refuse(`Unknown repair action for channel '${channel.id}'.`);
+      }
+    }
+
+    for (const id of broken.keys()) {
+      if (!chosen.has(id)) return refuse(`No choice for broken channel '${id}'.`);
+    }
+
+    // The converter throws for a payload it can't convert (a hand edit, or a
+    // Copy that refreshed a span's isServo: PLAN.md Backlog), and a throw on a
+    // later channel or sub-type would leave the earlier ones converted: try
+    // each on a copy first.
+    for (const { channel, target } of reassigns) {
+      try {
+        convertChannelEvents(JSON.parse(JSON.stringify(channel.events)), target.channel);
+      } catch (error) {
+        console.error(
+          'applyRepairs: event conversion refused',
+          { scriptChannelId: channel.id, target: target.channelId },
+          error,
+        );
+        const reason = error instanceof Error ? error.message : String(error);
+        return refuse(
+          `The events of channel '${channel.id}' can't move to '${target.channelId}': ${reason}`,
+        );
+      }
+    }
+
+    for (const { channel, target } of reassigns) {
+      // converted before the channel is re-pointed, so a throw (the copy
+      // passed, so none is expected) can't leave the channel re-pointed with
+      // its events unconverted
+      channel.events = convertChannelEvents(channel.events, target.channel);
+      channel.parentModuleId = target.parentModuleId;
+      channel.moduleChannelId = target.channel.id;
+      channel.moduleChannelType = moduleChannelTypeFromSubType(target.channel.moduleSubType);
+      channel.moduleChannel = target.channel;
+      // the target was listed under the channel's type when the locations
+      // were read, so then enabled and of that type
+      channel.channelState = ScriptChannelState.Ok;
+      // The label named the old channel; the API writes the new one on save.
+      channel.label = null;
+      setChannelAvailability(target.channelId, channel.channelType, false);
+    }
+
+    // A removed channel held no resource (applyScript marks only ok ones).
+    const removed = new Set(
+      choices.filter((c) => c.action === 'remove').map((c) => c.scriptChannelId),
+    );
+    const channels = script.value.scriptChannels;
+    for (let i = channels.length - 1; i >= 0; i--) {
+      if (removed.has(channels[i]!.id)) channels.splice(i, 1);
+    }
+
+    return { success: true };
+  }
+
+  // Converts each event from its own sub-type, never the channel's: a missing
+  // channel's moduleChannel is the placeholder, sub-type none. Rewrites the
+  // event objects in place, as a swap does, and returns the same map. Not
+  // atomic across sub-types: applyRepairs runs it on a copy first.
+  function convertChannelEvents(
+    events: { [key: string]: ScriptEvent },
+    toChannel: ModuleChannelType,
+  ): { [key: string]: ScriptEvent } {
+    const bySubType = new Map<ModuleSubType, { [key: string]: ScriptEvent }>();
+    for (const [key, event] of Object.entries(events)) {
+      const group = bySubType.get(event.moduleSubType) ?? {};
+      group[key] = event;
+      bySubType.set(event.moduleSubType, group);
+    }
+    for (const [subType, group] of bySubType) {
+      convertEventsForChannelType(group, subType, toChannel);
+    }
+    return events;
+  }
+
   function getResourceIdByChannelId(channelId: string): { success: boolean; resourceId?: string } {
     if (!script.value) {
       return { success: false };
     }
 
     const channel = script.value.scriptChannels.find((ch) => ch.id === channelId);
-    if (!channel) {
+    // A broken lane holds no resource. Its moduleChannel can be a channel a
+    // healthy lane holds now (listed again since the API read it), and a swap
+    // from that id would move the healthy lane.
+    if (!channel || channel.channelState !== ScriptChannelState.Ok) {
       return { success: false };
     }
 
@@ -437,6 +627,9 @@ export const useScripterStore = defineStore('scripter', () => {
     addChannel,
     removeChannel,
     swapChannels,
+    brokenChannels,
+    repairTargets,
+    applyRepairs,
     getChannel,
     addEventToChannel,
     removeEventFromChannel,

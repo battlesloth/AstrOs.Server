@@ -1,11 +1,11 @@
 import { describe, expect, it, beforeEach, afterEach, vi, MockInstance } from 'vitest';
 import { mock, mockReset } from 'vitest-mock-extended';
 import { ScriptConverter, ISingleCommand, CommandType } from './script_converter.js';
+import { scriptChannelState } from './script_channel_state.js';
 import { SkippedSpan } from './span_skip_reason.js';
 import { ScriptRepository } from '../dal/repositories/script_repository.js';
 import { logger } from '../logger.js';
 import {
-  BaseChannel,
   GenericSerialEvent,
   GpioChannel,
   GpioEvent,
@@ -21,6 +21,7 @@ import {
   KangarooEvent,
   MaestroChannel,
   MaestroEvent,
+  MissingChannel,
   ModuleChannelTypes,
   ModuleClassType,
   ModuleSubType,
@@ -34,6 +35,7 @@ import {
   ScriptEventTypes,
   UartChannel,
   UartModule,
+  ScriptChannelState,
 } from '../models/index.js';
 import { v4 as uuid } from 'uuid';
 
@@ -75,7 +77,9 @@ describe('Script Converter Tests', () => {
   it('basic serial script', async () => {
     const scriptId = 'coreGenericSerial';
 
-    mockRepo.getScript.calledWith(scriptId).mockResolvedValue(generateScript(scriptId));
+    mockRepo.getScriptAllowingMissing
+      .calledWith(scriptId)
+      .mockResolvedValue(generateScript(scriptId));
 
     const converter = new ScriptConverter(mockRepo);
 
@@ -107,7 +111,9 @@ describe('Script Converter Tests', () => {
   it('two channels on one location', async () => {
     const scriptId = 'domeTwoChannelScript';
 
-    mockRepo.getScript.calledWith(scriptId).mockResolvedValue(generateScript(scriptId));
+    mockRepo.getScriptAllowingMissing
+      .calledWith(scriptId)
+      .mockResolvedValue(generateScript(scriptId));
 
     const converter = new ScriptConverter(mockRepo);
 
@@ -142,7 +148,9 @@ describe('Script Converter Tests', () => {
   it('dome and core scipt', async () => {
     const scriptId = 'domeAndCoreScript';
 
-    mockRepo.getScript.calledWith(scriptId).mockResolvedValue(generateScript(scriptId));
+    mockRepo.getScriptAllowingMissing
+      .calledWith(scriptId)
+      .mockResolvedValue(generateScript(scriptId));
 
     const converter = new ScriptConverter(mockRepo);
 
@@ -204,6 +212,7 @@ describe('Script Converter Tests', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
     const scriptCh = generateSerialScriptChannel(scriptId);
@@ -218,7 +227,7 @@ describe('Script Converter Tests', () => {
     scriptCh.events[uuid()] = sevt2;
 
     script.scriptChannels.push(scriptCh);
-    mockRepo.getScript.calledWith(scriptId).mockResolvedValue(script);
+    mockRepo.getScriptAllowingMissing.calledWith(scriptId).mockResolvedValue(script);
 
     const converter = new ScriptConverter(mockRepo);
     const result = await converter.convertScript(scriptId);
@@ -248,10 +257,11 @@ describe('Script Converter Tests', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
     // No channels added
-    mockRepo.getScript.calledWith(scriptId).mockResolvedValue(script);
+    mockRepo.getScriptAllowingMissing.calledWith(scriptId).mockResolvedValue(script);
 
     const converter = new ScriptConverter(mockRepo);
     const result = await converter.convertScript(scriptId);
@@ -302,7 +312,9 @@ describe('GPIO and random span conversion', () => {
     for (const ch of channels) {
       ch.scriptId = scriptId;
     }
-    mockRepo.getScript.calledWith(scriptId).mockResolvedValue(scriptWith(scriptId, channels));
+    mockRepo.getScriptAllowingMissing
+      .calledWith(scriptId)
+      .mockResolvedValue(scriptWith(scriptId, channels));
     return converter.convertScript(scriptId);
   }
 
@@ -778,23 +790,6 @@ describe('GPIO and random span conversion', () => {
     );
   });
 
-  it('a span whose channel type is unknown names an unknown channel', async () => {
-    // getScript leaves this placeholder (id '') for an unknown moduleChannelType
-    mockRepo.getGpioChannelMap.calledWith().mockResolvedValue(new Map());
-    const gpioCh = {
-      ...coreGpioScriptCh(),
-      moduleChannel: new BaseChannel('', '', '', ModuleType.gpio, ModuleSubType.genericGpio, false),
-    };
-    addEvent(gpioCh, 2, 16, { minGapMs: 50, maxGapMs: 400 } as RandomGpioEvent);
-
-    const result = await convert(gpioCh);
-
-    expect(result.get(coreLocId)).toBe('0|2000|0;0|14000|0;0|0|0');
-    expect(warnSpy).toHaveBeenCalledWith(
-      expect.stringContaining('no GPIO channel found for an unknown channel'),
-    );
-  });
-
   it('a span on a sub-type without a span payload is skipped', async () => {
     const domeCh = domeSerialScriptCh();
     const span = addEvent(domeCh, 1, 3, { value: 'not a span' } as GenericSerialEvent);
@@ -1117,6 +1112,8 @@ describe('GPIO and random span conversion', () => {
         moduleChannel: i2cChannel,
         maxDuration: 0,
         events: {},
+        label: null,
+        channelState: ScriptChannelState.Ok,
       };
     }
 
@@ -1239,6 +1236,268 @@ describe('GPIO and random span conversion', () => {
       expect(await problemsFor(ch)).toEqual([problem('SCRIPT_CHANNEL_UNAVAILABLE', point, ch)]);
     });
 
+    // T-037: the repository loads a disabled Maestro channel (getGpioChannelMap
+    // leaves a disabled GPIO one out), and since AstrOs.ESP T-015 the firmware
+    // ignores moves on it, so the script would play without them.
+    it.each([
+      ['servo', true, 1500],
+      ['digital', false, 2500],
+    ])(
+      'a maestro point on a disabled %s channel reports SCRIPT_CHANNEL_UNAVAILABLE and logs why',
+      async (_label, isServo, position) => {
+        const ch = coreMaestroScriptCh(isServo, 4, false);
+        const point = addEvent(ch, 1, null, maestroPoint({ isServo, position }));
+
+        expect(await problemsFor(ch)).toEqual([problem('SCRIPT_CHANNEL_UNAVAILABLE', point, ch)]);
+        expect(warnSpy).toHaveBeenCalledWith(
+          `ScriptConverter: can't convert event ${point.id} on channel ${ch.id} in script ${scriptId}: ` +
+            `Maestro channel 4 (${ch.moduleChannelId}) is disabled`,
+        );
+      },
+    );
+
+    // As for a missing UART module: the Modules page is the fix to make first.
+    it('a maestro point on a disabled channel, with channel -1 and no position, reports the channel', async () => {
+      const ch = coreMaestroScriptCh(true, 4, false);
+      const point = addEvent(ch, 1, null, maestroPoint({ channel: -1, position: NaN }));
+
+      expect(await problemsFor(ch)).toEqual([problem('SCRIPT_CHANNEL_UNAVAILABLE', point, ch)]);
+    });
+
+    // One per event, so the toast counts every move the firmware would skip.
+    // (The converter walks a controller's events from the last, so the order
+    // isn't asserted.)
+    it('each point on a disabled maestro channel is its own problem', async () => {
+      const ch = coreMaestroScriptCh(true, 4, false);
+      const first = addEvent(ch, 1, null, maestroPoint());
+      const second = addEvent(ch, 2, null, maestroPoint({ position: 2000 }));
+
+      const problems = await problemsFor(ch);
+
+      expect(problems).toHaveLength(2);
+      expect(problems).toEqual(
+        expect.arrayContaining([
+          problem('SCRIPT_CHANNEL_UNAVAILABLE', first, ch),
+          problem('SCRIPT_CHANNEL_UNAVAILABLE', second, ch),
+        ]),
+      );
+    });
+
+    // Only a point refuses: a disabled channel's spans are skipped (T-010),
+    // and one with no events plays nothing either way.
+    it('a disabled maestro channel with no events uploads', async () => {
+      const maestroCh = coreMaestroScriptCh(true, 4, false);
+      const gpioCh = coreGpioScriptCh();
+      addEvent(gpioCh, 3, null, { setHigh: true } as GpioEvent);
+      const converter = new ScriptConverter(mockRepo);
+
+      const result = await convertWith(converter, [maestroCh, gpioCh]);
+
+      expect(converter.uploadProblems()).toEqual([]);
+      expect(result.get(coreLocId)).toBe('0|3000|0;5|0|5|1');
+    });
+
+    //#endregion
+    //#region SCRIPT_CHANNEL_NEEDS_REPAIR
+
+    // T-037: a channel deleted, or switched between servo and digital, since
+    // the script was saved. Opening the script repairs it (the wizard), so it
+    // refuses the upload as one problem for the channel, whatever it holds.
+    const NEEDS_REPAIR = [
+      ['missing', ScriptChannelState.Missing],
+      ['type-changed', ScriptChannelState.TypeChanged],
+    ] as const;
+
+    // A Maestro servo lane broken as getScriptAllowingMissing (T-034) loads it:
+    // a missing one gets a MissingChannel as its moduleChannel, a type-changed one its
+    // channel as stored now (digital). Add the events first: they keep the
+    // types they were saved with.
+    function needsRepair(ch: ScriptChannel, state: ScriptChannelState): ScriptChannel {
+      if (state === ScriptChannelState.Missing) {
+        return {
+          ...ch,
+          moduleChannel: new MissingChannel(),
+          channelState: state,
+        };
+      }
+      (ch.moduleChannel as MaestroChannel).isServo = false;
+      return { ...ch, channelState: state };
+    }
+
+    // A point refused on its own (channel -1) shows whether the channel's
+    // events were converted.
+    it.each(NEEDS_REPAIR)(
+      'a %s channel reports one channel-level SCRIPT_CHANNEL_NEEDS_REPAIR and converts none of its events',
+      async (_label, state) => {
+        const ch = coreMaestroScriptCh(true);
+        addEvent(ch, 1, null, maestroPoint({ channel: -1 }));
+        addEvent(ch, 2, null, maestroPoint());
+        const repair = needsRepair(ch, state);
+
+        expect(await problemsFor(repair)).toEqual([
+          problem('SCRIPT_CHANNEL_NEEDS_REPAIR', null, repair),
+        ]);
+      },
+    );
+
+    it.each(NEEDS_REPAIR)(
+      'a %s channel with no events is still reported',
+      async (_label, state) => {
+        const repair = needsRepair(coreMaestroScriptCh(true), state);
+
+        expect(await problemsFor(repair)).toEqual([
+          problem('SCRIPT_CHANNEL_NEEDS_REPAIR', null, repair),
+        ]);
+      },
+    );
+
+    // Its spans never reach the span path. A span on channel -1 is skipped as
+    // servo or digital, and its warn line would show it got there.
+    it.each(NEEDS_REPAIR)(
+      'a %s channel holding only a span is refused, not skipped',
+      async (_label, state) => {
+        const ch = coreMaestroScriptCh(true);
+        const span = addEvent(ch, 0, 14, servoSpan({ channel: -1 }));
+        const repair = needsRepair(ch, state);
+
+        expect(await problemsFor(repair)).toEqual([
+          problem('SCRIPT_CHANNEL_NEEDS_REPAIR', null, repair),
+        ]);
+        expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining(span.id));
+      },
+    );
+
+    // scriptChannelState calls a channel both disabled and switched
+    // TypeChanged: re-enabling it wouldn't fix the script. So its point is
+    // never judged by the disabled check.
+    it('a type-changed channel that is also disabled reports only SCRIPT_CHANNEL_NEEDS_REPAIR', async () => {
+      const ch = coreMaestroScriptCh(true, 4, false);
+      addEvent(ch, 1, null, maestroPoint());
+      const repair = needsRepair(ch, ScriptChannelState.TypeChanged);
+
+      expect(await problemsFor(repair)).toEqual([
+        problem('SCRIPT_CHANNEL_NEEDS_REPAIR', null, repair),
+      ]);
+    });
+
+    // A deleted module takes its channel rows with it, so a missing channel's
+    // module is usually gone too: still the one repair problem.
+    it('a missing channel whose module is gone reports only SCRIPT_CHANNEL_NEEDS_REPAIR', async () => {
+      const repair = {
+        ...needsRepair(coreMaestroScriptCh(true), ScriptChannelState.Missing),
+        parentModuleId: uuid(),
+      };
+
+      expect(await problemsFor(repair)).toEqual([
+        problem('SCRIPT_CHANNEL_NEEDS_REPAIR', null, repair),
+      ]);
+    });
+
+    // Each lane as the repository stores it, its module (`moduleId`) deleted: a
+    // UART or I2C lane's channel row is the module's own (the same id), and a
+    // Kangaroo's is deleted with it. Whatever the lane's type, the fix is the
+    // wizard, not the Modules page.
+    it.each([
+      [
+        'generic serial',
+        (moduleId: string) => ({
+          ...uartScriptCh(ModuleSubType.genericSerial, moduleId),
+          moduleChannelId: moduleId,
+        }),
+        { value: 'hello' } as GenericSerialEvent,
+      ],
+      [
+        'HCR',
+        (moduleId: string) => ({
+          ...uartScriptCh(ModuleSubType.humanCyborgRelationsSerial, moduleId),
+          channelType: ScriptChannelType.AUDIO,
+          moduleChannelId: moduleId,
+        }),
+        { commands: [] } as unknown as HumanCyborgRelationsEvent,
+      ],
+      [
+        'Kangaroo',
+        (moduleId: string) => ({
+          ...uartScriptCh(ModuleSubType.kangaroo, moduleId),
+          channelType: ScriptChannelType.KANGAROO,
+          moduleChannelType: ModuleChannelTypes.KangarooX2Channel,
+          moduleChannelId: uuid(),
+        }),
+        {} as KangarooEvent,
+      ],
+      [
+        'I2C',
+        (moduleId: string) => ({ ...i2cScriptCh(moduleId), moduleChannelId: moduleId }),
+        { message: 'hi' } as I2cEvent,
+      ],
+    ])(
+      'a missing %s channel whose module is gone reports only SCRIPT_CHANNEL_NEEDS_REPAIR',
+      async (_label, storedLane, payload) => {
+        const ch = storedLane(uuid());
+        addEvent(ch, 1, null, payload);
+        const repair = needsRepair(ch, ScriptChannelState.Missing);
+
+        expect(await problemsFor(repair)).toEqual([
+          problem('SCRIPT_CHANNEL_NEEDS_REPAIR', null, repair),
+        ]);
+        expect(warnSpy).toHaveBeenCalledWith(
+          `ScriptConverter: can't convert channel ${repair.id} in script ${scriptId}: ` +
+            `${repair.moduleChannelType} ${repair.moduleChannelId} is missing: open the script to repair it`,
+        );
+      },
+    );
+
+    // Deleting a Maestro module breaks every lane on it: one problem each, so
+    // the toast counts them all.
+    it('each channel that needs repair is its own problem', async () => {
+      const first = needsRepair(coreMaestroScriptCh(true, 4), ScriptChannelState.Missing);
+      const second = needsRepair(coreMaestroScriptCh(true, 5), ScriptChannelState.Missing);
+
+      expect(await problemsFor(first, second)).toEqual([
+        problem('SCRIPT_CHANNEL_NEEDS_REPAIR', null, first),
+        problem('SCRIPT_CHANNEL_NEEDS_REPAIR', null, second),
+      ]);
+    });
+
+    // A state added later refuses until the converter is taught it, as the
+    // scripter's wizard opens for any state but ok.
+    it('a channel in a state the converter does not know reports SCRIPT_CHANNEL_NEEDS_REPAIR', async () => {
+      const ch = coreMaestroScriptCh(true);
+      addEvent(ch, 1, null, maestroPoint());
+      const unknown = { ...ch, channelState: 'renamed' as unknown as ScriptChannelState };
+
+      expect(await problemsFor(unknown)).toEqual([
+        problem('SCRIPT_CHANNEL_NEEDS_REPAIR', null, unknown),
+      ]);
+    });
+
+    it.each(NEEDS_REPAIR)(
+      "a %s channel logs its state and its channel's id",
+      async (_label, state) => {
+        const repair = needsRepair(coreMaestroScriptCh(true), state);
+
+        await problemsFor(repair);
+
+        expect(warnSpy).toHaveBeenCalledWith(
+          `ScriptConverter: can't convert channel ${repair.id} in script ${scriptId}: ` +
+            `MaestroChannel ${repair.moduleChannelId} is ${state}: open the script to repair it`,
+        );
+      },
+    );
+
+    // The rest of the script still converts, so every problem is listed.
+    it('a channel that needs repair is listed with the other problems', async () => {
+      mockRepo.getGpioChannelMap.calledWith().mockResolvedValue(new Map());
+      const gpioCh = coreGpioScriptCh();
+      const gpioPoint = addEvent(gpioCh, 3, null, { setHigh: true } as GpioEvent);
+      const repair = needsRepair(coreMaestroScriptCh(true), ScriptChannelState.Missing);
+
+      expect(await problemsFor(repair, gpioCh)).toEqual([
+        problem('SCRIPT_CHANNEL_NEEDS_REPAIR', null, repair),
+        problem('SCRIPT_CHANNEL_UNAVAILABLE', gpioPoint, gpioCh),
+      ]);
+    });
+
     //#endregion
     //#region SCRIPT_EVENT_INVALID
 
@@ -1347,14 +1606,15 @@ describe('GPIO and random span conversion', () => {
       ['modules', () => mockRepo.getModules.calledWith().mockRejectedValue(new Error('x'))],
       [
         'script row',
-        () => mockRepo.getScript.calledWith(scriptId).mockRejectedValue(new Error('x')),
+        () =>
+          mockRepo.getScriptAllowingMissing.calledWith(scriptId).mockRejectedValue(new Error('x')),
       ],
       [
         'GPIO channels',
         () => mockRepo.getGpioChannelMap.calledWith().mockRejectedValue(new Error('x')),
       ],
     ])("a script whose %s can't be read reports SCRIPT_CONVERSION_FAILED", async (_label, fail) => {
-      mockRepo.getScript
+      mockRepo.getScriptAllowingMissing
         .calledWith(scriptId)
         .mockResolvedValue(scriptWith(scriptId, validCoreChannels()));
       fail();
@@ -1723,6 +1983,7 @@ function scriptWith(id: string, scriptChannels: ScriptChannel[]): Script {
     durationDS: 0,
     playlistCount: 0,
     deploymentStatus: {},
+    needsRepair: false,
     scriptChannels,
   };
 }
@@ -1749,6 +2010,9 @@ function coreGpioScriptCh(enabled = true): ScriptChannel {
     moduleChannel: gpioChannel,
     maxDuration: 0,
     events: {},
+    label: null,
+    // as the repository would load it: disabled when the channel is
+    channelState: scriptChannelState(ScriptChannelType.GPIO, gpioChannel),
   };
 }
 
@@ -1767,17 +2031,21 @@ function coreMaestroScriptCh(isServo: boolean, channelNumber = 4, enabled = true
     false,
     5000,
   );
+  const channelType = isServo ? ScriptChannelType.SERVO : ScriptChannelType.GPIO;
 
   return {
     id: uuid(),
     scriptId: '',
-    channelType: isServo ? ScriptChannelType.SERVO : ScriptChannelType.GPIO,
+    channelType,
     parentModuleId: coreMaestroModId,
     moduleChannelId: maestroChannel.id,
     moduleChannelType: ModuleChannelTypes.MaestroChannel,
     moduleChannel: maestroChannel,
     maxDuration: 0,
     events: {},
+    label: null,
+    // as the repository would load it: disabled when the channel is
+    channelState: scriptChannelState(channelType, maestroChannel),
   };
 }
 
@@ -1800,6 +2068,8 @@ function domeSerialScriptCh(): ScriptChannel {
     moduleChannel: uartChannel,
     maxDuration: 0,
     events: {},
+    label: null,
+    channelState: ScriptChannelState.Ok,
   };
 }
 
@@ -1856,10 +2126,12 @@ function uartScriptCh(subType: ModuleSubType, parentModuleId: string): ScriptCha
     moduleChannel: uartChannel,
     maxDuration: 0,
     events: {},
+    label: null,
+    channelState: ScriptChannelState.Ok,
   };
 }
 
-// Times in seconds, as getScript returns them; the converter scales to ms.
+// Times in seconds, as the repository loads them; the converter scales to ms.
 function addEvent(
   ch: ScriptChannel,
   time: number,
@@ -1888,6 +2160,7 @@ function generateScript(id: string): Script {
     durationDS: 0,
     playlistCount: 0,
     deploymentStatus: {},
+    needsRepair: false,
     scriptChannels: [],
   };
 
@@ -1931,6 +2204,8 @@ function generateSerialScriptChannel(scriptId: string): ScriptChannel {
     moduleChannel: uartChannel,
     maxDuration: 3000,
     events: {},
+    label: null,
+    channelState: ScriptChannelState.Ok,
   };
 
   return scriptCh;
@@ -1971,6 +2246,8 @@ function coreGenericSeriaScriptCh(scriptId: string): ScriptChannel {
     moduleChannel: uartChannel,
     maxDuration: 3000,
     events: {},
+    label: null,
+    channelState: ScriptChannelState.Ok,
   };
 
   for (let i = 0; i < 3; i++) {
@@ -2009,6 +2286,8 @@ function domeGenericSerialScriptCh(scriptId: string): ScriptChannel {
     moduleChannel: uartChannel,
     maxDuration: 3000,
     events: {},
+    label: null,
+    channelState: ScriptChannelState.Ok,
   };
 
   for (let i = 0; i < 6; i++) {
@@ -2043,6 +2322,8 @@ function domeI2cScriptCh(scriptId: string): ScriptChannel {
     moduleChannel: i2cChannel,
     maxDuration: 3000,
     events: {},
+    label: null,
+    channelState: ScriptChannelState.Ok,
   };
 
   for (let i = 0; i < 6; i++) {

@@ -27,6 +27,7 @@ import {
   migration_9,
   migration_m010,
   migration_m011,
+  migration_m012,
 } from './migrations/index.js';
 import { SystemStatus } from '../system_status.js';
 import {
@@ -80,6 +81,7 @@ export const PRODUCTION_MIGRATIONS: Readonly<Record<string, Migration>> = Object
   '9_add_script_event_end_time': migration_9,
   m010_add_maestro_release_ms: migration_m010,
   m011_random_span_speed_range: migration_m011,
+  m012_script_channel_labels: migration_m012,
 });
 
 const defaultMigrationProvider: MigrationProvider = new (class implements MigrationProvider {

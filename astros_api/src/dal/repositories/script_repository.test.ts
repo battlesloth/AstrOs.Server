@@ -29,13 +29,14 @@ import {
   HcrCommandCategory,
   UploadStatus,
   ScriptValidationError,
+  ScriptChannelState,
 } from '../../models/index.js';
 import type { MaestroModule } from '../../models/index.js';
 import { upsertGpioModule } from './module_repositories/gpio_repository.js';
 import { upsertUartModules } from './module_repositories/uart_repository.js';
 import { upsertI2cModules } from './module_repositories/i2c_repository.js';
 import { PlaylistRepository } from './playlist_repository.js';
-import { Playlist } from '../../models/playlists/playlist.js';
+import { StoredPlaylist } from '../../models/playlists/playlist.js';
 import { TrackType } from '../../models/playlists/trackType.js';
 import { PlaylistType } from '../../models/playlists/playlistType.js';
 
@@ -81,6 +82,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -108,6 +110,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -148,6 +151,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -189,6 +193,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -202,6 +207,8 @@ describe('Script Repository', () => {
       moduleChannel: gpioChannel,
       maxDuration: 0,
       events: {},
+      label: null,
+      channelState: ScriptChannelState.Ok,
     };
 
     script.scriptChannels.push(scriptChannel);
@@ -253,6 +260,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -266,6 +274,8 @@ describe('Script Repository', () => {
       moduleChannel: gpioChannel,
       maxDuration: 0,
       events: {},
+      label: null,
+      channelState: ScriptChannelState.Ok,
     };
 
     script.scriptChannels.push(scriptChannel);
@@ -340,6 +350,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -353,6 +364,8 @@ describe('Script Repository', () => {
       moduleChannel: maestroChannel,
       maxDuration: 0,
       events: {},
+      label: null,
+      channelState: ScriptChannelState.Ok,
     };
 
     script.scriptChannels.push(scriptChannel);
@@ -389,6 +402,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -402,6 +416,8 @@ describe('Script Repository', () => {
       moduleChannel: gpioChannel,
       maxDuration: 0,
       events: {},
+      label: null,
+      channelState: ScriptChannelState.Ok,
     };
 
     const scriptEvent: ScriptEvent = {
@@ -491,6 +507,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -504,6 +521,8 @@ describe('Script Repository', () => {
       moduleChannel: maestroChannel,
       maxDuration: 0,
       events: {},
+      label: null,
+      channelState: ScriptChannelState.Ok,
     };
 
     const maestroEvent = {
@@ -575,6 +594,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -588,6 +608,8 @@ describe('Script Repository', () => {
       moduleChannel: uartChannel,
       maxDuration: 0,
       events: {},
+      label: null,
+      channelState: ScriptChannelState.Ok,
     };
 
     script.scriptChannels.push(scriptChannel);
@@ -643,6 +665,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -656,6 +679,8 @@ describe('Script Repository', () => {
       moduleChannel: uartChannel,
       maxDuration: 0,
       events: {},
+      label: null,
+      channelState: ScriptChannelState.Ok,
     };
 
     // Create HCR commands
@@ -727,12 +752,13 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
     const scriptRepo = new ScriptRepository(db);
     await scriptRepo.upsertScript(script);
 
-    const playlist: Playlist = {
+    const playlist: StoredPlaylist = {
       id: playlistId,
       playlistName: 'Test Playlist',
       description: '',
@@ -783,6 +809,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     });
     await scriptRepo.upsertScript({
@@ -793,10 +820,11 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     });
 
-    const playlist: Playlist = {
+    const playlist: StoredPlaylist = {
       id: playlistId,
       playlistName: 'Test Playlist',
       description: '',
@@ -853,10 +881,11 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     });
 
-    const makePlaylist = (plId: string, name: string): Playlist => ({
+    const makePlaylist = (plId: string, name: string): StoredPlaylist => ({
       id: plId,
       playlistName: name,
       description: '',
@@ -905,10 +934,11 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     });
 
-    const playlist: Playlist = {
+    const playlist: StoredPlaylist = {
       id: playlistId,
       playlistName: 'Test Playlist',
       description: '',
@@ -969,6 +999,7 @@ describe('Script Repository', () => {
         durationDS: 0,
         playlistCount: 0,
         deploymentStatus: {},
+        needsRepair: false,
         scriptChannels: [],
       });
       return scriptId;
@@ -1082,6 +1113,8 @@ describe('Script Repository', () => {
             event: { setHigh: true } as GpioEvent,
           },
         },
+        label: null,
+        channelState: ScriptChannelState.Ok,
       };
       scriptChannel.events[eventId].scriptChannel = scriptChannel.id;
 
@@ -1094,6 +1127,7 @@ describe('Script Repository', () => {
         durationDS: 0,
         playlistCount: 0,
         deploymentStatus: {},
+        needsRepair: false,
         scriptChannels: [scriptChannel],
       });
 
@@ -1126,6 +1160,7 @@ describe('Script Repository', () => {
         durationDS: 0,
         playlistCount: 0,
         deploymentStatus: {},
+        needsRepair: false,
         scriptChannels: [],
       });
 
@@ -1170,6 +1205,7 @@ describe('Script Repository', () => {
         durationDS: 0,
         playlistCount: 0,
         deploymentStatus: {},
+        needsRepair: false,
         scriptChannels: [],
       });
 
@@ -1299,6 +1335,7 @@ describe('Script Repository', () => {
         durationDS: 0,
         playlistCount: 0,
         deploymentStatus: {},
+        needsRepair: false,
         scriptChannels: [scriptChannel],
       };
     }
@@ -1314,6 +1351,8 @@ describe('Script Repository', () => {
         moduleChannel: channel,
         maxDuration: 0,
         events: {},
+        label: null,
+        channelState: ScriptChannelState.Ok,
       };
     }
 
@@ -1338,6 +1377,8 @@ describe('Script Repository', () => {
         moduleChannel: channel,
         maxDuration: 0,
         events: {},
+        label: null,
+        channelState: ScriptChannelState.Ok,
       };
       const payload: RandomMaestroEvent = {
         channel: -1,
@@ -1604,6 +1645,8 @@ describe('Script Repository', () => {
         moduleChannel: channel,
         maxDuration: 0,
         events: {},
+        label: null,
+        channelState: ScriptChannelState.Ok,
       };
     }
 
@@ -1799,6 +1842,7 @@ describe('Script Repository', () => {
             durationDS: 0,
             playlistCount: 0,
             deploymentStatus: {},
+            needsRepair: false,
             scriptChannels,
           })
           .catch((e: unknown) => e);
@@ -2162,6 +2206,8 @@ describe('Script Repository', () => {
           moduleChannel: staleCopy,
           maxDuration: 0,
           events: {},
+          label: null,
+          channelState: ScriptChannelState.Ok,
         };
         const span: ScriptEvent = {
           id: uuid(),
@@ -2220,6 +2266,8 @@ describe('Script Repository', () => {
           moduleChannel: channel,
           maxDuration: 0,
           events: {},
+          label: null,
+          channelState: ScriptChannelState.Ok,
         };
         const span: ScriptEvent = {
           id: uuid(),
@@ -2333,6 +2381,8 @@ describe('Script Repository', () => {
           moduleChannel: new BaseChannel('', '', '', ModuleType.none, ModuleSubType.none, false),
           maxDuration: 0,
           events: {},
+          label: null,
+          channelState: ScriptChannelState.Ok,
         };
       }
 
@@ -2464,6 +2514,8 @@ describe('Script Repository', () => {
           moduleChannel: placeholder,
           maxDuration: 0,
           events: {},
+          label: null,
+          channelState: ScriptChannelState.Ok,
         };
         const i2cChannel: ScriptChannel = {
           ...kangarooChannel,

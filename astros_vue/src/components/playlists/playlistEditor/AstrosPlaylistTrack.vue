@@ -4,6 +4,7 @@ import { TrackType } from '@/enums/playlists/trackType';
 import type { PlaylistTrack } from '@/models/playlists/playlistTrack';
 import { usePlaylistsStore } from '@/stores/playlists';
 import AstrosSearchSelect from '@/components/common/searchableSelect/AstrosSearchSelect.vue';
+import AstrosScriptRepairBadge from '@/components/scripts/scriptRepairBadge/AstrosScriptRepairBadge.vue';
 import type { SearchSelectOption } from '@/components/common/searchableSelect/AstrosSearchSelect.vue';
 import { PlaylistType } from '@/enums/playlists/playlistType';
 
@@ -28,6 +29,12 @@ const playlistOptions = computed<SearchSelectOption[]>(() => {
 
 const scriptOptions = computed<SearchSelectOption[]>(() =>
   playlistsStore.scripts.map((s) => ({ id: s.id, label: s.scriptName })),
+);
+
+// T-038: read only in the template's Script branch, since only a Script
+// track's id names a script.
+const scriptNeedsRepair = computed(() =>
+  playlistsStore.scripts.some((s) => s.id === track.value.trackId && s.needsRepair),
 );
 
 const durationDisplay = computed(() => (Math.round(track.value.durationDS) / 10).toFixed(1));
@@ -107,12 +114,19 @@ function setDurationMax(e: Event) {
     </div>
     <div
       v-else-if="track.trackType === TrackType.Script"
-      class="mt-3"
+      class="mt-3 flex items-center gap-2"
     >
       <AstrosSearchSelect
         v-model="track.trackId"
+        class="min-w-0"
         :options="scriptOptions"
         data-testid="playlist-track-script"
+      />
+      <AstrosScriptRepairBadge
+        v-if="scriptNeedsRepair"
+        data-testid="playlist-track-repair-badge"
+        :label="$t('scripts.needs_repair')"
+        :hint="$t('scripts.needs_repair_hint')"
       />
     </div>
     <div

@@ -12,7 +12,14 @@ vi.mock('@/api/apiService', () => ({
 import apiService from '@/api/apiService';
 import { useScripterStore } from '../scripter';
 import { useLocationStore } from '../location';
-import { Location, ModuleSubType, ModuleType, ScriptChannelType, UploadStatus } from '@/enums';
+import {
+  Location,
+  ModuleSubType,
+  ModuleType,
+  ScriptChannelState,
+  ScriptChannelType,
+  UploadStatus,
+} from '@/enums';
 import type {
   ControllerLocation,
   GpioChannel,
@@ -36,6 +43,7 @@ function makeScript(deploymentStatus: Script['deploymentStatus']): Script {
     lastSaved: PRIOR_DEPLOY_DATE,
     durationDS: 8,
     playlistCount: 0,
+    needsRepair: false,
     deploymentStatus,
     scriptChannels: [],
   };
@@ -226,6 +234,8 @@ describe('scripter store swapChannels keeps the event objects the timeline holds
       moduleChannel: channel,
       maxDuration: 0,
       events: Object.fromEntries(events.map((e) => [e.id, e])),
+      label: null,
+      channelState: ScriptChannelState.Ok,
     };
   }
 
@@ -291,6 +301,34 @@ describe('scripter store swapChannels keeps the event objects the timeline holds
     setActivePinia(createPinia());
     apiGet.mockReset();
     apiPut.mockReset();
+  });
+
+  it('addChannel gives a new channel no label: the next save writes the live one (T-033)', async () => {
+    const store = await loadStore([]);
+
+    expect(store.addChannel(gpioChannel.id, ScriptChannelType.GPIO).success).toBe(true);
+
+    expect(store.script!.scriptChannels[0]!.label).toBeNull();
+  });
+
+  it('addChannel gives a new channel the ok state (T-034)', async () => {
+    const store = await loadStore([]);
+
+    expect(store.addChannel(gpioChannel.id, ScriptChannelType.GPIO).success).toBe(true);
+
+    expect(store.script!.scriptChannels[0]!.channelState).toBe(ScriptChannelState.Ok);
+  });
+
+  it("drops a swapped lane's label, which named its old channel (T-033)", async () => {
+    const loaded = lane('lane-a', 'gpio-mod', gpioChannel, 'GpioChannel', []);
+    loaded.label = { channelName: 'QA gpio', locationName: Location.BODY, moduleName: null };
+    const store = await loadStore([loaded]);
+    expect(store.script!.scriptChannels[0]!.label?.channelName).toBe('QA gpio');
+
+    expect(store.swapChannels('gpio-ch', 'relay-ch', ScriptChannelType.GPIO).success).toBe(true);
+
+    expect(store.script!.scriptChannels[0]!.moduleChannelId).toBe('relay-ch');
+    expect(store.script!.scriptChannels[0]!.label).toBeNull();
   });
 
   it('rewrites the held objects when a lane swaps to an unused channel', async () => {
@@ -362,6 +400,28 @@ describe('scripter store swapChannels keeps the event objects the timeline holds
       endTime: 9,
       moduleSubType: ModuleSubType.MAESTRO,
     });
+  });
+
+  it("drops both lanes' labels when two lanes trade channels (T-033)", async () => {
+    const laneA = lane('lane-a', 'gpio-mod', gpioChannel, 'GpioChannel', []);
+    laneA.label = { channelName: 'QA gpio', locationName: Location.BODY, moduleName: null };
+    const laneB = lane('lane-b', 'maestro-mod', relayChannel, 'MaestroChannel', []);
+    laneB.label = { channelName: 'Relay', locationName: Location.DOME, moduleName: 'Maestro' };
+    const store = await loadStore([laneA, laneB]);
+    expect(store.script!.scriptChannels.map((ch) => ch.label?.channelName)).toEqual([
+      'QA gpio',
+      'Relay',
+    ]);
+
+    const result = store.swapChannels('gpio-ch', 'relay-ch', ScriptChannelType.GPIO);
+
+    expect(result.success).toBe(true);
+    expect(store.script!.scriptChannels.map((ch) => ch.moduleChannelId)).toEqual([
+      'relay-ch',
+      'gpio-ch',
+    ]);
+    expect(store.script!.scriptChannels[0]!.label).toBeNull();
+    expect(store.script!.scriptChannels[1]!.label).toBeNull();
   });
 
   it('rewrites the held objects on both lanes when two lanes trade channels', async () => {

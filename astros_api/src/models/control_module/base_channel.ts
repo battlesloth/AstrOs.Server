@@ -44,3 +44,15 @@ export class BaseChannel {
     this.enabled = enabled;
   }
 }
+
+// The moduleChannel of a loaded script channel whose channel couldn't be read
+// (its row is gone, or its type is one the server doesn't load):
+// scriptChannelState reads it as Missing. It adds no field, so it serializes
+// exactly as a BaseChannel; Vue tells a missing lane by channelState (and the
+// placeholder's id ''). Build a new
+// one for each lane: BaseChannel is mutable.
+export class MissingChannel extends BaseChannel {
+  constructor() {
+    super('', '', '', ModuleType.none, ModuleSubType.none, false);
+  }
+}

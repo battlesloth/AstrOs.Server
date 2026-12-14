@@ -144,12 +144,23 @@ function generateChannelDetails(type: ScriptChannelType, addUnavailable = false)
       id: uuid(),
       name: `${name} ${i}`,
       locationId: getLocation(i),
+      locationName: getLocationName(i),
       available: addUnavailable && i !== 0 && i !== 5 ? false : true,
       scriptChannelType: type,
     });
   }
 
   return result;
+}
+
+function getLocationName(n: number): string {
+  if (n % 3 === 0) {
+    return 'body';
+  } else if (n % 2 === 0) {
+    return 'core';
+  } else {
+    return 'dome';
+  }
 }
 
 function getLocation(n: number): string {
