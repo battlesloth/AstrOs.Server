@@ -153,6 +153,7 @@ From the 1.3.0-RC.1 release regression (2026-12-14). Jeff reviews its defects on
 - [ ] T-043 — Say "up to date" on the Firmware page only when a board is on the target (`.docs/tasks/T-043-firmware-rows-up-to-date.md`, branch `feature/T-043-firmware-rows-up-to-date`; regression issue 9; Jeff, 2026-12-14: option A, no new pill). Fixes:
   - the raw `target === current` misses the `v` prefix (`1.3.0-RC.1 → v1.3.0-RC.1`); compare with `compareTags(…) === 0` instead;
   - with no release picked, every row claims "up to date", even a 1.2.2 board.
+  - Riding along as a quick fix (regression issue 10): the "Humnan Cyborg Relations" typo (3 keys in `enUS.json`), and the status-dot label "Body is needs sync" → `"{label}: {status}"`.
 - [ ] ESP v1.3.0 release notes: the rollback paragraph (regression issue 32; Jeff, 2026-12-14: option B). Draft:
   > **Rolling back to 1.2.x.** Firmware 1.2.x can't read the Maestro channel settings 1.3.0 saves, because each channel gained a release time. A board rolled back to 1.2.x boots with its Maestro channels unconfigured, and any Maestro command would drive the channel to 500 µs and hold it there. The 1.3.0 server refuses config sync, script upload and run, playlists, Test and servo test while any controller reports firmware older than 1.3.0. To roll back, roll the server back too (to the release before 1.3.0) and sync before running anything, or update the board to 1.3.0 again.
 

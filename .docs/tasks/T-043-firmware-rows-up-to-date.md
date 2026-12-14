@@ -56,6 +56,10 @@ The Firmware page's controller rows (`AstrosFirmwareControllerRow` → `AstrosFi
 - **Preselecting a release** when the page opens.
 - **The other firmware-page notes:** the release size shown is the first asset's, not the fleet variant's, and other details (regression issue 13). They have their own decision.
 
+**Quick fix riding on this branch** (regression issue 10; Jeff, 2026-12-14). It's a separate quick-tier commit, not part of this task's diff review:
+- In `astros_vue/src/locales/enUS.json`, fix "Humnan Cyborg Relations" → "Human Cyborg Relations" in all three `hcr` keys.
+- Reword `firmware_view.controllers.status_dot_aria`, `"{label} is {status}"`, which reads "Body is needs sync", to `"{label}: {status}"`.
+
 ## Verification
 
 - `cd astros_vue && npm run test:unit -- --run src/components/firmware` green, then the full `npm run test:unit -- --run` and `npm run build`.
