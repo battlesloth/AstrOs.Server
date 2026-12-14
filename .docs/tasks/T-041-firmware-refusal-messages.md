@@ -1,0 +1,81 @@
+# T-041: Tell the operator which controller needs a firmware update when a run or command is refused
+
+<!-- File: .docs/tasks/T-041-firmware-refusal-messages.md. Branch: feature/T-041-firmware-refusal-messages.
+     PR title: "T-041: Tell the operator which controller needs a firmware update when a run or command is refused". -->
+
+## Context
+
+This is the UI half of Jeff's decision A for 1.3.0-RC.1 regression issue 32 (2026-12-14). T-040 makes the API refuse runs, uploads, playlists, remote-control runs and direct commands with a 409 while any controller they would message reports firmware below the minimum, and it drops `SERVO_TEST` to such a controller.
+
+Without this task, each of those screens shows its generic failure ("Failed to run script" and the like). The operator isn't told which board is the problem or what to do about it. Config sync already words this case well in ModulesView: `module_view.sync_skipped_below_minimum`, "{controller}: firmware {version} is older than {minimum}, update its firmware first", with the master shown by its role. This task reuses that wording.
+
+**Needs T-040** (the wire shape below) on `develop` first.
+
+## Contract (pinned — do not change)
+
+- **T-040's 409 body**, consumed as is:
+
+  ```json
+  { "error": "firmware_below_minimum", "message": "…", "refused": [SkippedController…] }
+  ```
+
+  `SkippedController` is the existing Vue model `models/controllers/skippedController.ts` with `ConfigSyncSkipReason.FirmwareBelowMinimum`.
+- **The i18n key** `module_view.sync_skipped_below_minimum` and its text stay unchanged. So does ModulesView's sync toast behaviour.
+- **The WS `LocationStatus` field `firmwareCompatible`** stays unchanged (it's already sent per controller).
+- **The return shapes** of `scriptsStore.runScript` / `uploadScript` and `playlistsStore.runPlaylist` (`{ success, error, … }`) gain at most an optional `refused` field. Existing fields keep their meaning.
+
+## Task
+
+1. **Shared helper.** Add one helper, next to `refusedUploadProblems` (a local function in `stores/scripts.ts`) or in `utils/`, that reads an axios error and returns its `refused` list only when the status is 409 and `error === 'firmware_below_minimum'`, else `[]`. Move ModulesView's skip-message formatter (`skippedMessage`), which shows the master by its role, into the same shared module so both callers word it identically. ModulesView keeps its behaviour.
+2. **Toasts at every caller of a gated endpoint.** Show one warning toast per refused controller, using that formatter, instead of the generic failure toast:
+   - `ScriptsView` Run and Upload;
+   - `AstrosScriptTestModal` Upload and Run;
+   - `PlaylistsView` Play;
+   - `MobileRemoteView`, through `useRemoteCommands`;
+   - `ScripterView`'s channel Test (`SCRIPTS_TEST_CHANNEL`).
+3. **Servo test.** In `AstrosServoTestModal`, when the channel's controller reports `firmwareCompatible: false`:
+   - the **Enable Test** button is disabled, with a tooltip whose text uses the same formatter;
+   - the slider and the number input stay disabled.
+
+   This follows the firmware-lock pattern (d.7 § 3), including a reason exposed to screen readers (not only in a CSS `data-tip`).
+4. **Unit tests** for the helper, for each store's mapping, and for the modal's disabled state.
+5. **QA plan.** Add the UI half to `.docs/qa/firmware-version-gating.md`, the same cases T-040 adds: the toasts each screen shows, and servo test disabled.
+
+## Acceptance criteria
+
+- [ ] A 409 `firmware_below_minimum` shows one warning toast per refused controller on each of these, and not the generic failure toast:
+  - [ ] Scripts page Run;
+  - [ ] Scripts page Upload;
+  - [ ] Script Test modal Upload and Run;
+  - [ ] Playlists Play;
+  - [ ] the mobile remote;
+  - [ ] the scripter's channel Test.
+- [ ] The toast text equals ModulesView's sync text for the same controller, with the master shown by its role.
+- [ ] Any other failure on those screens behaves as before.
+- [ ] Servo test on a channel whose controller reports `firmwareCompatible: false`:
+  - [ ] Enable Test is disabled;
+  - [ ] the reason is in the tooltip and reachable by a screen reader;
+  - [ ] no `SERVO_TEST` frame is sent.
+- [ ] ModulesView's sync toasts are unchanged, and its existing tests still pass.
+- [ ] `firmware-version-gating.md` has the UI cases.
+- [ ] Bench, human-gated with T-040 at the RC.2 regression: each screen's toast names the padawan, and servo test on a core channel can't be enabled.
+
+## Out of scope
+
+- **The API gate:** T-040.
+- **Disabling Run, Upload or Play ahead of time** while a controller is incompatible. The server refuses, and the toast explains. A pre-check is a separate UX decision.
+- **New wording.** This task reuses the sync key; a separate "can't run" text would be a copy decision for Jeff.
+- **Release notes** (decision B): `PLAN.md` § 1.3.0 RC.2 fixes.
+
+## Verification
+
+- `cd astros_vue && npm run test:unit -- --run` green (new and existing specs, including `stores/__tests__/scripts.spec.ts` and ModulesView's), and `npm run build` green.
+- Mutation: map the 409 to the generic path in one store and confirm its spec fails.
+- Bench, with T-040 at the RC.2 regression:
+  1. With the padawan on 1.2.2, use each screen from the acceptance list.
+  2. Each shows "Ashoka: firmware 1.2.2 is older than 1.3.0, update its firmware first" (or the master's role name, if the master is the low board).
+  3. Servo test on a core channel can't be enabled.
+
+## Implementation checklist
+
+<!-- Added when work starts. -->
