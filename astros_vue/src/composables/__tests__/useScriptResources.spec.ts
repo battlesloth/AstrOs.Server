@@ -132,6 +132,8 @@ function scriptWith(scriptChannels: ScriptChannel[]): Script {
     playlistCount: 0,
     deploymentStatus: {},
     scriptChannels,
+    // as the API sends it
+    needsRepair: scriptChannels.some((ch) => ch.channelState !== ScriptChannelState.Ok),
   };
 }
 

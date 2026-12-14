@@ -44,14 +44,16 @@ function makeMockRepo(
   callLimit = 1000,
 ): PlaylistRepository {
   let callCount = 0;
+  // Only getStoredPlaylist: playback never works out needsRepair (T-038), so
+  // a nested track loaded with getPlaylist fails these tests.
   return {
-    getPlaylist: vi.fn(async (id: string) => {
+    getStoredPlaylist: vi.fn(async (id: string) => {
       callCount += 1;
       if (callCount > callLimit) {
         // Test safety net: prevents infinite recursion from hanging vitest
         // if the production code fails to detect a cycle.
         throw new Error(
-          `Test safety: getPlaylist called more than ${callLimit} times (likely infinite recursion in playlist converter)`,
+          `Test safety: getStoredPlaylist called more than ${callLimit} times (likely infinite recursion in playlist converter)`,
         );
       }
       return playlists.get(id) ?? null;
@@ -412,7 +414,7 @@ describe('Playlist Converter', () => {
   });
 
   it('should skip nested playlist track if not found in DB', async () => {
-    const repo = makeMockRepo(); // empty — getPlaylist returns null
+    const repo = makeMockRepo(); // empty — getStoredPlaylist returns null
 
     const playlist: Playlist = {
       id: 'p1',

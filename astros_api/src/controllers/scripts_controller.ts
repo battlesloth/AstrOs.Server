@@ -56,10 +56,12 @@ async function getAllScriptNames(db: Kysely<Database>, req: any, res: any, next:
     const repo = new ScriptRepository(db);
 
     const scripts = await repo.getScripts();
+    // needsRepair: the playlist editor marks a track whose script needs it
     const scriptNames = scripts.map((s) => ({
       id: s.id,
       scriptName: s.scriptName,
       description: s.description,
+      needsRepair: s.needsRepair,
     }));
 
     res.status(200);

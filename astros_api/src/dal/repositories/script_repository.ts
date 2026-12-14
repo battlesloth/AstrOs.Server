@@ -16,6 +16,7 @@ import {
   MaestroChannel,
   isLocationName,
   ScriptValidationError,
+  ScriptChannelState,
 } from 'src/models/index.js';
 import { logger } from 'src/logger.js';
 import { Guid } from 'guid-typescript';
@@ -142,6 +143,8 @@ export class ScriptRepository {
       playlistCount: 0,
       deploymentStatus: {},
       scriptChannels: [],
+      // the copy has the source's channels
+      needsRepair: script.needsRepair,
     };
 
     return result;
@@ -189,6 +192,7 @@ export class ScriptRepository {
         playlistCount: scr.playlist_count ?? 0,
         deploymentStatus: {},
         scriptChannels: [],
+        needsRepair: false,
       } as Script;
     });
 
@@ -223,6 +227,61 @@ export class ScriptRepository {
           value: UploadStatus.uploaded,
         };
         scr.deploymentStatus[dep.location_name] = status;
+      }
+    }
+
+    const needingRepair = await this.getScriptIdsNeedingRepair();
+    for (const scr of result) {
+      scr.needsRepair = needingRepair.has(scr.id);
+    }
+
+    return result;
+  }
+
+  /**
+   * The ids of the enabled scripts that need repair (T-038): those with a
+   * script channel whose channel, as stored now, has a scriptChannelState
+   * other than Ok, the rule that opens the scripter's repair wizard. With
+   * scriptIds, only those scripts are asked about (an empty list asks about
+   * none); without, every enabled script.
+   *
+   * One channel read per script channel, stopping at a script's first broken
+   * one. That is acceptable at droid scale (tens of scripts, a few channels
+   * each), and the Scripts and Playlists pages run it on every load: call it
+   * once per request, never once per script or per track.
+   */
+  async getScriptIdsNeedingRepair(scriptIds?: readonly string[]): Promise<Set<string>> {
+    const result = new Set<string>();
+    if (scriptIds !== undefined && scriptIds.length === 0) {
+      return result;
+    }
+
+    let query = this.db
+      .selectFrom('script_channels')
+      .innerJoin('scripts', 'scripts.id', 'script_channels.script_id')
+      .select([
+        'script_channels.script_id',
+        'script_channels.channel_type',
+        'script_channels.module_channel_type',
+        'script_channels.module_channel_id',
+      ])
+      .where('scripts.enabled', '=', 1);
+    if (scriptIds !== undefined) {
+      query = query.where('script_channels.script_id', 'in', [...scriptIds]);
+    }
+    const rows = await query.execute().catch((err) => {
+      logger.error({ err }, 'ScriptRepository.getScriptIdsNeedingRepair');
+      throw err;
+    });
+
+    for (const row of rows) {
+      if (result.has(row.script_id)) continue;
+      const moduleChannel = await this.readModuleChannelIfPresent(
+        row.module_channel_type,
+        row.module_channel_id,
+      );
+      if (scriptChannelState(row.channel_type, moduleChannel) !== ScriptChannelState.Ok) {
+        result.add(row.script_id);
       }
     }
 
@@ -276,6 +335,7 @@ export class ScriptRepository {
       playlistCount: 0,
       deploymentStatus: {},
       scriptChannels: [],
+      needsRepair: false,
     };
 
     const deployments = await this.db
@@ -308,6 +368,9 @@ export class ScriptRepository {
     }
 
     result.scriptChannels = await this.readScriptChannels(id, allowMissing);
+    result.needsRepair = result.scriptChannels.some(
+      (ch) => ch.channelState !== ScriptChannelState.Ok,
+    );
 
     // Must run after readScriptChannels — calculateLengthDS reads the events.
     // Defensive: upsertScript always stores a valid value and migration_8

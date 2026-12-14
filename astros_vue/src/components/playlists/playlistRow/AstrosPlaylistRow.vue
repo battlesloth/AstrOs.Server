@@ -1,9 +1,14 @@
 <script lang="ts" setup>
+import AstrosScriptRepairBadge from '@/components/scripts/scriptRepairBadge/AstrosScriptRepairBadge.vue';
+
 const props = defineProps<{
   playlist: {
     id: string;
     playlistName: string;
     description: string;
+    // T-038: it plays a script that needs repair, directly or nested. Play
+    // stays enabled; remote triggers are in the PLAN.md Backlog.
+    needsRepair: boolean;
   };
 }>();
 
@@ -22,7 +27,14 @@ defineEmits<{
       class="min-w-[30ch] max-w-0 cursor-pointer"
       @click="$emit('edit', props.playlist.id)"
     >
-      <div class="text-lg truncate">{{ props.playlist.playlistName }}</div>
+      <div class="flex items-center gap-2">
+        <div class="text-lg truncate min-w-0">{{ props.playlist.playlistName }}</div>
+        <AstrosScriptRepairBadge
+          v-if="props.playlist.needsRepair"
+          data-testid="playlist-repair-badge"
+          :label="$t('playlists.needs_repair')"
+        />
+      </div>
     </td>
 
     <!-- Description -->

@@ -1,15 +1,68 @@
 import { Kysely } from 'kysely';
 import { Database } from 'src/dal/types.js';
-import { Playlist, PlaylistSettings } from 'src/models/playlists/playlist.js';
+import { Playlist, PlaylistSettings, StoredPlaylist } from 'src/models/playlists/playlist.js';
 import { logger } from 'src/logger.js';
 import { TrackType } from 'src/models/playlists/trackType.js';
 import { v4 as uuid } from 'uuid';
 import { PlaylistType } from 'src/models/playlists/playlistType.js';
 import { generateShortId } from 'src/utility/short_id.js';
 import { PlaylistCycleError } from 'src/models/playlists/playlist_cycle_error.js';
+import { ScriptRepository } from 'src/dal/repositories/script_repository.js';
+
+// Each enabled playlist's tracks, keyed by playlist id.
+type TrackGraph = Map<string, Array<{ trackType: string; trackId: string }>>;
 
 export class PlaylistRepository {
   constructor(private db: Kysely<Database>) {}
+
+  /**
+   * Which of the given playlists need repair (T-038): those that play a
+   * script whose needsRepair is true, through a Script track of their own or
+   * one in a playlist a Playlist track names, at any depth. One track query
+   * and one getScriptIdsNeedingRepair call, whatever the number of playlists:
+   * only the loads that return the flag to the pages run it.
+   */
+  private async playlistsNeedingRepair(playlistIds: readonly string[]): Promise<Set<string>> {
+    const graph = await this.loadTrackGraph();
+    const reached = playlistIds.map((id) => ({ id, scriptIds: reachableScriptIds(graph, id) }));
+    const scriptIds = new Set(reached.flatMap((r) => [...r.scriptIds]));
+    const needingRepair = await new ScriptRepository(this.db).getScriptIdsNeedingRepair([
+      ...scriptIds,
+    ]);
+
+    return new Set(
+      reached
+        .filter((r) => [...r.scriptIds].some((scriptId) => needingRepair.has(scriptId)))
+        .map((r) => r.id),
+    );
+  }
+
+  // A deleted playlist is left out, so a Playlist track naming one adds
+  // nothing, as at playback (the converter skips it).
+  private async loadTrackGraph(): Promise<TrackGraph> {
+    const rows = await this.db
+      .selectFrom('playlist_tracks')
+      .innerJoin('playlists', 'playlists.id', 'playlist_tracks.playlist_id')
+      .select([
+        'playlist_tracks.playlist_id',
+        'playlist_tracks.track_type',
+        'playlist_tracks.track_id',
+      ])
+      .where('playlists.enabled', '=', 1)
+      .execute()
+      .catch((err) => {
+        logger.error({ err }, 'PlaylistRepository.loadTrackGraph');
+        throw err;
+      });
+
+    const graph: TrackGraph = new Map();
+    for (const row of rows) {
+      const tracks = graph.get(row.playlist_id) ?? [];
+      tracks.push({ trackType: row.track_type, trackId: row.track_id });
+      graph.set(row.playlist_id, tracks);
+    }
+    return graph;
+  }
 
   /**
    * Walks the playlist reference graph starting from each top-level
@@ -61,7 +114,7 @@ export class PlaylistRepository {
     if (visited.has(fromId)) return false;
     visited.add(fromId);
 
-    const playlist = await this.getPlaylist(fromId);
+    const playlist = await this.getStoredPlaylist(fromId);
     if (!playlist) return false;
 
     for (const track of playlist.tracks) {
@@ -179,6 +232,8 @@ export class PlaylistRepository {
         throw err;
       });
 
+    const needingRepair = await this.playlistsNeedingRepair(results.map((r) => r.id));
+
     return results.map((result) => ({
       id: result.id,
       playlistName: result.playlist_name,
@@ -186,10 +241,31 @@ export class PlaylistRepository {
       playlistType: result.playlist_type as PlaylistType,
       settings: JSON.parse(result.settings) as PlaylistSettings,
       tracks: [], // Tracks are not included in this query
+      needsRepair: needingRepair.has(result.id),
     }));
   }
 
+  /**
+   * The playlist with its tracks and needsRepair (T-038), for the playlist
+   * editor and Copy. Working the flag out reads every channel of every script
+   * the playlist reaches: the cycle check and playback, which never read it,
+   * load with getStoredPlaylist.
+   */
   async getPlaylist(id: string): Promise<Playlist | null> {
+    const stored = await this.getStoredPlaylist(id);
+    if (!stored) {
+      return null;
+    }
+    return { ...stored, needsRepair: (await this.playlistsNeedingRepair([id])).has(id) };
+  }
+
+  /**
+   * The playlist with its tracks, as stored, without needsRepair; null if it
+   * is missing or deleted. Reads no channel, so the cycle check on save and
+   * playback (the converter, runPlaylist and the remote triggers) neither pay
+   * for the flag nor fail on a channel read.
+   */
+  async getStoredPlaylist(id: string): Promise<StoredPlaylist | null> {
     const result = await this.db
       .selectFrom('playlists')
       .selectAll()
@@ -271,4 +347,25 @@ export class PlaylistRepository {
 
     return true;
   }
+}
+
+// The ids of the scripts a playlist plays: its Script tracks', and those of
+// every playlist its Playlist tracks reach. visited ends a cycle already
+// stored (save refuses a new one).
+function reachableScriptIds(graph: TrackGraph, playlistId: string): Set<string> {
+  const scriptIds = new Set<string>();
+  const visited = new Set<string>();
+  const pending = [playlistId];
+  for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
+    if (visited.has(id)) continue;
+    visited.add(id);
+    for (const track of graph.get(id) ?? []) {
+      if (track.trackType === TrackType.Script) {
+        scriptIds.add(track.trackId);
+      } else if (track.trackType === TrackType.Playlist) {
+        pending.push(track.trackId);
+      }
+    }
+  }
+  return scriptIds;
 }

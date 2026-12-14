@@ -12,6 +12,7 @@ export const mockScripts: Script[] = [
     playlistCount: 0,
     deploymentStatus: {},
     scriptChannels: [],
+    needsRepair: false,
   },
   {
     id: '2',
@@ -22,6 +23,7 @@ export const mockScripts: Script[] = [
     playlistCount: 0,
     deploymentStatus: {},
     scriptChannels: [],
+    needsRepair: false,
   },
   {
     id: '3',
@@ -32,6 +34,7 @@ export const mockScripts: Script[] = [
     playlistCount: 0,
     deploymentStatus: {},
     scriptChannels: [],
+    needsRepair: false,
   },
   {
     id: '4',
@@ -42,6 +45,7 @@ export const mockScripts: Script[] = [
     playlistCount: 0,
     deploymentStatus: {},
     scriptChannels: [],
+    needsRepair: false,
   },
   {
     id: '5',
@@ -52,6 +56,7 @@ export const mockScripts: Script[] = [
     playlistCount: 0,
     deploymentStatus: {},
     scriptChannels: [],
+    needsRepair: false,
   },
 ];
 
@@ -64,6 +69,7 @@ export const mockPlaylists = [
     playlistType: PlaylistType.Sequential,
     tracks: [],
     settings: { repeat: false, repeatCount: 0, randomDelay: false, delayMin: 0, delayMax: 0 },
+    needsRepair: false,
   },
   {
     id: 'p_2',
@@ -72,6 +78,7 @@ export const mockPlaylists = [
     playlistType: PlaylistType.ShuffleWithDelayAndRepeat,
     tracks: [],
     settings: { repeat: true, repeatCount: 0, randomDelay: true, delayMin: 5, delayMax: 15 },
+    needsRepair: false,
   },
   {
     id: 'p_3',
@@ -80,16 +87,17 @@ export const mockPlaylists = [
     playlistType: PlaylistType.Sequential,
     tracks: [],
     settings: { repeat: false, repeatCount: 0, randomDelay: false, delayMin: 0, delayMax: 0 },
+    needsRepair: false,
   },
 ];
 
 // Mock scripts used by playlists store
 export const mockScriptNames = [
-  { id: '1', scriptName: 'Open Dome' },
-  { id: '2', scriptName: 'Close Dome' },
-  { id: '3', scriptName: 'Start Tracking' },
-  { id: '4', scriptName: 'Stop Tracking' },
-  { id: '5', scriptName: 'Emergency Stop' },
+  { id: '1', scriptName: 'Open Dome', needsRepair: false },
+  { id: '2', scriptName: 'Close Dome', needsRepair: false },
+  { id: '3', scriptName: 'Start Tracking', needsRepair: false },
+  { id: '4', scriptName: 'Stop Tracking', needsRepair: false },
+  { id: '5', scriptName: 'Emergency Stop', needsRepair: false },
 ];
 
 // Mock remote control configurations

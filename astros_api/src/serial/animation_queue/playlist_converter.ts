@@ -1,4 +1,4 @@
-import { Playlist } from 'src/models/playlists/playlist.js';
+import { StoredPlaylist } from 'src/models/playlists/playlist.js';
 import { PlaylistTrack } from 'src/models/playlists/playlistTrack.js';
 import { TrackType } from 'src/models/playlists/trackType.js';
 import { PlaylistRepository } from 'src/dal/repositories/playlist_repository.js';
@@ -97,7 +97,9 @@ async function flattenPlaylistTrack(
     });
   }
 
-  const nestedPlaylist = await playlistRepo.getPlaylist(track.trackId);
+  // getStoredPlaylist, not getPlaylist: playback doesn't read needsRepair,
+  // and working it out reads every channel the nested playlist reaches.
+  const nestedPlaylist = await playlistRepo.getStoredPlaylist(track.trackId);
 
   if (!nestedPlaylist) {
     logger.warn(`Nested playlist ${track.trackId} not found, skipping track`);
@@ -135,7 +137,7 @@ async function flattenPlaylistTrack(
 }
 
 export async function convertPlaylistToQueueItem(
-  playlist: Playlist,
+  playlist: StoredPlaylist,
   playlistRepo: PlaylistRepository,
   scriptDurations: Map<string, number>,
   locations: Array<ControllerLocation>,

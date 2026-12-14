@@ -149,6 +149,8 @@ function script(channels: ScriptChannel[]): Script {
     scriptChannels: channels,
     durationDS: 10,
     playlistCount: 0,
+    // as the API sends it
+    needsRepair: channels.some((ch) => ch.channelState !== ScriptChannelState.Ok),
   };
 }
 

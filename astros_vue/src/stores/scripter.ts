@@ -97,6 +97,7 @@ export const useScripterStore = defineStore('scripter', () => {
         scriptChannels: [],
         durationDS: 0,
         playlistCount: 0,
+        needsRepair: false,
       };
 
       script.value = newScript;

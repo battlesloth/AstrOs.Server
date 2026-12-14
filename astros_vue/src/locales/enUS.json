@@ -571,6 +571,10 @@
     "change_password_success": "Password updated.",
     "change_password_error": "Error changing password. Check logs."
   },
+  "scripts": {
+    "needs_repair": "Needs repair",
+    "needs_repair_hint": "Open the script to fix its channels"
+  },
   "scripts_view": {
     "title": "Scripts",
     "new": "New",
@@ -593,6 +597,9 @@
     "upload_refused_event": "Script not uploaded: {count} event(s) are incomplete. Open the script to fix them",
     "upload_refused_repair": "Script not uploaded: {count} channel(s) were deleted or changed type. Open the script to fix it",
     "upload_refused_failed": "Script not uploaded: it couldn't be prepared. Check the server log"
+  },
+  "playlists": {
+    "needs_repair": "A script needs repair"
   },
   "playlists_view": {
     "title": "Playlists",

@@ -50,6 +50,7 @@ function makeScript(deploymentStatus: Script['deploymentStatus']): Script {
     lastSaved: PRIOR_DEPLOY_DATE,
     durationDS: 8,
     playlistCount: 0,
+    needsRepair: false,
     deploymentStatus,
     scriptChannels: [],
   };

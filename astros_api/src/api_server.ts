@@ -1427,7 +1427,9 @@ export class ApiServer {
     const scriptRepo = new ScriptRepository(this.db);
 
     try {
-      const playlist = await playlistRepo.getPlaylist(id);
+      // Playback doesn't read needsRepair (T-038), and working it out reads
+      // every channel the playlist reaches, so a remote button doesn't pay for it.
+      const playlist = await playlistRepo.getStoredPlaylist(id);
 
       if (!playlist) {
         res.status(404);

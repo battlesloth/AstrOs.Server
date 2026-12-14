@@ -36,6 +36,7 @@ export const usePlaylistsStore = defineStore('playlists', () => {
           delayMin: 0,
           delayMax: 0,
         },
+        needsRepair: false,
       };
     } catch (error) {
       console.error('Failed to create new playlist:', error);

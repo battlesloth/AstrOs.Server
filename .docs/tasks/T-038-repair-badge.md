@@ -68,36 +68,38 @@
 
 API, test-first (`astros_api/`):
 
-- [ ] `Script.needsRepair` on the model. `loadScript` (both loads) sets it from its channels: any `channelState` other than `ok`. `copyScript`'s result takes its source's value: Copy loads with the strict `getScript`, so a disabled or type-changed lane is copied with the script.
-- [ ] `ScriptRepository.getScriptIdsNeedingRepair(scriptIds?)`:
+- [x] `Script.needsRepair` on the model. `loadScript` (both loads) sets it from its channels: any `channelState` other than `ok`. `copyScript`'s result takes its source's value: Copy loads with the strict `getScript`, so a disabled or type-changed lane is copied with the script.
+- [x] `ScriptRepository.getScriptIdsNeedingRepair(scriptIds?)`:
   - Reads the enabled scripts' channel rows in one query, all of them or only the given ids.
   - Reads each row's channel with `readModuleChannelIfPresent`, one query per script channel, and judges it with `scriptChannelState`. A comment says one query per script channel is acceptable at droid scale.
   - `getScripts` sets `needsRepair` from it.
-- [ ] `GET /api/scripts/all-names` (the playlist editor's track picker) adds `needsRepair` to each entry.
-- [ ] `Playlist.needsRepair` on the model. `PlaylistRepository`:
+- [x] `GET /api/scripts/all-names` (the playlist editor's track picker) adds `needsRepair` to each entry.
+- [x] `Playlist.needsRepair` on the model. `PlaylistRepository`:
   - Reads the enabled playlists' tracks in one query.
   - Walks each playlist's Script tracks, and its nested Playlist tracks through that graph, to the scripts it reaches. A visited set ends a cycle already stored; a nested playlist that was deleted adds nothing, as at playback.
   - Asks `getScriptIdsNeedingRepair` about those scripts. `getAllPlaylists` and `getPlaylist` set the field; `copyPlaylist`'s result keeps it.
-- [ ] Specs:
+- [x] Per-commit review fix: working the flag out reads every channel a playlist reaches, so only the loads that return it do it. `getStoredPlaylist(id)` (type `StoredPlaylist`, no `needsRepair`) serves the cycle check on save, the converter's nested tracks and `runPlaylist` (the remote triggers too); `getPlaylist` is it plus the flag, for the editor and Copy. `PlaylistRepository` imports `ScriptRepository` through `src/…`, the specifier its specs spy through. `runPlaylist`'s call isn't pinned by a spec: both run routes answer 503 from the serial guard under the test boot.
+- [x] Specs (`script_repository.needs_repair.test.ts`, `playlist_repository.needs_repair.test.ts`, `scripts_controller.test.ts`, `playlist_converter.test.ts`):
   - Each of `disabled`, `missing` and `typeChanged` flags the script, from `getScripts`, `getScript` (where it loads) and `getScriptAllowingMissing`; `ok` doesn't.
   - A request's `needsRepair: true` isn't stored.
   - A playlist is flagged for a direct, a nested and a two-deep flagged script. It isn't flagged for an `ok` script, a Wait track or a deleted nested playlist, and a stored cycle still ends.
-  - Mutation: count only `missing`.
-- [ ] Fixtures: `needsRepair` wherever the compiler asks for it.
-- [ ] Each missing channel's reader logs at error level (PLAN.md Backlog, "The tolerant load logs an error for every missing channel"). Since T-038, every Scripts and Playlists page load does too. Note it in that item; the fix stays out of scope.
+  - Mutation: count only `missing` (at both sites): 14 specs fail. Not following nested tracks: 5 fail. No `visited` guard: the suite hangs (the walk never yields), so a stored cycle can't pass silently.
+- [x] Fixtures: the API's `tsc` excludes specs, so only the five production sites needed the field.
+- [x] Each missing channel's reader logs at error level (PLAN.md Backlog, "The tolerant load logs an error for every missing channel"). Since T-038, every Scripts and Playlists page load does too. Noted in that item; the fix stays out of scope.
 
 Vue, with component specs (`astros_vue/`):
 
-- [ ] `Script.needsRepair`, `Playlist.needsRepair`, `ScriptData.needsRepair`. A new script or playlist starts `false`; mocks and fixtures get the field.
-- [ ] `enUS.json`: `scripts.needs_repair`, `scripts.needs_repair_hint`, `playlists.needs_repair`.
-- [ ] `AstrosScriptRow`: the badge (its text, with the hint as its `title`) beside the name. Run is disabled with the hint as its `title`; Upload, Edit, Copy and Delete are unchanged.
-- [ ] `AstrosPlaylistRow` (the Playlists page's rows): the playlist badge.
-- [ ] `AstrosPlaylistTrack` (the editor's tracks): a Script track whose script needs repair, by the store's `scripts`, shows the script badge's text.
-- [ ] Stories updated.
+- [x] `Script.needsRepair`, `Playlist.needsRepair`, `ScriptData.needsRepair`. A new script or playlist starts `false`; mocks and fixtures get the field (the repair specs' fixtures work it out from their channels, as the API does).
+- [x] `enUS.json`: `scripts.needs_repair`, `scripts.needs_repair_hint`, `playlists.needs_repair`.
+- [x] One `AstrosScriptRepairBadge` (`components/scripts/scriptRepairBadge/`): `badge-warning` with the `io-warning` icon and its text, so the three places stay in step.
+- [x] `AstrosScriptRow`: the badge (its text, with the hint as its `title`) beside the name, which truncates before it. Run is disabled with the hint as its `title`. A disabled DaisyUI button takes no pointer events, so a `tooltip` wrapper shows the hint on hover, as in `AstrosWriteButton`. Upload, Edit, Copy and Delete are unchanged.
+- [x] `AstrosPlaylistRow` (the Playlists page's rows): the playlist badge.
+- [x] `AstrosPlaylistTrack` (the editor's tracks): a Script track whose script needs repair, by the store's `scripts`, shows the script badge's text.
+- [x] Stories updated: `NeedsRepair` on both rows, `ScriptNeedsRepair` on the track (the mock `Script 2` needs repair).
 
 Smoke test and QA:
 
-- [ ] `astros_smoke_test`: `npm run typecheck` (no fixture builds a `Script` or `Playlist` today).
-- [ ] `scripts-page.md`: the badge, Run disabled, Upload refused with T-037's toast, and the badge gone once repaired and saved.
-- [ ] `playlist-playback.md`: the playlist badge, and the track mark, direct and nested.
+- [x] `astros_smoke_test`: `npm run typecheck` (no fixture builds a `Script` or `Playlist` today).
+- [x] `scripts-page.md` cases 25–26: the badge, Run disabled, Upload refused with T-037's toast, the badge leading to the wizard, and the badge gone once repaired and saved. On the QA database `T-004 QA` is flagged already (its `CH 1 Relay` lane was saved as servo; the channel is digital).
+- [x] `playlist-playback.md` cases 20–22: the playlist badge, and the track mark, direct and nested.
 - [ ] Verification, then the QA walk with Jeff.
