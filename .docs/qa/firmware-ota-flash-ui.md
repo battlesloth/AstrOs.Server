@@ -106,7 +106,7 @@ Manual operator-flow QA for the `/firmware` view shipped across phase D (PRs d.1
 
 **Steps:**
 1. Start a flash.
-2. While flashing, close the tab without clicking Cancel or Done.
+2. While flashing, close the tab (the page has no Cancel during a flash; don't click Done).
 
 **Expected:**
 - The flash continues server-side (verify via server logs or by reopening `/firmware` and confirming the lock-conflict alert).
