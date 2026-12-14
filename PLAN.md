@@ -147,6 +147,9 @@ From the 1.3.0-RC.1 release regression (2026-12-14). Jeff reviews its defects on
 - [ ] T-039 — Answer 401, not a crash, when a login names an unknown user (`.docs/tasks/T-039-login-unknown-user-crash.md`, branch `feature/T-039-login-unknown-user-crash`; regression issue 17; Jeff, 2026-12-14: fix for RC.2). The login strategy's async callback throws Kysely's `NoResultError` without catching it, and the unhandled rejection exits Node. The bug is pre-existing since 1.0.2.
 - [ ] T-040 — Refuse runs and commands while a controller reports firmware below the minimum (`.docs/tasks/T-040-gate-commands-below-firmware-minimum.md`, branch `feature/T-040-gate-commands-below-firmware-minimum`; regression issue 32; Jeff, 2026-12-14: option A). A board rolled back to 1.2.x can't read 1.3.0's 8-field Maestro config, and any Maestro command then drives its channel to 500 µs and holds it. The API gate answers 409 `firmware_below_minimum` for upload, run, playlist, remote control and direct command, and drops `SERVO_TEST`. Panic, Format SD and flash are never gated.
 - [ ] T-041 — Tell the operator which controller needs a firmware update when a run or command is refused (`.docs/tasks/T-041-firmware-refusal-messages.md`, branch `feature/T-041-firmware-refusal-messages`; regression issue 32, the UI half of option A) — needs T-040. It shows one toast per refused controller, reusing the sync gate's text, and disables servo test for an incompatible controller.
+- [ ] T-042 — Make firmware upload work in the container (`.docs/tasks/T-042-firmware-upload-in-container.md`, branch `feature/T-042-firmware-upload-in-container`; regression issues 5 and 6; Jeff, 2026-12-14: fix for RC.2). Upload-source flashing has never worked in the container (since 1.0.2):
+  - nginx's 1 MB default body limit returns an HTML 413; the fix is `client_max_body_size 64m`.
+  - The store's rename from the overlay `/tmp` into the bind-mounted data dir fails with EXDEV; the fix is to stage under `<rootDir>/staging/` and sweep it at startup.
 - [ ] ESP v1.3.0 release notes: the rollback paragraph (regression issue 32; Jeff, 2026-12-14: option B). Draft:
   > **Rolling back to 1.2.x.** Firmware 1.2.x can't read the Maestro channel settings 1.3.0 saves, because each channel gained a release time. A board rolled back to 1.2.x boots with its Maestro channels unconfigured, and any Maestro command would drive the channel to 500 µs and hold it there. The 1.3.0 server refuses config sync, script upload and run, playlists, Test and servo test while any controller reports firmware older than 1.3.0. To roll back, roll the server back too (to the release before 1.3.0) and sync before running anything, or update the board to 1.3.0 again.
 
@@ -165,6 +168,10 @@ Captured 2026-12-02 (Jeff: "capture it now, but I need to get 1.3.0 out"). Nothi
   - Bench: Jeff's Kangaroo; a USB-serial adapter on its UART shows the text the ESP sends (`1,start`, `1,home`, `1,s500`, `1,p1000 s200`).
 
 ## Backlog (unscheduled candidates)
+
+From the 1.3.0-RC.1 release regression (2026-12-14):
+
+- **Panic Stop in degraded read-only mode reaches no controller** (regression issue 18; Jeff, 2026-12-14: Backlog, likely never: "No one should be running scripts when they update the server"). In `STARTUP_OPEN_FAILED` mode, `panicStop()` throws in `loadLocations()` on the empty fallback DB before posting PANIC_STOP, and answers 500. The fix, if ever wanted: fall back to the master's sentinel address plus every MAC that sent a POLL_ACK this session. Pre-existing since `4eea155f` (2026-04-25).
 
 From the scripter repair wizard's seam session (2026-12-11):
 
