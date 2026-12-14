@@ -35,8 +35,8 @@ A second client session needs to hold the lock. The easiest reproduction without
 |---|--------|----------|
 | 1.1 | In Session B (window 2), navigate to `/scripts`. | Lock banner appears at top of layout. "View progress" CTA visible. No flash of unlocked UI. |
 | 1.2 | In Session B, do a **hard refresh** (Cmd+Shift+R / Ctrl+F5) on `/scripts`. | Lock banner present from first paint. No window where banner is missing then appears. |
-| 1.3 | In Session B, deep-link directly to `/firmware` (paste URL in address bar). | Source strip is in the lock-suppressed state from first paint (GitHub picker disabled, file input disabled). NOT interactive even for ~1 second. |
-| 1.4 | DevTools → Network tab → reload Session B. Observe the request to `/api/firmware/lock-state`. | Returns 200 with body `{ locked: true, owner: "flashJob:...", since: "2026-..." }`. Fires on the same `onMounted` tick as `/api/system/status`. |
+| 1.3 | In Session B, deep-link directly to `/firmware` (paste URL in address bar). | The lock-conflict alert ("Firmware update in progress") shows from first paint, and the source strip, Topology and Controllers panel are **not rendered** (hidden, not disabled; see `firmware-ota-flash-ui.md` case 5). There's no moment, even ~1 second, where the strip shows. |
+| 1.4 | DevTools → Network tab → reload Session B. Observe the request to `/api/firmware/lock-state`. | Returns 200 with body `{ locked: true, owner: "<job id, a bare UUID>", since: "2026-..." }` (the orchestrator acquires the lock with the job id, with no `flashJob:` prefix). Fires on the same `onMounted` tick as `/api/system/status`. |
 | 1.5 | In Session A, wait for the flash to finish (or DELETE `/api/firmware/flash` to abort). In Session B, refresh. | Lock banner gone, source strip interactive. `/api/firmware/lock-state` returns `{ locked: false, owner: null, since: null }`. |
 
 ### Edge case

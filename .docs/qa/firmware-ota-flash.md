@@ -78,12 +78,14 @@ Two follow-ups from the Task 13 review (`110e7d9`):
 
 `POST /api/firmware/flash` body:
 ```json
-{ "source": { "kind": "github", "version": "1.4.0" } }
+{ "source": { "kind": "github", "version": "1.4.0" }, "controllers": ["<MAC>", "..."] }
 ```
 or
 ```json
-{ "source": { "kind": "upload" } }
+{ "source": { "kind": "upload" }, "controllers": ["<MAC>", "..."] }
 ```
+
+`controllers` is required. It holds the MACs of the controllers to flash, as the Firmware page sends them; copy them from a UI flash's request in the Network tab. A body without it answers 400 `invalid_body`, and a location id instead of a MAC answers `controllers_unknown`. (Regression 1.3.0-RC.1, issue 30: every `curl` below lacked it.)
 
 `POST` success → 200 with `{ jobId, transferId, source, targets }`.
 
@@ -119,7 +121,7 @@ the same path deterministically once c.6c.2 lands.
    curl -s -X POST http://localhost:3000/api/firmware/flash \
      -H "Authorization: Bearer $TOKEN" \
      -H 'Content-Type: application/json' \
-     -d '{"source":{"kind":"github","version":"1.4.0"}}' | jq
+     -d '{"source":{"kind":"github","version":"1.4.0"},"controllers":["<MAC>"]}' | jq
    ```
 4. **Pass:** HTTP 200 with body `{ jobId, transferId, source: { kind: 'github', version: '1.4.0', sha256, sizeBytes, displayName }, targets: [<controllerIds>] }`.
 5. **Pass:** WS frames in order:
@@ -151,7 +153,7 @@ controller-variant binary. Otherwise same as case 1.
    curl -s -X POST http://localhost:3000/api/firmware/flash \
      -H "Authorization: Bearer $TOKEN" \
      -H 'Content-Type: application/json' \
-     -d '{"source":{"kind":"upload"}}' | jq
+     -d '{"source":{"kind":"upload"},"controllers":["<MAC>"]}' | jq
    ```
 3. **Pass:** HTTP 200 with body shaped as case 1 except `source.kind === 'upload'`
    and `source.displayName` matches the uploaded file's `originalFilename`.
@@ -200,7 +202,10 @@ several seconds.
    - `lockStateChanged` with `locked === false`.
 5. **Pass:** the AbortController fires on the streamer; streamer rejects with
    `TransferError 'aborted'`; orchestrator routes through error path B.
-6. **Pass:** subsequent POST flash succeeds (lock was cleanly released).
+6. **Pass:** a POST flash made **at least 10 s after the cancel** succeeds (the lock was cleanly released).
+   - The OTA protocol has no abort frame, so the master holds the half-open transfer until its 10 s OTA watchdog.
+   - A POST inside that window fails with `begin_rejected: master rejected transfer: status=busy`, and the location badges go grey for about 8 s while the master skips polls.
+   - That is expected, not a failure of this case: regression 1.3.0-RC.1 issue 29, in the `PLAN.md` Backlog.
 7. **Fail:** HTTP 423 (writeGuard mis-blocked the cancel — the
    `ALLOWED_DURING_FLASH` carve-out regressed); job continues despite the cancel;
    lock not released; subsequent POST returns 409.
@@ -242,6 +247,7 @@ new client time to connect mid-flight.
 3. **Pass:** the new client receives, on connect, in order:
    - `systemStatus` (existing initial-send).
    - `lockStateChanged` with `locked === true` (existing initial-send).
+   - `panicState` (type 17), the late-join panic snapshot, sent on every connect.
    - `flashJobStarted` with the current `FlashJobState` snapshot — controllers
      reflecting the in-flight stages and `bytesSent` values applied to date.
 4. **Pass:** subsequent live events (`flashControllerUpdate`, `flashJobDone`, etc.)
@@ -266,7 +272,7 @@ release service are queried).
    curl -s -X POST http://localhost:3000/api/firmware/flash \
      -H "Authorization: Bearer $TOKEN" \
      -H 'Content-Type: application/json' \
-     -d '{"source":{"kind":"github","version":"99.99.99"}}' | jq
+     -d '{"source":{"kind":"github","version":"99.99.99"},"controllers":["<MAC>"]}' | jq
    ```
 2. **Pass:** HTTP 400 with body `{ error: 'release_not_found', detail: '99.99.99' }`.
 3. **Pass:** WS frame `flashJobFailed` with `{ jobId, reason: 'release_not_found', detail: '99.99.99', endedAt }`.
@@ -299,7 +305,7 @@ PTY-stub harness will inject mixed-variant POLL_ACKs deterministically.
    curl -s -X POST http://localhost:3000/api/firmware/flash \
      -H "Authorization: Bearer $TOKEN" \
      -H 'Content-Type: application/json' \
-     -d '{"source":{"kind":"github","version":"1.4.0"}}' | jq
+     -d '{"source":{"kind":"github","version":"1.4.0"},"controllers":["<MAC>"]}' | jq
    ```
 3. **Pass:** HTTP 400 with body `{ error: 'variant_mismatch', detail: <list of mismatched variants> }`.
 4. **Pass:** WS frame `flashJobFailed` with `{ jobId, reason: 'variant_mismatch', detail, endedAt }`.
@@ -335,6 +341,8 @@ goes stale (won't help — the cache only writes; entries never time out in v1).
 
 ### 10. Asset not found (release lacks the controllers' variant)
 
+> **Unreachable against the real repo** (regression 1.3.0-RC.1, issue 30). Every AstrOs.ESP release the API can list ships both board variants. Unit tests cover `asset_not_found`. Run this case only against a fork (`FIRMWARE_REPO`) whose release lacks the bench's variant; otherwise mark it Skip.
+
 **Currently testable how:** real hardware. Pick a github version that exists
 in the configured `FIRMWARE_REPO` releases but does NOT publish an asset
 matching the controllers' shared variant. (Older releases of AstrOs.ESP only
@@ -348,7 +356,7 @@ of those releases reproduces this case.)
    curl -s -X POST http://localhost:3000/api/firmware/flash \
      -H "Authorization: Bearer $TOKEN" \
      -H 'Content-Type: application/json' \
-     -d '{"source":{"kind":"github","version":"1.0.0"}}' | jq
+     -d '{"source":{"kind":"github","version":"1.0.0"},"controllers":["<MAC>"]}' | jq
    ```
 3. **Pass:** HTTP 400 with body `{ error: 'asset_not_found', detail: 'metro_s3' }`.
 4. **Pass:** WS `flashJobFailed { jobId, reason: 'asset_not_found', detail: 'metro_s3', endedAt }`

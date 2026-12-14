@@ -199,6 +199,11 @@ From the 1.3.0-RC.1 release regression (2026-12-14):
   - give the name a `title`;
   - rebalance the columns;
   - give the playlist repair badge a hint, as the script and track badges have. That needs new copy, e.g. "Open the playlist to see which script needs repair" (Jeff to word it).
+- **Re-flashing within about 10 s of cancelling an upload fails, and the badges go grey** (regression issue 29; Jeff, 2026-12-14: Backlog).
+  - The OTA protocol has no abort frame, so after the server's cancel the master holds the half-open transfer until its 10 s OTA watchdog.
+  - Meanwhile it answers a new `FW_TRANSFER_BEGIN` with `busy` (`begin_rejected`, the row shows FAILED) and skips polls, so every badge goes grey for about 8 s.
+  - Planned fix, server only: hold the flash lock about 10 s after an upload-phase cancel, as the 15 s post-done hold does. Or map `status=busy` to "the master is still clearing the cancelled transfer, retry in 10 s". A protocol abort frame would be a cross-repo design task.
+  - Since c.6.
 - **Keyboard and landmark gaps found by the regression** (regression issue 11; same decision, for the a11y pass):
   - The Modules page's Body/Core/Dome headers (`role="button"`) aren't focusable or keyboard-operable.
   - Modals have duplicate "Cancel" buttons and unnamed "×" close buttons.
