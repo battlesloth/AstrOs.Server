@@ -1,8 +1,10 @@
 import { describe, it, expect, afterEach, beforeEach } from 'vitest';
+import { nextTick, reactive } from 'vue';
 import { mount, enableAutoUnmount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { createPinia, setActivePinia } from 'pinia';
 import AstrosPlaylistTrack from './AstrosPlaylistTrack.vue';
+import AstrosSearchSelect from '@/components/common/searchableSelect/AstrosSearchSelect.vue';
 import { usePlaylistsStore } from '@/stores/playlists';
 import { PlaylistType } from '@/enums/playlists/playlistType';
 import { TrackType } from '@/enums/playlists/trackType';
@@ -72,10 +74,37 @@ describe('AstrosPlaylistTrack: needs repair', () => {
     expect(mountTrack(track(TrackType.Playlist, 's-broken')).find(BADGE).exists()).toBe(false);
   });
 
-  it('follows the track when its script is changed', async () => {
+  it('follows the track when the editor swaps it for another', async () => {
     const wrapper = mountTrack(track(TrackType.Script, 's-ok'));
 
     await wrapper.setProps({ track: track(TrackType.Script, 's-broken') });
+
+    expect(wrapper.find(BADGE).exists()).toBe(true);
+  });
+
+  // The editor's picker writes trackId into the reactive track in place.
+  it('follows the picker when its script is changed', async () => {
+    const value = reactive(track(TrackType.Script, 's-ok'));
+    const wrapper = mountTrack(value);
+
+    wrapper.getComponent(AstrosSearchSelect).vm.$emit('update:modelValue', 's-broken');
+    await nextTick();
+
+    expect(value.trackId).toBe('s-broken');
+    expect(wrapper.find(BADGE).exists()).toBe(true);
+  });
+
+  // The mark reads the store's list as it is now, not a copy taken at mount
+  // (loadData replaces the list on each call).
+  it("follows the store's script list", async () => {
+    const store = usePlaylistsStore();
+    const scripts = store.scripts;
+    store.scripts = [];
+    const wrapper = mountTrack(track(TrackType.Script, 's-broken'));
+    expect(wrapper.find(BADGE).exists()).toBe(false);
+
+    store.scripts = scripts;
+    await nextTick();
 
     expect(wrapper.find(BADGE).exists()).toBe(true);
   });

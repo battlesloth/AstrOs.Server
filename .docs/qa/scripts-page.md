@@ -295,9 +295,9 @@ Since T-038 the Scripts page flags each script that the scripter's repair
 wizard would open for: one with a channel that is disabled, deleted, or
 switched between servo and digital. The flag is an amber `Needs repair` badge
 after the script's name. Its Run is disabled, since Run plays the
-controllers' stored copy. Upload stays: T-037 refuses what can't play. The API
-works the flag out on every list load, so reload the page after a change made
-in `sqlite3`.
+controllers' stored copy. Upload stays: T-037 refuses, or warns about, what
+can't play. The API works the flag out on every list load, so reload the page
+after a change made in `sqlite3`.
 
 **Preconditions:**
 - As § Channels that need repair (T-037), on a fresh copy of the QA
@@ -309,7 +309,7 @@ in `sqlite3`.
   ```
   Run the **built** API on it:
   `cd astros_api && npm run build && DATABASE_PATH=/tmp/astros-t038 npm run start 2>&1 | tee /tmp/astros-t038/api.log`.
-- The bench, for case 26's Run.
+- The bench, for case 26's upload and Run.
 - `T-004 QA` already shows the badge on this database: its `CH 1 Relay` lane
   was saved as a servo channel, and the channel is digital.
 
@@ -428,12 +428,16 @@ in `sqlite3`.
 - `needsRepair` from the list, from both single-script loads and from
   `getScriptIdsNeedingRepair`. In the list, a disabled Maestro or GPIO
   channel, a type change, a gone row and a channel of a type the server
-  doesn't load each flag only their script. The scripter's load flags all
-  four, and the strict `getScript` the three it loads (it throws for a gone
-  row). All-ok and channel-less scripts aren't flagged, and the flag clears
-  once the channel is fixed. A save's `needsRepair` isn't stored.
-  A copy keeps its source's flag. An id list (or an empty one) narrows the
-  question, and a deleted script is never named
+  doesn't load each flag only their script, and a deleted module flags every
+  script on it. The scripter's load flags each of those five kinds of
+  channel, and the strict `getScript` the four it loads (it throws for a gone
+  row). All-ok and
+  channel-less scripts aren't flagged, and the flag clears once the channel
+  is fixed. A save's `needsRepair` isn't stored. A copy keeps its source's
+  flag. An id list (or an empty one, which runs no query) narrows the
+  question, a script's channels are read only until one is broken, and a
+  deleted script is never named. A channel read that fails other than for a
+  missing row fails the list, and its log names the script and the channel
   (`script_repository.needs_repair.test.ts`). The track picker's list carries
   the flag (`scripts_controller.test.ts`).
 - The row's badge, its `title`, Run disabled with the hint as its `title` and

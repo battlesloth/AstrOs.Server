@@ -107,6 +107,7 @@ function generateScript(scriptId: string): Script {
     durationDS: 0,
     playlistCount: 0,
     deploymentStatus: {},
+    needsRepair: false,
     scriptChannels: [],
   };
 }

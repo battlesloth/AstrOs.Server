@@ -115,6 +115,7 @@ describe('ApiServer script upload', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [channel],
     });
     return { scriptId, scriptChannelId: channel.id, eventId };

@@ -2,11 +2,16 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Kysely } from 'kysely';
 import { Database } from '../dal/types.js';
 import { createKyselyConnection, migrateToLatest } from '../dal/database.js';
-import { getPlaylist, savePlaylist } from './playlist_controller.js';
+import { copyPlaylist, getPlaylist, savePlaylist } from './playlist_controller.js';
 import { PlaylistRepository } from '../dal/repositories/playlist_repository.js';
 import { PlaylistType } from '../models/playlists/playlistType.js';
 import { TrackType } from '../models/playlists/trackType.js';
 import { v4 as uuid } from 'uuid';
+// The specifiers playlist_controller.ts and playlist_repository.ts import
+// them through, so the spies are on the instances they call (CLAUDE.md
+// Vitest gotchas).
+import { logger } from 'src/logger.js';
+import { ScriptRepository } from 'src/dal/repositories/script_repository.js';
 
 function mockRes() {
   const res: any = {};
@@ -64,6 +69,61 @@ describe('Playlist Controller', () => {
       await getPlaylist(db, req, res, vi.fn());
 
       expect(res.status).toHaveBeenCalledWith(404);
+    });
+  });
+
+  // Since T-038 both loads work out needsRepair, which reads channels and
+  // can fail. Copy's id is in the body, so no access-log line names its
+  // playlist; the editor's GET has it in the URL, but the error line should
+  // say which load failed on its own.
+  describe('a load whose needsRepair fails', () => {
+    const failure = new Error('SQLITE_IOERR: disk I/O error');
+    let errorSpy: ReturnType<typeof vi.spyOn>;
+    let playlistId: string;
+
+    beforeEach(async () => {
+      playlistId = uuid();
+      await new PlaylistRepository(db).upsertPlaylist({
+        id: playlistId,
+        playlistName: 'Test Playlist',
+        description: '',
+        playlistType: PlaylistType.Sequential,
+        tracks: [],
+        settings: { repeat: false, repeatCount: 0, randomDelay: false, delayMin: 0, delayMax: 0 },
+      });
+      vi.spyOn(ScriptRepository.prototype, 'getScriptIdsNeedingRepair').mockRejectedValue(failure);
+      errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('getPlaylist answers 500 and logs the id', async () => {
+      const res = mockRes();
+
+      await getPlaylist(db, { query: { id: playlistId } }, res, vi.fn());
+
+      expect(res.status.mock.calls).toEqual([[500]]);
+      expect(errorSpy).toHaveBeenCalledWith(
+        { err: failure, playlistId },
+        'getPlaylist: load failed',
+      );
+    });
+
+    it('copyPlaylist answers 500, logs the id, and copies nothing', async () => {
+      const res = mockRes();
+
+      await copyPlaylist(db, { body: { id: playlistId } }, res, vi.fn());
+
+      expect(res.status.mock.calls).toEqual([[500]]);
+      expect(errorSpy).toHaveBeenCalledWith(
+        { err: failure, playlistId },
+        'copyPlaylist: copy failed',
+      );
+      expect((await db.selectFrom('playlists').select('id').execute()).map((r) => r.id)).toEqual([
+        playlistId,
+      ]);
     });
   });
 

@@ -64,6 +64,7 @@ describe('Scripts Controller', () => {
         durationDS: 100,
         playlistCount: 0,
         deploymentStatus: {},
+        needsRepair: false,
         scriptChannels: [],
       });
 
@@ -262,6 +263,7 @@ describe('Scripts Controller', () => {
         durationDS: 0,
         playlistCount: 0,
         deploymentStatus: {},
+        needsRepair: false,
         scriptChannels: [
           {
             id: scriptChannelId,

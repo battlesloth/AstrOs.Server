@@ -182,6 +182,7 @@ export class ScriptRepository {
       throw 'error';
     }
 
+    const needingRepair = await this.getScriptIdsNeedingRepair();
     const result = scripts.map((scr) => {
       return {
         id: scr.id,
@@ -192,7 +193,7 @@ export class ScriptRepository {
         playlistCount: scr.playlist_count ?? 0,
         deploymentStatus: {},
         scriptChannels: [],
-        needsRepair: false,
+        needsRepair: needingRepair.has(scr.id),
       } as Script;
     });
 
@@ -230,25 +231,23 @@ export class ScriptRepository {
       }
     }
 
-    const needingRepair = await this.getScriptIdsNeedingRepair();
-    for (const scr of result) {
-      scr.needsRepair = needingRepair.has(scr.id);
-    }
-
     return result;
   }
 
   /**
    * The ids of the enabled scripts that need repair (T-038): those with a
-   * script channel whose channel, as stored now, has a scriptChannelState
-   * other than Ok, the rule that opens the scripter's repair wizard. With
-   * scriptIds, only those scripts are asked about (an empty list asks about
-   * none); without, every enabled script.
+   * script channel whose scriptChannelState, judged against its channel as
+   * stored now, isn't Ok, the rule that opens the scripter's repair wizard.
+   * With scriptIds, only those scripts are asked about (an empty list asks
+   * about none); without, every enabled script.
    *
    * One channel read per script channel, stopping at a script's first broken
    * one. That is acceptable at droid scale (tens of scripts, a few channels
-   * each), and the Scripts and Playlists pages run it on every load: call it
-   * once per request, never once per script or per track.
+   * each), and every load of the Scripts, Playlists and Remote Control pages
+   * and of the playlist editor runs it (all but the first more than once):
+   * call it once per request, never
+   * once per script or per track. A read that fails other than for a missing
+   * row fails the call.
    */
   async getScriptIdsNeedingRepair(scriptIds?: readonly string[]): Promise<Set<string>> {
     const result = new Set<string>();
@@ -279,7 +278,20 @@ export class ScriptRepository {
       const moduleChannel = await this.readModuleChannelIfPresent(
         row.module_channel_type,
         row.module_channel_id,
-      );
+      ).catch((err: unknown) => {
+        // The load fails with it (an unreadable channel has no state), so
+        // name the channel: the reader's own line and the route's don't.
+        logger.error(
+          {
+            err,
+            scriptId: row.script_id,
+            moduleChannelType: row.module_channel_type,
+            moduleChannelId: row.module_channel_id,
+          },
+          'ScriptRepository.getScriptIdsNeedingRepair: channel read failed',
+        );
+        throw err;
+      });
       if (scriptChannelState(row.channel_type, moduleChannel) !== ScriptChannelState.Ok) {
         result.add(row.script_id);
       }

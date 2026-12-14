@@ -19,8 +19,9 @@ export class PlaylistRepository {
    * Which of the given playlists need repair (T-038): those that play a
    * script whose needsRepair is true, through a Script track of their own or
    * one in a playlist a Playlist track names, at any depth. One track query
-   * and one getScriptIdsNeedingRepair call, whatever the number of playlists:
-   * only the loads that return the flag to the pages run it.
+   * (every enabled playlist's tracks, even for one id) and one
+   * getScriptIdsNeedingRepair call, whatever the number of playlists. Only the
+   * loads that return the flag (getAllPlaylists, getPlaylist) run it.
    */
   private async playlistsNeedingRepair(playlistIds: readonly string[]): Promise<Set<string>> {
     const graph = await this.loadTrackGraph();
@@ -74,7 +75,7 @@ export class PlaylistRepository {
    * The playlist being saved uses its in-memory state; all other playlists
    * are fetched from the DB.
    */
-  private async validateNoCycles(playlist: Playlist): Promise<void> {
+  private async validateNoCycles(playlist: StoredPlaylist): Promise<void> {
     for (const track of playlist.tracks) {
       if (track.trackType !== TrackType.Playlist) continue;
 
@@ -127,7 +128,7 @@ export class PlaylistRepository {
     return false;
   }
 
-  async upsertPlaylist(playlist: Playlist): Promise<boolean> {
+  async upsertPlaylist(playlist: StoredPlaylist): Promise<boolean> {
     // Validate BEFORE opening the transaction so a rejected save doesn't
     // touch the DB at all.
     await this.validateNoCycles(playlist);
@@ -246,10 +247,9 @@ export class PlaylistRepository {
   }
 
   /**
-   * The playlist with its tracks and needsRepair (T-038), for the playlist
-   * editor and Copy. Working the flag out reads every channel of every script
-   * the playlist reaches: the cycle check and playback, which never read it,
-   * load with getStoredPlaylist.
+   * The playlist with its tracks and needsRepair (T-038). The editor's load
+   * returns it (the editor doesn't read it today), and so does Copy, whose
+   * result the Playlists page adds to its list.
    */
   async getPlaylist(id: string): Promise<Playlist | null> {
     const stored = await this.getStoredPlaylist(id);
@@ -261,9 +261,12 @@ export class PlaylistRepository {
 
   /**
    * The playlist with its tracks, as stored, without needsRepair; null if it
-   * is missing or deleted. Reads no channel, so the cycle check on save and
-   * playback (the converter, runPlaylist and the remote triggers) neither pay
-   * for the flag nor fail on a channel read.
+   * is missing or deleted. Working the flag out reads up to every channel of
+   * every script the playlist reaches, and fails if a read fails other than
+   * for a missing row. The cycle
+   * check on save and playback (the converter, and runPlaylist for Play and
+   * the remote triggers) don't use it, so they load with this, which reads
+   * no channel.
    */
   async getStoredPlaylist(id: string): Promise<StoredPlaylist | null> {
     const result = await this.db

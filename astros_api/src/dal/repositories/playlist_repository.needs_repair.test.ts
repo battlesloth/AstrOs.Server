@@ -194,10 +194,8 @@ describe('PlaylistRepository: needsRepair', () => {
     expect(copy?.needsRepair).toBe(true);
   });
 
-  // Working the flag out reads every channel of every script a playlist
-  // reaches, so only the loads that return it to the pages do it: not the
-  // cycle check on save, nor playback (the converter and runPlaylist load
-  // with getStoredPlaylist).
+  // Only the loads that return the flag work it out (getStoredPlaylist's
+  // JSDoc says why); playback's side is api_server.run_playlist.test.ts.
   describe('who works the flag out', () => {
     function askSpy() {
       return vi.spyOn(ImportedScriptRepository.prototype, 'getScriptIdsNeedingRepair');
@@ -209,6 +207,16 @@ describe('PlaylistRepository: needsRepair', () => {
       expect((await playlists.getPlaylist('p-deep'))?.needsRepair).toBe(true);
 
       expect(ask).toHaveBeenCalledTimes(1);
+      expect(new Set(ask.mock.calls[0]?.[0])).toEqual(new Set(['s-ok', 's-broken']));
+    });
+
+    // p-direct reaches s-broken only, though the graph holds s-ok too.
+    it('getPlaylist asks only about the scripts its playlist reaches', async () => {
+      const ask = askSpy();
+
+      await playlists.getPlaylist('p-direct');
+
+      expect(ask.mock.calls).toEqual([[['s-broken']]]);
     });
 
     it('getAllPlaylists asks once for every playlist', async () => {

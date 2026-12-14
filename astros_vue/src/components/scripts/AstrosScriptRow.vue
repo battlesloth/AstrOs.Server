@@ -10,8 +10,10 @@ const props = defineProps<{
     scriptName: string;
     description: string;
     deploymentStatus: Partial<Record<Location, DeploymentStatus>>;
-    // T-038: Run would play the controllers' stored copy, so it is disabled.
-    // Upload stays: T-037 refuses what can't play, saying what to do.
+    // T-038: Run would play the controllers' stored copy, which can't play as
+    // written (a type-changed channel would get servo moves on a digital
+    // output; a disabled one's moves are dropped), so it is disabled. Upload
+    // stays: T-037 refuses, or warns about, what can't play.
     needsRepair: boolean;
   };
   locations: Location[];
@@ -128,7 +130,8 @@ function getUploadStatus(location: Location): { class: string; text: string } {
           <v-icon name="io-cloud-upload" />
         </button>
         <!-- A disabled DaisyUI button takes no pointer events, so its own title never shows on
-             hover: the wrapper's tooltip does, as in AstrosWriteButton. -->
+             hover: the wrapper's tooltip does, as in AstrosWriteButton. The button keeps the
+             hint as its title too (the T-038 Contract), for screen readers. -->
         <span
           data-testid="script-run-tooltip"
           class="inline-flex"

@@ -156,10 +156,11 @@ attached, also watch that the actions match. Case 13 is a UI check.
 The Playlists page flags a playlist that plays a script needing repair
 (`scripts-page.md` § Scripts that need repair), through its own Script track or
 a nested Playlist track. The flag is an amber `A script needs repair` badge
-after the playlist's name. Play stays enabled: a playlist's run, like the
-remotes, plays the controllers' stored copies (PLAN.md Backlog). The playlist
-editor marks each Script track whose script needs repair with the Scripts
-page's `Needs repair` badge.
+after the playlist's name. Play stays enabled, although a playlist's run, like
+a remote's, plays the controllers' stored copy of a script that needs repair:
+blocking those runs is the PLAN.md Backlog item "Remote triggers run a script
+that needs repair". The playlist editor marks each Script track whose script
+needs repair with the Scripts page's `Needs repair` badge.
 
 **Preconditions:** the QA database copy and the built API of `scripts-page.md`
 § Scripts that need repair; no hardware needed. Note `CH 1 Relay`'s id (a body
@@ -186,8 +187,9 @@ Maestro channel that `Short A`, `Point three` and six QA scripts use):
        script picker, with "Open the script to fix its channels" on hover. The
        `Short B` track shows none.
     3. Open `Nested Loop`.
-    4. **Pass:** its `Nested` track, a Playlist track, shows no badge. The
-       Playlists page's badge covers it.
+    4. **Pass:** its `Nested` track, a Playlist track, shows no badge (the
+       Contract marks Script tracks only; marking a Playlist track is a
+       PLAN.md Backlog item).
     5. Open `Seq AB` and pick `Point three` for its `Short B` track.
     6. **Pass:** that track now shows the badge. Leave without saving.
 22. **Restored.** Re-enable `CH 1 Relay`, then reload the Playlists page:
@@ -201,10 +203,14 @@ repair on its own track, one level and two levels down, and in a cycle already
 stored; not for an ok script, a Wait track, an empty playlist or a deleted
 nested playlist; a stored cycle still ends; the flag clears once the script is
 fixed; a save's flag isn't stored, and a copy keeps it. `getPlaylist` and
-`getAllPlaylists` each work the flag out once; `getStoredPlaylist` and the
-cycle check on save never do (`playlist_repository.needs_repair.test.ts`).
-Playback loads nested playlists with `getStoredPlaylist`
-(`playlist_converter.test.ts`). The row's badge, Play left
+`getAllPlaylists` each work the flag out once, `getPlaylist` only about the
+scripts its playlist reaches; `getStoredPlaylist` and the cycle check on save
+never do (`playlist_repository.needs_repair.test.ts`). Playback loads nested
+playlists with `getStoredPlaylist` (`playlist_converter.test.ts`), and Play and
+a remote trigger queue a nested playlist without working the flag out
+(`api_server.run_playlist.test.ts`). When working the flag out fails, the
+editor's load and Copy answer 500, log the playlist's id, and Copy copies
+nothing (`playlist_controller.test.ts`). The row's badge, Play left
 enabled (`AstrosPlaylistRow.spec.ts`). The track's badge only on a Script
-track whose script needs repair, following a change of script
-(`AstrosPlaylistTrack.spec.ts`).
+track whose script needs repair, following a change of script in the picker
+and the store's script list (`AstrosPlaylistTrack.spec.ts`).

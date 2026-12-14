@@ -71,21 +71,25 @@ API, test-first (`astros_api/`):
 - [x] `Script.needsRepair` on the model. `loadScript` (both loads) sets it from its channels: any `channelState` other than `ok`. `copyScript`'s result takes its source's value: Copy loads with the strict `getScript`, so a disabled or type-changed lane is copied with the script.
 - [x] `ScriptRepository.getScriptIdsNeedingRepair(scriptIds?)`:
   - Reads the enabled scripts' channel rows in one query, all of them or only the given ids.
-  - Reads each row's channel with `readModuleChannelIfPresent`, one query per script channel, and judges it with `scriptChannelState`. A comment says one query per script channel is acceptable at droid scale.
+  - Reads each row's channel with `readModuleChannelIfPresent`, one query per script channel, stopping at a script's first broken one, and judges it with `scriptChannelState`. A comment says that is acceptable at droid scale.
   - `getScripts` sets `needsRepair` from it.
 - [x] `GET /api/scripts/all-names` (the playlist editor's track picker) adds `needsRepair` to each entry.
 - [x] `Playlist.needsRepair` on the model. `PlaylistRepository`:
   - Reads the enabled playlists' tracks in one query.
   - Walks each playlist's Script tracks, and its nested Playlist tracks through that graph, to the scripts it reaches. A visited set ends a cycle already stored; a nested playlist that was deleted adds nothing, as at playback.
   - Asks `getScriptIdsNeedingRepair` about those scripts. `getAllPlaylists` and `getPlaylist` set the field; `copyPlaylist`'s result keeps it.
-- [x] Per-commit review fix: working the flag out reads every channel a playlist reaches, so only the loads that return it do it. `getStoredPlaylist(id)` (type `StoredPlaylist`, no `needsRepair`) serves the cycle check on save, the converter's nested tracks and `runPlaylist` (the remote triggers too); `getPlaylist` is it plus the flag, for the editor and Copy. `PlaylistRepository` imports `ScriptRepository` through `src/…`, the specifier its specs spy through. `runPlaylist`'s call isn't pinned by a spec: both run routes answer 503 from the serial guard under the test boot.
+- [x] Per-commit review fix: working the flag out reads every channel a playlist reaches, so only the loads that return it do it. `getStoredPlaylist(id)` (type `StoredPlaylist`, no `needsRepair`) serves the cycle check on save, the converter's nested tracks and `runPlaylist` (the remote triggers too); `getPlaylist` is it plus the flag, for the editor and Copy. `PlaylistRepository` imports `ScriptRepository` through `src/…`, the specifier its specs spy through.
 - [x] Specs (`script_repository.needs_repair.test.ts`, `playlist_repository.needs_repair.test.ts`, `scripts_controller.test.ts`, `playlist_converter.test.ts`):
   - Each of `disabled`, `missing` and `typeChanged` flags the script, from `getScripts`, `getScript` (where it loads) and `getScriptAllowingMissing`; `ok` doesn't.
   - A request's `needsRepair: true` isn't stored.
   - A playlist is flagged for a direct, a nested and a two-deep flagged script. It isn't flagged for an `ok` script, a Wait track or a deleted nested playlist, and a stored cycle still ends.
-  - Mutation: count only `missing` (at both sites): 14 specs fail. Not following nested tracks: 5 fail. No `visited` guard: the suite hangs (the walk never yields), so a stored cycle can't pass silently.
-- [x] Fixtures: the API's `tsc` excludes specs, so only the five production sites needed the field.
-- [x] Each missing channel's reader logs at error level (PLAN.md Backlog, "The tolerant load logs an error for every missing channel"). Since T-038, every Scripts and Playlists page load does too. Noted in that item; the fix stays out of scope.
+  - Mutation, over the whole API suite after the pre-push fixes: count only `missing` (at both sites): 23 specs fail (15 in `script_repository.needs_repair.test.ts`, 7 in `playlist_repository.needs_repair.test.ts`, 1 in `scripts_controller.test.ts`). Not following nested tracks: 6 fail. No `visited` guard: the suite hangs (the walk never yields), so a stored cycle can't pass silently, though it doesn't fail either (PLAN.md Backlog: CI timeouts).
+- [x] Fixtures: the API's `tsc` excludes specs, so only the five production sites failed the build. The specs' own fixtures do now: 34 `Script` literals in 9 spec files get the field, and the `Playlist` fixtures in 4 become `StoredPlaylist`; checked with a scratch tsconfig over every spec: 221 type errors, as on the project branch.
+- [x] Each missing channel's reader logs at error level (PLAN.md Backlog, "The tolerant load logs an error for every missing channel"). Since T-038 the Scripts, Playlists and Remote Control pages' loads and the editor's playlist load do too. Noted in that item; the fix stays out of scope.
+- [x] Pre-push review fixes:
+  - Types: `StoredPlaylist` is the base interface and `Playlist extends` it; the save path (`upsertPlaylist`, the cycle check) takes a `StoredPlaylist`, so it can't read the flag. The converter takes `Pick<PlaylistRepository, 'getStoredPlaylist'>`, so playback can't call `getPlaylist`.
+  - `getScriptIdsNeedingRepair` logs a failed channel read with the script, lane type and channel ids, then rethrows: the Contract's rule has no state for an unreadable channel. The editor's GET and Copy log the playlist id.
+  - Specs, each mutation-checked: the failed read (rejects, logs the ids, fails the Scripts list); a deleted module on the list path; the read stopping at a script's first broken channel; no query for an empty list; the ids `getPlaylist` asks about, on a playlist that reaches only some of the scripts; the two playlist routes' logs; `runPlaylist` and `remoteControl` queueing a nested playlist without calling `getPlaylist` or `getScriptIdsNeedingRepair` on either of `ScriptRepository`'s module instances (`api_server.run_playlist.test.ts`); the editor's track mark following the picker's in-place write and the store's list.
 
 Vue, with component specs (`astros_vue/`):
 

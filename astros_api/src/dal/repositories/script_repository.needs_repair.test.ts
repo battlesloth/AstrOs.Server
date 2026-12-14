@@ -14,6 +14,21 @@ import {
   ScriptChannelType,
 } from '../../models/index.js';
 import { logger } from 'src/logger.js';
+import * as uartRepository from './module_repositories/uart_repository.js';
+
+// readMaestroChannel passes through unless a test sets an error for it to
+// fail with. Mocked through the specifier script_repository.ts imports.
+const maestroRead = vi.hoisted(() => ({ error: undefined as Error | undefined }));
+vi.mock('./module_repositories/uart_repository.js', async (importOriginal) => {
+  const original = await importOriginal<typeof uartRepository>();
+  return {
+    ...original,
+    readMaestroChannel: (...args: Parameters<typeof original.readMaestroChannel>) =>
+      maestroRead.error === undefined
+        ? original.readMaestroChannel(...args)
+        : Promise.reject(maestroRead.error),
+  };
+});
 
 // T-038: a script needs repair when any of its channels has a state other
 // than Ok (T-034's scriptChannelState), the rule that opens the scripter's
@@ -24,6 +39,7 @@ describe('ScriptRepository: needsRepair', () => {
   let repo: ScriptRepository;
 
   beforeEach(async () => {
+    maestroRead.error = undefined;
     // A missing channel logs by design (the reader at error, the load at
     // warn): keep them out of the test output.
     vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
@@ -209,6 +225,13 @@ describe('ScriptRepository: needsRepair', () => {
       expect(await listed()).toEqual({ 's-lanes': true, 's-other': false, 's-empty': false });
     });
 
+    // The commonest Missing: deleting a module deletes its channels.
+    it('flags every script on a module once the module is deleted', async () => {
+      raw.prepare("DELETE FROM uart_modules WHERE id = 'maestro-mod'").run();
+
+      expect(await listed()).toEqual({ 's-lanes': true, 's-other': true, 's-empty': false });
+    });
+
     it('clears the flag once the channel is fixed', async () => {
       raw.prepare("UPDATE maestro_channels SET enabled = 0 WHERE id = 'servo-ch'").run();
       expect((await listed())['s-lanes']).toBe(true);
@@ -323,6 +346,60 @@ describe('ScriptRepository: needsRepair', () => {
 
       expect(await repo.getScriptIdsNeedingRepair()).toEqual(new Set(['s-lanes']));
       expect(await repo.getScriptIdsNeedingRepair(['s-other'])).toEqual(new Set());
+    });
+
+    // The cost its JSDoc promises: a script's channels are read only until
+    // one is broken, and an empty list runs no query at all.
+    it("stops reading a script's channels at its first broken one", async () => {
+      raw.prepare("UPDATE gpio_channels SET enabled = 0 WHERE id = 'gpio-1'").run();
+      const reads = vi.spyOn(
+        ScriptRepository.prototype as unknown as {
+          readModuleChannelIfPresent: () => Promise<BaseChannel | undefined>;
+        },
+        'readModuleChannelIfPresent',
+      );
+
+      expect(await repo.getScriptIdsNeedingRepair(['s-lanes'])).toEqual(new Set(['s-lanes']));
+      expect(reads).toHaveBeenCalledTimes(1);
+    });
+
+    it('runs no query for an empty list', async () => {
+      const select = vi.spyOn(db, 'selectFrom');
+
+      await repo.getScriptIdsNeedingRepair([]);
+      expect(select).not.toHaveBeenCalled();
+
+      await repo.getScriptIdsNeedingRepair(['s-other']);
+      expect(select).toHaveBeenCalled();
+    });
+
+    // Anything but a missing row still fails the load (the Contract's rule
+    // has no state for an unreadable channel), and the log names the
+    // channel that failed.
+    describe('a channel read that fails', () => {
+      const failure = new Error('SQLITE_IOERR: disk I/O error');
+
+      beforeEach(() => {
+        maestroRead.error = failure;
+      });
+
+      it('rejects, logging the script and the channel', async () => {
+        await expect(repo.getScriptIdsNeedingRepair(['s-other'])).rejects.toBe(failure);
+
+        expect(vi.mocked(logger.error)).toHaveBeenCalledWith(
+          {
+            err: failure,
+            scriptId: 's-other',
+            moduleChannelType: ModuleChannelTypes.MaestroChannel,
+            moduleChannelId: 'digital-ch',
+          },
+          'ScriptRepository.getScriptIdsNeedingRepair: channel read failed',
+        );
+      });
+
+      it('fails the Scripts list rather than flagging nothing', async () => {
+        await expect(repo.getScripts()).rejects.toBe(failure);
+      });
     });
   });
 });

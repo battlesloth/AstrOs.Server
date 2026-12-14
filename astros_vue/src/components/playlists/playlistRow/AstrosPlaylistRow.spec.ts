@@ -33,7 +33,7 @@ describe('AstrosPlaylistRow: needs repair', () => {
     expect(mountRow(false).find('[data-testid="playlist-repair-badge"]').exists()).toBe(false);
   });
 
-  it('leaves Play enabled: playlists run from remotes too (PLAN.md Backlog)', async () => {
+  it('leaves Play enabled: refusing such a run is a PLAN.md Backlog item', async () => {
     const wrapper = mountRow(true);
     const play = wrapper.get('button[aria-label="Play"]');
 

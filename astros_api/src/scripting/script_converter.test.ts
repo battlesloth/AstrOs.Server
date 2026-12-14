@@ -212,6 +212,7 @@ describe('Script Converter Tests', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
     const scriptCh = generateSerialScriptChannel(scriptId);
@@ -256,6 +257,7 @@ describe('Script Converter Tests', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
     // No channels added
@@ -1981,6 +1983,7 @@ function scriptWith(id: string, scriptChannels: ScriptChannel[]): Script {
     durationDS: 0,
     playlistCount: 0,
     deploymentStatus: {},
+    needsRepair: false,
     scriptChannels,
   };
 }
@@ -2157,6 +2160,7 @@ function generateScript(id: string): Script {
     durationDS: 0,
     playlistCount: 0,
     deploymentStatus: {},
+    needsRepair: false,
     scriptChannels: [],
   };
 

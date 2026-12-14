@@ -36,7 +36,7 @@ import { upsertGpioModule } from './module_repositories/gpio_repository.js';
 import { upsertUartModules } from './module_repositories/uart_repository.js';
 import { upsertI2cModules } from './module_repositories/i2c_repository.js';
 import { PlaylistRepository } from './playlist_repository.js';
-import { Playlist } from '../../models/playlists/playlist.js';
+import { StoredPlaylist } from '../../models/playlists/playlist.js';
 import { TrackType } from '../../models/playlists/trackType.js';
 import { PlaylistType } from '../../models/playlists/playlistType.js';
 
@@ -82,6 +82,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -109,6 +110,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -149,6 +151,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -190,6 +193,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -256,6 +260,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -345,6 +350,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -396,6 +402,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -500,6 +507,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -586,6 +594,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -656,6 +665,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -742,12 +752,13 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
     const scriptRepo = new ScriptRepository(db);
     await scriptRepo.upsertScript(script);
 
-    const playlist: Playlist = {
+    const playlist: StoredPlaylist = {
       id: playlistId,
       playlistName: 'Test Playlist',
       description: '',
@@ -798,6 +809,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     });
     await scriptRepo.upsertScript({
@@ -808,10 +820,11 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     });
 
-    const playlist: Playlist = {
+    const playlist: StoredPlaylist = {
       id: playlistId,
       playlistName: 'Test Playlist',
       description: '',
@@ -868,10 +881,11 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     });
 
-    const makePlaylist = (plId: string, name: string): Playlist => ({
+    const makePlaylist = (plId: string, name: string): StoredPlaylist => ({
       id: plId,
       playlistName: name,
       description: '',
@@ -920,10 +934,11 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     });
 
-    const playlist: Playlist = {
+    const playlist: StoredPlaylist = {
       id: playlistId,
       playlistName: 'Test Playlist',
       description: '',
@@ -984,6 +999,7 @@ describe('Script Repository', () => {
         durationDS: 0,
         playlistCount: 0,
         deploymentStatus: {},
+        needsRepair: false,
         scriptChannels: [],
       });
       return scriptId;
@@ -1111,6 +1127,7 @@ describe('Script Repository', () => {
         durationDS: 0,
         playlistCount: 0,
         deploymentStatus: {},
+        needsRepair: false,
         scriptChannels: [scriptChannel],
       });
 
@@ -1143,6 +1160,7 @@ describe('Script Repository', () => {
         durationDS: 0,
         playlistCount: 0,
         deploymentStatus: {},
+        needsRepair: false,
         scriptChannels: [],
       });
 
@@ -1187,6 +1205,7 @@ describe('Script Repository', () => {
         durationDS: 0,
         playlistCount: 0,
         deploymentStatus: {},
+        needsRepair: false,
         scriptChannels: [],
       });
 
@@ -1316,6 +1335,7 @@ describe('Script Repository', () => {
         durationDS: 0,
         playlistCount: 0,
         deploymentStatus: {},
+        needsRepair: false,
         scriptChannels: [scriptChannel],
       };
     }
@@ -1822,6 +1842,7 @@ describe('Script Repository', () => {
             durationDS: 0,
             playlistCount: 0,
             deploymentStatus: {},
+            needsRepair: false,
             scriptChannels,
           })
           .catch((e: unknown) => e);

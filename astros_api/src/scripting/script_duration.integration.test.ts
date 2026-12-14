@@ -19,7 +19,7 @@ import {
   ScriptChannelType,
   ScriptChannelState,
 } from '../models/index.js';
-import { Playlist } from '../models/playlists/playlist.js';
+import { StoredPlaylist } from '../models/playlists/playlist.js';
 import { PlaylistType } from '../models/playlists/playlistType.js';
 import { TrackType } from '../models/playlists/trackType.js';
 import {
@@ -87,6 +87,7 @@ describe('script duration units, save → queue', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [scriptChannel],
     });
   });
@@ -115,7 +116,7 @@ describe('script duration units, save → queue', () => {
   });
 
   it('a playlist script track is timed at 45 000 ms', async () => {
-    const playlist: Playlist = {
+    const playlist: StoredPlaylist = {
       id: 'p-loop',
       playlistName: 'Loop',
       description: '',

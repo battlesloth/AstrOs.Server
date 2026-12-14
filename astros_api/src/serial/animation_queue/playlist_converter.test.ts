@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { convertPlaylistToQueueItem } from './playlist_converter.js';
-import { Playlist, PlaylistSettings } from '../../models/playlists/playlist.js';
+import { PlaylistSettings, StoredPlaylist } from '../../models/playlists/playlist.js';
 import { PlaylistTrack } from '../../models/playlists/playlistTrack.js';
 import { PlaylistType } from '../../models/playlists/playlistType.js';
 import { TrackType } from '../../models/playlists/trackType.js';
@@ -40,12 +40,10 @@ function durations(entries: Array<[string, number]> = []): Map<string, number> {
 }
 
 function makeMockRepo(
-  playlists: Map<string, Playlist> = new Map(),
+  playlists: Map<string, StoredPlaylist> = new Map(),
   callLimit = 1000,
-): PlaylistRepository {
+): Pick<PlaylistRepository, 'getStoredPlaylist'> {
   let callCount = 0;
-  // Only getStoredPlaylist: playback never works out needsRepair (T-038), so
-  // a nested track loaded with getPlaylist fails these tests.
   return {
     getStoredPlaylist: vi.fn(async (id: string) => {
       callCount += 1;
@@ -58,12 +56,12 @@ function makeMockRepo(
       }
       return playlists.get(id) ?? null;
     }),
-  } as unknown as PlaylistRepository;
+  };
 }
 
 describe('Playlist Converter', () => {
   it('should source script-track duration from the referenced script, ignoring the track durationDS', async () => {
-    const playlist: Playlist = {
+    const playlist: StoredPlaylist = {
       id: 'p1',
       playlistName: 'Test',
       description: '',
@@ -93,7 +91,7 @@ describe('Playlist Converter', () => {
   });
 
   it('should default script-track duration to 0 when the script is unknown', async () => {
-    const playlist: Playlist = {
+    const playlist: StoredPlaylist = {
       id: 'p1',
       playlistName: 'Test',
       description: '',
@@ -113,7 +111,7 @@ describe('Playlist Converter', () => {
       // 'ghost-script' appears twice (top level and nested — deduped),
       // 'ghost-nested' only inside the nested playlist (so the nested path must
       // collect too), and a known script has a recorded length of 0 (not unknown).
-      const nested: Playlist = {
+      const nested: StoredPlaylist = {
         id: 'nested-1',
         playlistName: 'Nested',
         description: '',
@@ -129,7 +127,7 @@ describe('Playlist Converter', () => {
         ],
         settings: makeSettings(),
       };
-      const playlist: Playlist = {
+      const playlist: StoredPlaylist = {
         id: 'p1',
         playlistName: 'Test',
         description: '',
@@ -175,7 +173,7 @@ describe('Playlist Converter', () => {
     function delayPlaylist(
       playlistType: PlaylistType,
       settings: Partial<PlaylistSettings>,
-    ): Playlist {
+    ): StoredPlaylist {
       return {
         id: 'p1',
         playlistName: 'Test',
@@ -249,7 +247,7 @@ describe('Playlist Converter', () => {
   });
 
   it('should convert wait tracks with isWait=true using the track durationDS', async () => {
-    const playlist: Playlist = {
+    const playlist: StoredPlaylist = {
       id: 'p1',
       playlistName: 'Test',
       description: '',
@@ -267,7 +265,7 @@ describe('Playlist Converter', () => {
   it('should randomize wait duration when randomWait is true', async () => {
     const randomSpy = vi.spyOn(Math, 'random').mockReturnValueOnce(0.5);
 
-    const playlist: Playlist = {
+    const playlist: StoredPlaylist = {
       id: 'p1',
       playlistName: 'Test',
       description: '',
@@ -294,7 +292,7 @@ describe('Playlist Converter', () => {
   });
 
   it('should resolve nested playlist tracks into QueueTrack[] using script durations', async () => {
-    const nestedPlaylist: Playlist = {
+    const nestedPlaylist: StoredPlaylist = {
       id: 'nested-p',
       playlistName: 'Nested',
       description: '',
@@ -308,7 +306,7 @@ describe('Playlist Converter', () => {
 
     const repo = makeMockRepo(new Map([['nested-p', nestedPlaylist]]));
 
-    const playlist: Playlist = {
+    const playlist: StoredPlaylist = {
       id: 'p1',
       playlistName: 'Test',
       description: '',
@@ -346,7 +344,7 @@ describe('Playlist Converter', () => {
     // Structure: top [a, [b, c, [e, f], g], h]
     // Expected:  top [a, [b, c, e, f, g], h]
 
-    const deepPlaylist: Playlist = {
+    const deepPlaylist: StoredPlaylist = {
       id: 'deep-p',
       playlistName: 'Deep',
       description: '',
@@ -358,7 +356,7 @@ describe('Playlist Converter', () => {
       settings: makeSettings(),
     };
 
-    const midPlaylist: Playlist = {
+    const midPlaylist: StoredPlaylist = {
       id: 'mid-p',
       playlistName: 'Mid',
       description: '',
@@ -379,7 +377,7 @@ describe('Playlist Converter', () => {
       ]),
     );
 
-    const playlist: Playlist = {
+    const playlist: StoredPlaylist = {
       id: 'top',
       playlistName: 'Top',
       description: '',
@@ -416,7 +414,7 @@ describe('Playlist Converter', () => {
   it('should skip nested playlist track if not found in DB', async () => {
     const repo = makeMockRepo(); // empty — getStoredPlaylist returns null
 
-    const playlist: Playlist = {
+    const playlist: StoredPlaylist = {
       id: 'p1',
       playlistName: 'Test',
       description: '',
@@ -431,7 +429,7 @@ describe('Playlist Converter', () => {
   });
 
   it('should map repeat settings: repeat=true, repeatCount=3 → repeatsLeft=3', async () => {
-    const playlist: Playlist = {
+    const playlist: StoredPlaylist = {
       id: 'p1',
       playlistName: 'Test',
       description: '',
@@ -445,7 +443,7 @@ describe('Playlist Converter', () => {
   });
 
   it('should map repeat settings: repeat=true, repeatCount=0 → repeatsLeft=-1 (infinite)', async () => {
-    const playlist: Playlist = {
+    const playlist: StoredPlaylist = {
       id: 'p1',
       playlistName: 'Test',
       description: '',
@@ -459,7 +457,7 @@ describe('Playlist Converter', () => {
   });
 
   it('should map repeat settings: repeat=false → repeatsLeft=0', async () => {
-    const playlist: Playlist = {
+    const playlist: StoredPlaylist = {
       id: 'p1',
       playlistName: 'Test',
       description: '',
@@ -473,7 +471,7 @@ describe('Playlist Converter', () => {
   });
 
   it('should map delay settings with durationDS to ms', async () => {
-    const playlist: Playlist = {
+    const playlist: StoredPlaylist = {
       id: 'p1',
       playlistName: 'Test',
       description: '',
@@ -499,7 +497,7 @@ describe('Playlist Converter', () => {
   });
 
   it('should map repeat settings: repeatCount=-1 (what the editor saves for Infinite) → repeatsLeft=-1', async () => {
-    const playlist: Playlist = {
+    const playlist: StoredPlaylist = {
       id: 'p1',
       playlistName: 'Test',
       description: '',
@@ -515,7 +513,7 @@ describe('Playlist Converter', () => {
   it('should use a fixed delay of delayMin when randomDelay is false, ignoring a stale delayMax', async () => {
     // Nothing lowers delayMax once Random Delay is off (its input is hidden and
     // raising delayMin only ever raises it), so it can be stale.
-    const playlist: Playlist = {
+    const playlist: StoredPlaylist = {
       id: 'p1',
       playlistName: 'Test',
       description: '',
@@ -542,7 +540,7 @@ describe('Playlist Converter', () => {
   });
 
   it('should preserve playlistType from source', async () => {
-    const playlist: Playlist = {
+    const playlist: StoredPlaylist = {
       id: 'p1',
       playlistName: 'Test',
       description: '',
@@ -556,7 +554,7 @@ describe('Playlist Converter', () => {
   });
 
   it('should initialize tracksRemaining as empty', async () => {
-    const playlist: Playlist = {
+    const playlist: StoredPlaylist = {
       id: 'p1',
       playlistName: 'Test',
       description: '',
@@ -571,7 +569,7 @@ describe('Playlist Converter', () => {
 
   describe('cycle detection', () => {
     it('should throw PlaylistCycleError on direct self-reference', async () => {
-      const selfReferencing: Playlist = {
+      const selfReferencing: StoredPlaylist = {
         id: 'p1',
         playlistName: 'Self Loop',
         description: '',
@@ -595,7 +593,7 @@ describe('Playlist Converter', () => {
     });
 
     it('should throw PlaylistCycleError on transitive cycle A → B → A', async () => {
-      const playlistA: Playlist = {
+      const playlistA: StoredPlaylist = {
         id: 'a',
         playlistName: 'Playlist A',
         description: '',
@@ -610,7 +608,7 @@ describe('Playlist Converter', () => {
         ],
         settings: makeSettings(),
       };
-      const playlistB: Playlist = {
+      const playlistB: StoredPlaylist = {
         id: 'b',
         playlistName: 'Playlist B',
         description: '',
@@ -639,7 +637,7 @@ describe('Playlist Converter', () => {
     });
 
     it('should allow sibling duplicates of the same sub-playlist (not a cycle)', async () => {
-      const sharedSub: Playlist = {
+      const sharedSub: StoredPlaylist = {
         id: 'shared',
         playlistName: 'Shared Sub',
         description: '',
@@ -648,7 +646,7 @@ describe('Playlist Converter', () => {
         settings: makeSettings(),
       };
 
-      const parent: Playlist = {
+      const parent: StoredPlaylist = {
         id: 'parent',
         playlistName: 'Parent',
         description: '',

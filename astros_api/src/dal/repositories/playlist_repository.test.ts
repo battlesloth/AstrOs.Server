@@ -4,7 +4,7 @@ import { Kysely } from 'kysely';
 import { Database } from '../types.js';
 import { createKyselyConnection, migrateToLatest } from '../database.js';
 import { PlaylistRepository } from './playlist_repository.js';
-import { Playlist } from '../../models/playlists/playlist.js';
+import { StoredPlaylist } from '../../models/playlists/playlist.js';
 import { TrackType } from '../../models/playlists/trackType.js';
 import { v4 as uuid } from 'uuid';
 import { PlaylistTrack } from '../../models/playlists/playlistTrack.js';
@@ -46,7 +46,7 @@ describe('Playlist Repository', () => {
       },
     ];
 
-    const playlist: Playlist = {
+    const playlist: StoredPlaylist = {
       id: playlistId,
       playlistName: 'Test Playlist',
       description: 'Test Description',
@@ -82,7 +82,7 @@ describe('Playlist Repository', () => {
 
   it('should update playlist', async () => {
     const playlistId = uuid();
-    const playlist: Playlist = {
+    const playlist: StoredPlaylist = {
       id: playlistId,
       playlistName: 'Test Playlist',
       description: 'Test Description',
@@ -172,7 +172,7 @@ describe('Playlist Repository', () => {
     const playlistId = uuid();
     const trackId = uuid();
 
-    const originalPlaylist: Playlist = {
+    const originalPlaylist: StoredPlaylist = {
       id: playlistId,
       playlistName: 'Original',
       description: 'Original Desc',
@@ -409,7 +409,7 @@ describe('Playlist Repository', () => {
   });
 
   describe('cycle detection on save', () => {
-    function makePlaylist(id: string, name: string, tracks: PlaylistTrack[]): Playlist {
+    function makePlaylist(id: string, name: string, tracks: PlaylistTrack[]): StoredPlaylist {
       return {
         id,
         playlistName: name,
