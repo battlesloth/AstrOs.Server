@@ -172,6 +172,12 @@ Captured 2026-12-02 (Jeff: "capture it now, but I need to get 1.3.0 out"). Nothi
 From the 1.3.0-RC.1 release regression (2026-12-14):
 
 - **Panic Stop in degraded read-only mode reaches no controller** (regression issue 18; Jeff, 2026-12-14: Backlog, likely never: "No one should be running scripts when they update the server"). In `STARTUP_OPEN_FAILED` mode, `panicStop()` throws in `loadLocations()` on the empty fallback DB before posting PANIC_STOP, and answers 500. The fix, if ever wanted: fall back to the master's sentinel address plus every MAC that sent a POLL_ACK this session. Pre-existing since `4eea155f` (2026-04-25).
+- **Keyboard reorder on the remote's page list loses focus after ArrowUp** (regression issue 19; Jeff, 2026-12-14: every accessibility issue waits for the a11y pass, not 1.3.0). A move up re-inserts the grabbed `<li>`, so focus drops to `<body>`, the grab ring sticks and Unsaved shows. ArrowDown is fine. Fix: in `AstrosRemotePageList.vue` `onHandleMove` (and the Escape undo), `nextTick` → refocus the grabbed page's handle by id. A spec can pin it, because jsdom also drops focus on a detached node. Since 2026-05-31.
+- **Keyboard and landmark gaps found by the regression** (regression issue 11; same decision, for the a11y pass):
+  - The Modules page's Body/Core/Dome headers (`role="button"`) aren't focusable or keyboard-operable.
+  - Modals have duplicate "Cancel" buttons and unnamed "×" close buttons.
+  - The app has no `<main>` landmark and no skip link (CLAUDE.md's a11y rules ask for both).
+  - The home page has no `<h1>`.
 
 From the scripter repair wizard's seam session (2026-12-11):
 
