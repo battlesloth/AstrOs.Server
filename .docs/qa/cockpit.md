@@ -7,7 +7,7 @@ Tests for the smoke-test cockpit's UI behavior. Run before merging cockpit chang
 - Smoke-test cockpit running: `cd astros_smoke_test && npm run web:dev`
 - Browser at `http://localhost:5174`
 - Every controller runs AstrOs.ESP 1.3.0+ with ESP T-010 (PR #66): scenarios that call `deployConfig` send 8-field Maestro entries straight to the port, past the server's firmware gate, and 1.2.x overwrites its SD Maestro config with entries it can't parse.
-- AstrOs.Server stopped (so the serial port is free if connection is exercised)
+- AstrOs.Server stopped (so the serial port is free if connection is exercised; cases 3–6 need the cockpit connected to the bench, regression 1.3.0-RC.1)
 - Optional: `SMOKE_LOG=server` for server-side debug output
 
 ## Scenario severity rendering
@@ -25,7 +25,7 @@ Tests for the smoke-test cockpit's UI behavior. Run before merging cockpit chang
 
 3. **Click behavior — safe scenarios**
    - Click `config-only`. The scenario fires immediately. No modal appears.
-   - (If not connected, a 409 "Not connected" appears in the run-error banner — that's expected and not part of the badge test.)
+   - (Connect first: while disconnected every scenario button is disabled, with the hint "Connect to a serial port to enable scenarios.", so the UI can't reach the "Not connected" 409; regression 1.3.0-RC.1.)
 
 4. **Click behavior — caution scenarios**
    - Click `servo-test-sweep`. The scenario fires immediately. No modal appears.
@@ -35,15 +35,15 @@ Tests for the smoke-test cockpit's UI behavior. Run before merging cockpit chang
 5. **Click behavior — destructive scenarios**
    - Click `format-and-sync`. The destructive-confirmation modal appears with the scenario id and description.
    - Click Cancel. The modal dismisses; no run is attempted.
-   - Click `format-and-sync` again, then Confirm. The run is attempted (will 409 if not connected).
+   - Click `format-and-sync` again, then Confirm. The run starts, and it really wipes the SD card on every controller, stored scripts included: confirm only where that's acceptable (regression 1.3.0-RC.1).
 
 6. **Direct API check**
    - With cockpit running, in a terminal:
      ```bash
      curl -X POST http://localhost:5174/api/run/format-and-sync -H 'Content-Type: application/json' -d '{}'
      ```
-     Expected: HTTP 409 with body containing `"is destructive"`.
-   - Same endpoint with `-d '{"confirm":true}'`: expected to either succeed (returning a `runId`) if connected, or 409 "Not connected" if not. Either way, the destructive guard does not refuse.
+     Expected, with the cockpit connected: HTTP 409 with body containing `"is destructive"`. (Disconnected, the "Not connected" 409 is checked first; regression 1.3.0-RC.1.)
+   - Same endpoint with `-d '{"confirm":true}'`: expected to either succeed (returning a `runId`) if connected, or 409 "Not connected" if not. Either way, the destructive guard does not refuse. (Connected, this runs case 5's SD wipe.)
    - `curl -X POST http://localhost:5174/api/run/servo-test-sweep -d '{}'`: expected to either succeed or return "Not connected" — never the destructive 409.
 
 ## CLI severity behavior

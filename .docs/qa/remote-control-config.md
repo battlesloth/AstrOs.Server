@@ -79,7 +79,7 @@
 1. On a fresh empty card, click "Configure →".
 2. **Expected:** A modal dialog opens, titled "Configure Button N"; the editor is in the Script tab; the result list contains all available scripts plus a "None" row at top.
 3. Click any script name.
-4. **Expected:** Modal closes; the card transitions to the assigned state (tinted blue background, BUTTON N label at top, script name middle, SCRIPT chip below); right-rail preview shows the same slot filled; the row's mini 3×3 preview in the page list also shows the corresponding dot in blue.
+4. **Expected:** Modal closes; the card transitions to the assigned state (tinted blue background, SCRIPT chip at top, script name middle, Edit and Clear buttons below; no "BUTTON N" label, regression 1.3.0-RC.1); right-rail preview shows the same slot filled; the row's mini 3×3 preview in the page list also shows the corresponding dot in blue.
 5. **Expected:** Unsaved badge visible; "actions" header count incremented by 1.
 
 ### 9. Configuring buttons — playlist

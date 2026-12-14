@@ -4,8 +4,7 @@ Verifies the new POST `/api/firmware/upload` endpoint + UI handler. Before this 
 
 ## Preconditions
 
-- AstrOs.Server running with this branch's build (`feature/firmware-allow-downgrade`).
-- Vue dev server running, browser at `http://localhost:5173`.
+- AstrOs.Server running the build under test (the Vue dev server, browser at `http://localhost:5173`, or the release container on `:8080`).
 - Operator logged in and on `/firmware`.
 - A valid AstrOs.ESP firmware `.bin` available on disk (e.g., `.pio/build/lolin_d32_pro/firmware.bin` from a recent `pio run`).
 - (Optional, for negative tests) a known-bad `.bin` — e.g., an ESP-IDF binary from a different project, or any non-firmware `.bin` file.
@@ -49,7 +48,7 @@ Verifies the new POST `/api/firmware/upload` endpoint + UI handler. Before this 
 1. Complete test 1 (happy path) so an upload is staged on the server.
 2. Click `Remove`. **Pass:** source strip resets to `No file selected`, Flash button disables.
 3. Pick a different valid `.bin`. **Pass:** new upload completes, server-acknowledged metadata reflects the new file (different version or size).
-4. **Pass:** server-side, the previous artifact has been wiped (only one slot — the `FirmwareUploadStore.store()` docstring guarantees atomic replace). Confirm via `ls ~/.config/astrosserver/firmware/upload-*.bin` — only one upload-*.bin file present.
+4. **Pass:** server-side, the previous artifact has been wiped (only one slot — the `FirmwareUploadStore.store()` docstring guarantees atomic replace). Confirm via `ls ~/.config/astrosserver/firmware-cache/uploads/upload-*.bin` (in the container, the same folder under its bind-mounted data dir; `$FIRMWARE_CACHE_PATH/uploads/` if that is set) — only one upload-*.bin file present (regression 1.3.0-RC.1).
 
 ### 5. Page refresh mid-upload
 
@@ -60,10 +59,10 @@ Verifies the new POST `/api/firmware/upload` endpoint + UI handler. Before this 
 ### 6. Server restart between upload and flash
 
 1. Complete test 1's upload (server now has the artifact on disk).
-2. Restart the server: `Ctrl-C` the API process, then `npm run start:tsx` again.
+2. Restart the server: `Ctrl-C` the API process, then `npm run start:tsx` again (release container: restart the container).
 3. Back in the browser, the UI still shows the uploaded file in the source strip (UI state survives because it's local).
 4. Try to flash.
-5. **Pass:** the flash POST succeeds — the `FirmwareUploadStore` is filesystem-backed (`~/.config/astrosserver/firmware/upload-*.bin` + sidecar `.meta.json`), so a server restart preserves the upload slot. `upload.latest()` finds it.
+5. **Pass:** the flash POST succeeds — the `FirmwareUploadStore` is filesystem-backed (`~/.config/astrosserver/firmware-cache/uploads/upload-*.bin` + sidecar `.meta.json`), so a server restart preserves the upload slot. `upload.latest()` finds it.
 6. **Fail:** flash returns `no_upload` after server restart (would indicate the store isn't persisting through restarts as the design claims).
 
 ### 7. Cross-source-mode flips don't leak state

@@ -57,11 +57,13 @@ const channels = (c) => c.bodyModule.uartModules.find((m) => m.moduleSubType ===
    gives one row, `5000|<every channel>`.
 2. **A second start does nothing.** Restart the API. Expected: no backup line
    and no migration line; no new `backup-` file beside the database.
-3. **A fresh install runs it last.** Start the API with `DATABASE_PATH` at a new,
+3. **A fresh install runs it after 9.** Start the API with `DATABASE_PATH` at a new,
    empty folder, and point `$DB` at the `database.sqlite3` it creates there.
    Expected:
-   `sqlite3 $DB "SELECT name FROM kysely_migration ORDER BY rowid DESC LIMIT 2"`
-   gives `m010_add_maestro_release_ms`, then `9_add_script_event_end_time`.
+   `sqlite3 $DB "SELECT name FROM kysely_migration ORDER BY rowid DESC LIMIT 4"`
+   gives `m012_script_channel_labels`, `m011_random_span_speed_range`,
+   `m010_add_maestro_release_ms`, then `9_add_script_event_end_time` (m011 and
+   m012 came later; regression 1.3.0-RC.1).
    Point `$DB` back at the copy and restart the API on it for the cases below.
 4. **The page loads it.** Reload the Modules page. Expected: in the devtools
    Network tab, every Maestro channel in the `locations/load` response has

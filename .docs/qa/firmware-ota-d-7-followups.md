@@ -27,7 +27,7 @@ Run all three sections before approving the PR to `develop`.
 A second client session needs to hold the lock. The easiest reproduction without a real flash:
 
 1. Open two browser windows (Session A + Session B), both logged in.
-2. In Session A, navigate to `/firmware`, pick a GitHub release, click **Push Firmware**, dismiss the confirm modal (so the request goes through and the orchestrator acquires the lock). Leave Session A in the "flashing" state with the in-page progress visible.
+2. In Session A, navigate to `/firmware`, pick a GitHub release, tick the controllers, click **Flash firmware**, then **Push firmware** in the confirm modal (so the request goes through and the orchestrator acquires the lock; regression 1.3.0-RC.1). Leave Session A in the "flashing" state with the in-page progress visible.
 
 ### Test cases
 
@@ -58,7 +58,7 @@ A second client session needs to hold the lock. The easiest reproduction without
 | 2.A.1 | Navigate to `/modules`. Expand a location, expand the Serial section, expand a UART module. | Module body visible with a "remove" button (trash icon). |
 | 2.A.2 | Click the remove button on the module. | Confirm modal opens with the `module_view.confirm_remove` message ("Are you sure you want to remove this module?"). |
 | 2.A.3 | Click **Confirm**. | Modal closes. Module is removed from the location's UART list. Pinia state reflects the removal (the module no longer appears in the UI after the modal closes). |
-| 2.A.4 | Open the modal again on another module. Click **Close** (the secondary button). | Modal closes. Module stays in the list. |
+| 2.A.4 | Open the modal again on another module. Click **Cancel** (the secondary button; regression 1.3.0-RC.1). | Modal closes. Module stays in the list. |
 | 2.A.5 | Open the modal again. Click outside the modal (backdrop click). | Modal closes via backdrop. Module stays in the list. |
 | 2.A.6 | Repeat 2.A.1–2.A.3 for an I2C module. | Same as 2.A.3 — Confirm actually removes. |
 
@@ -71,7 +71,7 @@ The channel-row delete control is **rendered inside the PixiJS canvas** (`pixiCh
 | 2.B.1 | Navigate to a script in `/scripter/<id>`. | Pixi timeline visible with at least one channel row in the left strip. |
 | 2.B.2 | In the left channel-list strip of the canvas, click the trash icon on a channel row. | Confirm modal opens with the configured message ("Are you sure you want to remove this channel?" or similar). |
 | 2.B.3 | Click **Confirm**. | Modal closes. Channel row is removed from the left strip. The associated event tracks disappear from the timeline. Pinia `scripterStore` reflects the change (verify via Vue DevTools → Pinia → scripter → `script.channels` no longer contains the removed channel). |
-| 2.B.4 | Trigger the trash icon on another channel. Click **Close**. | Modal closes. Channel stays. |
+| 2.B.4 | Trigger the trash icon on another channel. Click **Cancel**. | Modal closes. Channel stays. |
 
 ### Regression context
 

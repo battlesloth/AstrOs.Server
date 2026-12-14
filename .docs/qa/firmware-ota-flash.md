@@ -70,9 +70,11 @@ Two follow-ups from the Task 13 review (`110e7d9`):
   (run a successful flash once, or call the c.4 fetch path) OR network
   reachable to GitHub for the configured repo. For `kind: 'upload'` flashes:
   upload a `.bin` via the existing firmware-upload endpoint first.
-- The Vue UI for triggering a flash is **not yet wired** — that's a separate
-  follow-up. All scenarios below drive the API directly via curl. Notes are
-  added per-case where the eventual button click would replace the curl.
+- The Firmware page (`/firmware`) now drives this flow: "Flash firmware" →
+  "Push firmware" sends the same `POST /api/firmware/flash` (its UI QA is
+  `firmware-ota-flash-ui.md`). The scenarios below still drive the API directly
+  via curl, to see the raw responses and frames; case 1 notes the UI
+  equivalent (regression 1.3.0-RC.1).
 
 ## Wire-shape reminders
 
@@ -113,8 +115,8 @@ per controller → `flashJobDone` → (15-sec window) → `lockStateChanged{lock
 controllers) with cached or fetchable firmware. PTY-stub harness will exercise
 the same path deterministically once c.6c.2 lands.
 
-1. Verify cache contains the target version: `ls ~/.config/astrosserver/firmware-cache/`
-   shows a `<variant>-<version>.bin`.
+1. Verify cache contains the target version: `ls ~/.config/astrosserver/firmware-cache/github/`
+   shows an `astros-esp-<version>-<variant>-app.bin` (regression 1.3.0-RC.1).
 2. Confirm WebSocket inspector is connected and idle (no in-flight job).
 3. POST the flash request:
    ```bash
@@ -137,8 +139,9 @@ the same path deterministically once c.6c.2 lands.
 6. **Pass:** Hardware: each controller's onboard LED / status reflects the new firmware (specific to the rig); master logs reflect the post-deploy reboot.
 7. **Fail:** HTTP non-200 (see edge cases below for expected non-200 paths); missing or out-of-order WS frames; controllers stuck mid-stage.
 
-**Vue UI not yet wired.** When the button lands, clicking "Flash from cache → 1.4.0"
-should produce the same WS event stream + a 200 from the same endpoint.
+**From the UI:** on `/firmware`, picking release 1.4.0, ticking the controllers and
+clicking "Flash firmware" → "Push firmware" produces the same WS event stream + a
+200 from the same endpoint (regression 1.3.0-RC.1).
 
 ### 2. Trigger flash from upload (POST kind=upload)
 

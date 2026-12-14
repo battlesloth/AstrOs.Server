@@ -83,23 +83,28 @@ For each view below, navigate to it and confirm:
    ```js
    fetch('/api/scripts/12345', { method: 'DELETE', headers: { 'Authorization': 'Bearer ' + localStorage.jwt_token } }).then(r => r.json().then(b => console.log(r.status, b)))
    ```
-3. **Pass:** logs `503 { message: "Server is in read-only mode", reasonCode: "..." }`. A yellow toast appears reading "The server is in read-only mode. Your change was not saved."
-4. **Fail:** any 5xx that isn't 503, or no toast appears, or the response is missing the `reasonCode` field.
+3. **Pass:** logs `503 { message: "Server is in read-only mode", reasonCode: "..." }`. No toast: the read-only toast comes from the app's own requests (the axios interceptor in `api/readOnlyInterceptor.ts`), which a raw `fetch` bypasses (regression 1.3.0-RC.1).
+4. For the toast, on a database with scripts (scenario 5; scenario 1's fallback database is empty), click **Copy** on a script on the Scripts page (Copy stays enabled in read-only). **Pass:** a yellow toast reads "The server is in read-only mode. Your change was not saved." A red "Error copying script. Check logs." toast shows too (Backlog: read-only mode polish).
+5. **Fail:** any 5xx that isn't 503, or the response is missing the `reasonCode` field, or Copy raises no yellow toast.
 
 ### 5. Login still works
 
+Run this under a mode that keeps the database (scenario 5, or 2–4): scenario 1's in-memory fallback database has no users, so no login can succeed there (regression 1.3.0-RC.1; it crashed the API, issue 17, T-039).
+
 1. Click "Logout".
-2. Verify the auth page loads with the banner still visible.
+2. Verify the auth page loads. It shows no banner: the banner is part of the app layout, which the auth page doesn't use (regression 1.3.0-RC.1).
 3. Log back in.
 4. **Pass:** login succeeds, banner reappears immediately on the post-login route.
 5. **Fail:** login button is disabled, or login fails with a 503.
 
 ### 6. Panic stop still works
 
-1. Navigate to Utility.
-2. Click `Panic Stop`.
+1. Open the mobile remote (`/mobile`: a mobile user agent or a window under 768 px wide). The desktop pages have no Panic Stop button; Utility never had one (regression 1.3.0-RC.1).
+2. Hold **Stop All** (~600 ms). Afterwards hold **Clear Panic** to clear it (also allowlisted).
 3. **Pass:** request succeeds (200), audible/visual confirmation that the panic was processed.
 4. **Fail:** 503 response — meaning the API allowlist is broken.
+
+Known gap: under scenario 1, `POST /api/panicStop` answers 500 and no PANIC_STOP reaches the controllers (its fallback database has no locations; Backlog, regression issue 18). Run this case under scenario 5, or 2–4.
 
 ### 7. Recovery (banner clears after fix)
 
@@ -277,7 +282,7 @@ Kysely records each applied migration with the clock time and, by default, refus
    DB=/tmp/astros-clock/database.sqlite3
    sqlite3 $DB "UPDATE kysely_migration SET timestamp = '2099-01-01T00:00:00.000Z' WHERE name = '1_add_script_evt_id'"
    ```
-3. Start the API with `DATABASE_PATH=/tmp/astros-clock`. **Pass:** `Created pre-migration backup …` named for the last migration by name (`database.sqlite3.backup-8_fix_script_duration_units` on the dev database at 8), not by recorded time (never `…-1_add_script_evt_id`), then `migration "…" was executed successfully` for each pending migration (`m950_test_noop` last); no banner; `sqlite3 $DB "SELECT timestamp FROM kysely_migration WHERE name = '1_add_script_evt_id'"` still prints the 2099 value (nothing rewrites it). **Fail:** `corrupted migrations`, `MIGRATION_FAILED_RESTORED`, or `sorts before applied migration`.
+3. Start the API with `DATABASE_PATH=/tmp/astros-clock`. **Pass:** `Created pre-migration backup …` named for the last migration by name (`database.sqlite3.backup-m012_script_channel_labels` on a dev database at m012; regression 1.3.0-RC.1), not by recorded time (never `…-1_add_script_evt_id`), then `migration "…" was executed successfully` for each pending migration (`m950_test_noop` last); no banner; `sqlite3 $DB "SELECT timestamp FROM kysely_migration WHERE name = '1_add_script_evt_id'"` still prints the 2099 value (nothing rewrites it). **Fail:** `corrupted migrations`, `MIGRATION_FAILED_RESTORED`, or `sorts before applied migration`.
 4. Restart. **Pass:** no backup line and no migration line.
 5. (Optional, the bug itself.) Stage a **fresh** copy as in step 2 (the one above is migrated now) and start a build from before T-017 with the same stub: `git worktree add --detach /tmp/astros-pre-t017 34e575ba`, copy `astros_api/.env` into its `astros_api/` (it is gitignored), add the stub there too, then `cd /tmp/astros-pre-t017/astros_api && npm ci && npm run build && DATABASE_PATH=/tmp/astros-clock npm run start`. Remove the worktree afterwards (`git worktree remove /tmp/astros-pre-t017`). **Pass:** `MIGRATION_FAILED_RESTORED`, with `corrupted migrations: expected previously executed migration 2_add_script_duration to be at index 1 but 1_add_script_evt_id was found …` in the log.
 6. Revert the stub.
