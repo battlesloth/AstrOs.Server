@@ -106,4 +106,9 @@ Smoke test and QA:
 - [x] `astros_smoke_test`: `npm run typecheck` (no fixture builds a `Script` or `Playlist` today).
 - [x] `scripts-page.md` cases 25–26: the badge, Run disabled, Upload refused with T-037's toast, the badge leading to the wizard, and the badge gone once repaired and saved. On the QA database `T-004 QA` is flagged already (its `CH 1 Relay` lane was saved as servo; the channel is digital).
 - [x] `playlist-playback.md` cases 20–22: the playlist badge, and the track mark, direct and nested.
-- [ ] Verification, then the QA walk with Jeff.
+- [x] Verification, at `1868b4f5`: API `npx vitest run` 1,707 pass, Vue 2,160 pass; prettier, lint, both builds and the smoke test's `npm run typecheck` clean.
+- [x] QA walk with Jeff (2026-12-14), the built API on a fresh copy (`/tmp/astros-t038`): `scripts-page.md` cases 25 and 26 and `playlist-playback.md` cases 20–22, all marked passed by Jeff.
+  - 25, `Channel 7` disabled: `T-024 QA`'s badge and hint, Run disabled with the hint; its upload refused (`422`) with case 23's toast; its copy flagged too (the copy was left in the database copy, not deleted); re-enabled, no badge.
+  - 20–22, `CH 1 Relay` disabled: the badge on the playlists that play `Short A` or `Point three`, `Nested Loop` (through `Nested`) included, Play enabled on every row; the editor's Script-track marks; re-enabled, no badge.
+  - 26, `Channel 7` switched to digital: the badge again, the wizard with `Type changed`, then Remove channel, Apply and Save (`PUT /scripts` 200; `T-024 QA` no longer holds a `Channel 7` lane); no badge, Run enabled. Steps 8–11 (the upload and Run on body) did not run on hardware: the bench was off the USB (the API's serial port had closed at 23:20 the night before, and no `/dev/ttyUSB*` or `/dev/ttyACM*` was present), so the upload timed out (`Timeout for message … type 8`) and no Run was sent. Recorded as Jeff marked it: T-038 changes neither path (its API diff touches only `runPlaylist`), and T-037's case 24 uploaded and ran `T-024 QA` on body with every channel `ok`.
+- [x] Close out: task file to `completed/`, PLAN.md checkbox, Status and Log.
