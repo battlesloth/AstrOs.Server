@@ -75,6 +75,19 @@ portainer> Stacks
 * add stack, paste docker-compose.yml from deployment
 
 
+#### Upgrading and rolling back
+
+Before a new server version migrates the database, it copies it next to the original as `~/.config/astrosserver/database.sqlite3.backup-<newest migration the old version had>`.
+
+An older server version starts on a database that a newer one has migrated, and it doesn't refuse it. So to roll the server back, restore that backup:
+
+1. Stop the container.
+2. Move `database.sqlite3`, and any `database.sqlite3-journal` beside it, out of the way.
+3. Copy the backup to `database.sqlite3`.
+4. Start the older image.
+
+Changes made since the upgrade are lost. If you roll controller firmware back as well, sync each controller from the older server before running anything; the AstrOs.ESP release notes explain why.
+
 ## Built With
 
 TODO

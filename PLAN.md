@@ -156,7 +156,7 @@ From the 1.3.0-RC.1 release regression (2026-12-14). Jeff reviews its defects on
   - Riding along as a quick fix (regression issue 10): the "Humnan Cyborg Relations" typo (3 keys in `enUS.json`), and the status-dot label "Body is needs sync" → `"{label}: {status}"`.
   - Also riding along as a quick fix (regression issue 23, new in 1.3.0): `tooltip-left` on the Scripts page's disabled Run tooltip, whose hidden bubble adds a horizontal scrollbar at 1024 px (fails Scripts-page QA case 11).
 - [ ] ESP v1.3.0 release notes: the rollback paragraph (regression issue 32; Jeff, 2026-12-14: option B). Draft:
-  > **Rolling back to 1.2.x.** Firmware 1.2.x can't read the Maestro channel settings 1.3.0 saves, because each channel gained a release time. A board rolled back to 1.2.x boots with its Maestro channels unconfigured, and any Maestro command would drive the channel to 500 µs and hold it there. The 1.3.0 server refuses config sync, script upload and run, playlists, Test and servo test while any controller reports firmware older than 1.3.0. To roll back, roll the server back too (to the release before 1.3.0) and sync before running anything, or update the board to 1.3.0 again.
+  > **Rolling back to 1.2.x.** Firmware 1.2.x can't read the Maestro channel settings 1.3.0 saves, because each channel gained a release time. A board rolled back to 1.2.x boots with its Maestro channels unconfigured, and any Maestro command would drive the channel to 500 µs and hold it there. The 1.3.0 server refuses config sync, script upload and run, playlists, Test and servo test while any controller reports firmware older than 1.3.0. To roll back, roll the server back too (to the release before 1.3.0) and sync before running anything, or update the board to 1.3.0 again. Rolling the server back means restoring the database backup the 1.3.0 upgrade wrote (`database.sqlite3.backup-<…>`, see the AstrOs.Server README); the older server would otherwise run on the 1.3.0 database without refusing it (regression issue 14).
 
 ## 1.4.0 (planned, after the 1.3.0 release)
 
@@ -205,6 +205,29 @@ From the 1.3.0-RC.1 release regression (2026-12-14):
   - Planned fix, server only: hold the flash lock about 10 s after an upload-phase cancel, as the 15 s post-done hold does. Or map `status=busy` to "the master is still clearing the cancelled transfer, retry in 10 s". A protocol abort frame would be a cross-repo design task.
   - Since c.6.
 - **Scripter: a press on one event box released 1–2 px away on an overlapping box opens the Add dialog** (regression issue 34; Jeff, 2026-12-14: Backlog). It opens the Add dialog (no Remove button) at the release time, instead of the pressed box's edit dialog. Repro: Right Pan points at 300 s and 300.5 s at the closest zoom; press 2 px left of the second box's edge, release 1 px inside. It's harmless: nothing is added unless saved. The likely cause: PixiJS v8's `pointertap` goes to the common ancestor (the channel row) when press and release targets differ. The fix: record the box hit on `pointerdown`, and treat a row tap within a few px of it as that box's tap. Manual verification only (Pixi). Likely pre-existing, though more reachable with T-030's layers.
+- **RC.1 regression notes** (regression issues 12, 13, 15, 22, 25, 28, 31, 33 and 35; Jeff, 2026-12-14: Backlog, approved as a group; the plan drift in these went into the 2026-12-14 plan sweep).
+  - **Flash and lock**
+    - `lockStateChanged` is broadcast twice per change, in the same ms: `jobLock.subscribe` in `api_server.ts` plus the orchestrator's `broadcastLockState()` (12).
+    - A second session that loads mid-flash logs about 100 `applyControllerUpdate: unknown controllerId` warnings per minute until a LocationStatus frame arrives. Modules' load-time `synccontrollers` gets 423 and logs a minified `Failed to sync controllers: be` (31).
+    - After a padawan-only flash to a version the master isn't running, the lock holds the full 15 s (`post_deploy_heartbeat.ts` waits for the master to report the job's target version). The UI says "Update complete" while writes get 423 (33).
+  - **Firmware page**
+    - Upload errors appear under "Flash failed to start" (13).
+    - The release size shown is the first asset's, not the fleet variant's (13).
+    - `mockServiceWorker.js` ships in the production web root, unregistered (13).
+  - **Errors and feedback**
+    - Modules save with the API down shows the raw "Request failed with status code 502" (12).
+    - Format SD gives no completion signal: the server takes no action on `FORMAT_SD_ACK` by design (`serial_worker_response.ts`), and the master doesn't log relayed acks at INFO (28).
+    - A failed or timed-out upload turns the row's badges red "Not uploaded" until a reload, hiding the last good deployment (the DB is unchanged; `getUploadStatus` default in `AstrosScriptRow.vue`), and Vue logs the minified `Error fetching data: be` on a 422 (25).
+  - **Serial and shutdown**
+    - `Invalid message: \u0000` is logged once at serial open (15).
+    - New I2C modules default to address 0 (0x40 had to be typed) (15).
+    - Graceful shutdown broadcasts `inPanicStop: true`, so remotes show Clear Panic until the server returns (22).
+    - The worker exit code is logged as a bare `"msg":1` (22).
+  - **Remote and scripter**
+    - A long page name squeezes the remote preview's "1 / 1" (22).
+    - Near 100 px a span bar's summary breaks mid-word ("Ran/dom/· to…") (35).
+    - Console warnings on every swap to an unused channel, and `Script status update skipped` ×6 during uploads (35).
+  - **For the a11y pass:** the read-only Servo Test tooltip is clipped by the modal and lives only in a CSS `data-tip` (12).
 - **Keyboard and landmark gaps found by the regression** (regression issue 11; same decision, for the a11y pass):
   - The Modules page's Body/Core/Dome headers (`role="button"`) aren't focusable or keyboard-operable.
   - Modals have duplicate "Cancel" buttons and unnamed "×" close buttons.
