@@ -91,7 +91,7 @@ import { meetsMinimum } from './utility/semver.js';
 import { fileURLToPath, pathToFileURL } from 'url';
 
 import { initializeDatabase } from './dal/database.js';
-import { Kysely } from 'kysely';
+import { Kysely, NoResultError } from 'kysely';
 import { Database } from './dal/types.js';
 import { SystemStatus } from './system_status.js';
 import { writeGuard } from './guard/write_guard.js';
@@ -416,22 +416,31 @@ export class ApiServer {
         {
           usernameField: 'username',
         },
-        async (username: string, password: string, done) => {
-          const repository = new UserRepository(this.db);
-
-          const user = await repository.getByUsername(username);
-
-          if (!user) {
-            return done(null, false, {
-              message: 'User not found',
-            });
+        async (username: unknown, password: unknown, done) => {
+          // Passport doesn't await this callback, so anything thrown here
+          // would be an unhandled rejection that exits the process (T-039).
+          // done() stays inside the try: done(null, user) synchronously runs
+          // the login handler, which signs the token, and a throw there must
+          // become a 500 too.
+          try {
+            // A non-string username (JSON `true`) can't be bound by SQLite.
+            if (typeof username !== 'string') {
+              return done(null, false, { message: 'User not found' });
+            }
+            const user = await new UserRepository(this.db).getByUsername(username);
+            // A non-string password (JSON `123`) would make pbkdf2Sync throw.
+            if (typeof password !== 'string' || !user.validatePassword(password)) {
+              return done(null, false, { message: 'Password is wrong' });
+            }
+            return done(null, user);
+          } catch (err) {
+            // getByUsername throws NoResultError for a missing row.
+            if (err instanceof NoResultError) {
+              return done(null, false, { message: 'User not found' });
+            }
+            logger.error('Login failed with an error', err);
+            return done(err);
           }
-          if (!user.validatePassword(password)) {
-            return done(null, false, {
-              message: 'Password is wrong',
-            });
-          }
-          return done(null, user);
         },
       ),
     );

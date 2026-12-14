@@ -208,6 +208,8 @@ From the 1.3.0-RC.1 release regression (2026-12-14):
   - give the name a `title`;
   - rebalance the columns;
   - give the playlist repair badge a hint, as the script and track badges have. That needs new copy, e.g. "Open the playlist to see which script needs repair" (Jeff to word it).
+- **Login: one ERROR line per unknown username** (T-039's out of scope). `UserRepository.getByUsername` logs at ERROR on every miss, so each login request naming an unknown user writes an ERROR line. (The login page always sends `admin`, so these come from API callers.) A miss at login isn't an error; log it lower there, keeping the throw `changePassword` relies on.
+- **Login: the 401 bodies reveal whether a username exists** (T-039's out of scope). `POST /api/login` answers "User not found" or "Password is wrong". The login page shows one generic message and there is a single user, so the risk is low; one body for both would close it.
 - **The "Finalizing…" pill can't appear** (regression issue 38, found 2026-12-14; Jeff: Backlog).
   - The server sends no live frame for PENDING → Finalizing (`flash_orchestrator.ts`, deliberately: no intermediate result frame). So the open tab shows "Updating · Reboot" for the whole window: about 4 s on a good flash, 90 s before a `post_reboot_timeout`.
   - A late-joining tab gets the lock-conflict view (flash-UI case 5), even for the same user, so the `FINALIZING` snapshot never renders either.
