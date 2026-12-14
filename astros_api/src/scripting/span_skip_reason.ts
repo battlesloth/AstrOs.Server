@@ -4,8 +4,8 @@
 export enum SpanSkipReason {
   // the payload isn't an object
   PayloadInvalid = 'SPAN_PAYLOAD_INVALID',
-  // no usable channel, fixed on the Modules page: no GPIO channel (missing, or
-  // disabled: getGpioChannelMap holds enabled channels only), UART module or
+  // no usable channel, fixed on the Modules page: no GPIO channel (not found,
+  // or disabled: getGpioChannelMap holds enabled channels only), UART module or
   // Maestro channel; a disabled Maestro channel; or a GPIO channel number or
   // UART idx that isn't an integer ≥ 0
   ChannelNotFound = 'SPAN_CHANNEL_NOT_FOUND',

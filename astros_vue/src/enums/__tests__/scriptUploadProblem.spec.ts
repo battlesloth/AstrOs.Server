@@ -34,6 +34,7 @@ describe('enums/scriptUploadProblem', () => {
       'SCRIPT_CHANNEL_UNAVAILABLE',
       'SCRIPT_EVENT_INVALID',
       'SCRIPT_CONVERSION_FAILED',
+      'SCRIPT_CHANNEL_NEEDS_REPAIR',
     ]);
     expect(Object.values(ScriptUploadProblem).sort()).toEqual([...api].sort());
   });

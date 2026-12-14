@@ -72,8 +72,8 @@ covered by `random-span-events.md` case 15.
   save lands, then the upload is refused. Expected: the captions as above
   (Failed, or Not Assigned for an unassigned location), Run disabled, and one red toast over
   the modal for 10 s: "Script not uploaded: 1 event(s) use a channel that is
-  disabled or deleted. Check the Modules page". No ack arrives. Re-enable the
-  channel afterwards.
+  disabled or can't be found. Check the Modules page". No ack arrives.
+  Re-enable the channel afterwards.
 - **No assigned locations** (degenerate — migration_0 seeds Body → master, but the
   assignment can be cleared through the locations API): the modal stays at
   "Uploading script..." with Run disabled; use Cancel. Known gap (Backlog).

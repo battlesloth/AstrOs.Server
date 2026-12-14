@@ -23,6 +23,7 @@ import enUS from '@/locales/enUS.json';
 import { SCRIPTS_ALL, SCRIPTS_UPLOAD } from '@/api/endpoints';
 import type { Script } from '@/models';
 import { Location, UploadStatus } from '@/enums';
+import { ScriptUploadProblem } from '@/enums/scriptUploadProblem';
 import { useScriptsStore } from '@/stores/scripts';
 
 const apiGet = apiService.get as ReturnType<typeof vi.fn>;
@@ -62,7 +63,7 @@ function skippedSpan(eventId: string, reason = 'SPAN_PARAMETERS_INVALID') {
 const SCRIPT_TEXT = (count: number) =>
   `${count} random span(s) won't play: open the script to fix them`;
 const CHANNEL_TEXT = (count: number) =>
-  `${count} random span(s) won't play: their channel is disabled or missing. Check the Modules page`;
+  `${count} random span(s) won't play: their channel is disabled or can't be found. Check the Modules page`;
 
 // What apiService rethrows for a non-2xx answer.
 function axiosError(status: number, data?: unknown) {
@@ -175,10 +176,12 @@ describe('ScriptsView upload', () => {
   // T-026: the server refuses a script it can't fully convert.
   describe('a refused upload', () => {
     const CHANNEL_REFUSED = (count: number) =>
-      `Script not uploaded: ${count} event(s) use a channel that is disabled or deleted. Check the Modules page`;
+      `Script not uploaded: ${count} event(s) use a channel that is disabled or can't be found. Check the Modules page`;
     const EVENT_REFUSED = (count: number) =>
       `Script not uploaded: ${count} event(s) are incomplete. Open the script to fix them`;
     const FAILED_REFUSED = "Script not uploaded: it couldn't be prepared. Check the server log";
+    const REPAIR_REFUSED = (count: number) =>
+      `Script not uploaded: ${count} channel(s) were deleted or changed type. Open the script to fix it`;
 
     // Codes are written out, not read from the enum: they are wire codes.
     function refusal(...codes: string[]) {
@@ -216,6 +219,45 @@ describe('ScriptsView upload', () => {
 
       expect(toast.error).toHaveBeenCalledTimes(1);
       expect(toast.error).toHaveBeenCalledWith(FAILED_REFUSED, 10_000);
+    });
+
+    // T-037: one per channel, deleted or switched between servo and digital
+    it('shows the repair error, with its count, for channels that need repair', async () => {
+      await clickUpload(refusal('SCRIPT_CHANNEL_NEEDS_REPAIR', 'SCRIPT_CHANNEL_NEEDS_REPAIR'));
+
+      expect(toast.error).toHaveBeenCalledTimes(1);
+      expect(toast.error).toHaveBeenCalledWith(REPAIR_REFUSED(2), 10_000);
+    });
+
+    it('shows the repair error beside the other groups', async () => {
+      await clickUpload(
+        refusal(
+          'SCRIPT_CHANNEL_NEEDS_REPAIR',
+          'SCRIPT_CHANNEL_UNAVAILABLE',
+          'SCRIPT_EVENT_INVALID',
+          'SCRIPT_CONVERSION_FAILED',
+        ),
+      );
+
+      expect(toast.error).toHaveBeenCalledTimes(4);
+      expect(toast.error).toHaveBeenCalledWith(REPAIR_REFUSED(1), 10_000);
+      expect(toast.error).toHaveBeenCalledWith(CHANNEL_REFUSED(1), 10_000);
+      expect(toast.error).toHaveBeenCalledWith(EVENT_REFUSED(1), 10_000);
+      expect(toast.error).toHaveBeenCalledWith(FAILED_REFUSED, 10_000);
+    });
+
+    // A code added to the enum without its own group would fall into the
+    // server-log error and point the user the wrong way. This test reads the
+    // enum on purpose: it checks the groups cover it.
+    it.each(
+      Object.values(ScriptUploadProblem).filter(
+        (code) => code !== ScriptUploadProblem.ConversionFailed,
+      ),
+    )('gives %s one error, not the server-log one', async (code) => {
+      await clickUpload(refusal(code));
+
+      expect(toast.error).toHaveBeenCalledTimes(1);
+      expect(toast.error).not.toHaveBeenCalledWith(FAILED_REFUSED, 10_000);
     });
 
     it('gives a code it does not know the server-log error', async () => {

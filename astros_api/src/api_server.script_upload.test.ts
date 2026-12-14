@@ -9,6 +9,8 @@ import { SerialMessageType } from './serial/serial_message.js';
 // Relative, as script_converter.ts imports it, so the spy is on the converter's
 // logger instance (CLAUDE.md Vitest gotchas).
 import { logger } from './logger.js';
+// the repositories log through this specifier, a separate instance under vitest
+import { logger as repoLogger } from 'src/logger.js';
 import {
   GpioChannel,
   ModuleChannelTypes,
@@ -179,6 +181,42 @@ describe('ApiServer script upload', () => {
     });
     // the controllers keep their stored copy
     expect(postMessage).not.toHaveBeenCalled();
+  });
+
+  // T-037: a channel deleted since the script was saved. Opening the script
+  // repairs it, so the refusal says so instead of "check the server log".
+  it('refuses a script whose channel needs repair, and posts nothing', async () => {
+    const saved = await saveGpioScript(1, null, { setHigh: true } as GpioEvent);
+    // the channel reader logs the missing row at error, and the load warns
+    vi.spyOn(repoLogger, 'error').mockImplementation(() => undefined);
+    const repoWarnSpy = vi.spyOn(repoLogger, 'warn').mockImplementation(() => undefined);
+    // its channel row gone, as a deleted module leaves a channel (GPIO
+    // channels are never deleted, so a hand edit stands in)
+    await getDb()
+      .updateTable('script_channels')
+      .set({ module_channel_id: 'gone' })
+      .where('id', '=', saved.scriptChannelId)
+      .execute();
+
+    const res = await upload(saved.scriptId);
+
+    expect(res.status).toHaveBeenCalledWith(422);
+    expect(res.json).toHaveBeenCalledWith({
+      message: 'script_not_converted',
+      problems: [
+        {
+          code: 'SCRIPT_CHANNEL_NEEDS_REPAIR',
+          eventId: null,
+          scriptChannelId: saved.scriptChannelId,
+        },
+      ],
+    });
+    expect(postMessage).not.toHaveBeenCalled();
+    // the upload's lenient load read the gone row as missing
+    expect(repoWarnSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ scriptChannelId: saved.scriptChannelId }),
+      'ScriptRepository.readScriptChannels: channel row gone or type unknown; loaded as missing',
+    );
   });
 
   it('answers an empty list when every span is sent', async () => {
