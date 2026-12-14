@@ -204,6 +204,7 @@ From the 1.3.0-RC.1 release regression (2026-12-14):
   - Meanwhile it answers a new `FW_TRANSFER_BEGIN` with `busy` (`begin_rejected`, the row shows FAILED) and skips polls, so every badge goes grey for about 8 s.
   - Planned fix, server only: hold the flash lock about 10 s after an upload-phase cancel, as the 15 s post-done hold does. Or map `status=busy` to "the master is still clearing the cancelled transfer, retry in 10 s". A protocol abort frame would be a cross-repo design task.
   - Since c.6.
+- **Scripter: a press on one event box released 1–2 px away on an overlapping box opens the Add dialog** (regression issue 34; Jeff, 2026-12-14: Backlog). It opens the Add dialog (no Remove button) at the release time, instead of the pressed box's edit dialog. Repro: Right Pan points at 300 s and 300.5 s at the closest zoom; press 2 px left of the second box's edge, release 1 px inside. It's harmless: nothing is added unless saved. The likely cause: PixiJS v8's `pointertap` goes to the common ancestor (the channel row) when press and release targets differ. The fix: record the box hit on `pointerdown`, and treat a row tap within a few px of it as that box's tap. Manual verification only (Pixi). Likely pre-existing, though more reachable with T-030's layers.
 - **Keyboard and landmark gaps found by the regression** (regression issue 11; same decision, for the a11y pass):
   - The Modules page's Body/Core/Dome headers (`role="button"`) aren't focusable or keyboard-operable.
   - Modals have duplicate "Cancel" buttons and unnamed "×" close buttons.
