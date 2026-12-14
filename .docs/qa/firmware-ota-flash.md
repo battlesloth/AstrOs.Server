@@ -58,9 +58,9 @@ Two follow-ups from the Task 13 review (`110e7d9`):
   ```bash
   TOKEN=$(curl -s -X POST http://localhost:3000/api/login \
     -H 'Content-Type: application/json' \
-    -d '{"username":"<op>","password":"<pw>"}' | jq -r .token)
+    -d '{"username":"admin","password":"<pw>"}' | jq -r .token)
   ```
-  (Replace credentials with the dev admin set via the setup wizard.) Re-export
+  (The user is always `admin`; `<pw>` is its password, `password` on a fresh database.) Re-export
   `TOKEN` if the session expires mid-run.
 - WebSocket inspector open: any WS client connected to `ws://localhost:5000`.
   Browser devtools console works (`new WebSocket('ws://localhost:5000')` then

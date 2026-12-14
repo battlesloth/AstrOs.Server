@@ -31,7 +31,7 @@ import { tmpdir } from 'node:os';
 import Express, { Router, Application, RequestHandler as ReqHandler } from 'express';
 import { WebSocketServer as Server, WebSocket } from 'ws';
 import { v4 as uuid_v4 } from 'uuid';
-import { Strategy } from 'passport-local';
+import { Strategy, type VerifyFunction } from 'passport-local';
 import { Worker } from 'worker_threads';
 
 import { pinoHttp } from 'pino-http';
@@ -182,6 +182,9 @@ export interface ConfigOverrides {
   // even when this is `false`.
   readonly skipSerialSetup?: boolean;
 }
+
+// passport-local's verify `done`.
+type LoginDone = Parameters<VerifyFunction>[2];
 
 // See file header for the two-mode (production / test-harness) contract.
 export class ApiServer {
@@ -416,34 +419,48 @@ export class ApiServer {
         {
           usernameField: 'username',
         },
-        async (username: unknown, password: unknown, done) => {
-          // Passport doesn't await this callback, so anything thrown here
-          // would be an unhandled rejection that exits the process (T-039).
-          // done() stays inside the try: done(null, user) synchronously runs
-          // the login handler, which signs the token, and a throw there must
-          // become a 500 too.
-          try {
-            // A non-string username (JSON `true`) can't be bound by SQLite.
-            if (typeof username !== 'string') {
-              return done(null, false, { message: 'User not found' });
-            }
-            const user = await new UserRepository(this.db).getByUsername(username);
-            // A non-string password (JSON `123`) would make pbkdf2Sync throw.
-            if (typeof password !== 'string' || !user.validatePassword(password)) {
-              return done(null, false, { message: 'Password is wrong' });
-            }
-            return done(null, user);
-          } catch (err) {
-            // getByUsername throws NoResultError for a missing row.
-            if (err instanceof NoResultError) {
-              return done(null, false, { message: 'User not found' });
-            }
-            logger.error('Login failed with an error', err);
-            return done(err);
-          }
-        },
+        (username: unknown, password: unknown, done) => this.verifyLogin(username, password, done),
       ),
     );
+  }
+
+  // The passport-local verify callback. Passport doesn't await it, so a
+  // rejection here would be unhandled and exit the process (T-039).
+  // checkLogin answers every outcome itself; this catch is for a throw out of
+  // its own catch, e.g. the login handler failing after it has answered.
+  private verifyLogin(username: unknown, password: unknown, done: LoginDone): void {
+    this.checkLogin(username, password, done).catch((err) => {
+      logger.error({ err }, 'Login failed after answering the request');
+    });
+  }
+
+  private async checkLogin(username: unknown, password: unknown, done: LoginDone): Promise<void> {
+    // done() stays inside the try: done(null, user) synchronously runs the
+    // login handler, which signs the token, and a throw there must become a
+    // 500 too.
+    try {
+      // A non-string username (JSON `true`, which better-sqlite3 can't bind,
+      // or a number) is a bad credential: 401, not the 500 below.
+      if (typeof username !== 'string') {
+        return done(null, false, { message: 'User not found' });
+      }
+      const user = await new UserRepository(this.db).getByUsername(username);
+      // A non-string password (JSON `123`) would make pbkdf2Sync throw.
+      if (typeof password !== 'string' || !user.validatePassword(password)) {
+        return done(null, false, { message: 'Password is wrong' });
+      }
+      return done(null, user);
+    } catch (err) {
+      // getByUsername throws NoResultError for a missing row.
+      if (err instanceof NoResultError) {
+        return done(null, false, { message: 'User not found' });
+      }
+      logger.error({ err }, 'Login failed with an error');
+      // The login handler answers 500 with res.json(error). A fixed error
+      // keeps internals (a SqliteError's code) out of the body, and can't
+      // fail to serialise.
+      return done(new Error('Login failed'));
+    }
   }
 
   private async configApi(): Promise<void> {
