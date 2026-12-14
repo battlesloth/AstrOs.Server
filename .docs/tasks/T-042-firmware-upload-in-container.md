@@ -22,7 +22,7 @@ Flashing from the Firmware page's **Upload** source (a local `.bin` instead of a
    - In the container, `/tmp` is on the overlay filesystem.
    - `FirmwareUploadStore.doStore` then calls `fsp.rename(tempPath, p.bin)` into `<rootDir>/uploads/`. `rootDir` is `~/.config/astrosserver/firmware-cache`, which is on the bind mount (`deployment/docker-compose.yml`).
    - A rename can't cross filesystems. The store's comment already calls EXDEV a configuration error: the design assumes the temp file and the store share a filesystem. On a dev machine and in vitest they do; in the container they never do.
-   - Audio doesn't hit this, because express-fileupload's `.mv()` falls back to copy and delete.
+   - Audio doesn't hit this, because express-fileupload's `.mv()` falls back to copy and delete. (Audio uploads fail anyway, with 500 `ENOENT`, because `<data>/files/` is never created. That is regression issue 8, in the Backlog; no UI calls the route.)
 
 **Since:** upload-source flashing shipped in 1.0.2 (`f593473e`). It has never worked in the container. This is not an RC regression.
 
@@ -58,7 +58,7 @@ Flashing from the Firmware page's **Upload** source (a local `.bin` instead of a
 5. **QA plan.**
    - In `.docs/qa/firmware-upload.md`, add a precondition line, "run once against the container image (`:8080`), not only the dev server".
    - Add a case: upload `app.bin` (> 1 MB) through `:8080` and flash from the Upload source.
-   - Extend case 8 (audio) with "an audio file > 1 MB uploads through `:8080`".
+   - Extend case 8 (audio) with "through `:8080`, a > 1 MB audio POST reaches the API (no nginx HTML 413)". A successful save waits on Backlog issue 8.
 
 ## Failure-mode inventory
 
@@ -86,7 +86,7 @@ Flashing from the Firmware page's **Upload** source (a local `.bin` instead of a
 
 - [ ] In the container (`:8080`), a valid `app.bin` (> 1 MB) uploads with 200, and a board flashes from the Upload source.
 - [ ] The same file sent straight to `:3000` in the container uploads with 200 (no EXDEV).
-- [ ] An audio file over 1 MB uploads through `:8080`.
+- [ ] A > 1 MB audio POST through `:8080` reaches the API, not nginx's HTML 413. The API's 500 `ENOENT` is Backlog issue 8 and doesn't fail this check.
 - [ ] A 60 MB file through `:8080` shows the typed "larger than the server's 50 MB limit" banner (QA case 9), not the generic one.
 - [ ] After `kill -9` of the API mid-upload, the next start leaves `staging/` empty, and the upload slot is unchanged.
 - [ ] The store, controller and `api_server` tests pin the staging location. Each mutation in Task 4 fails a test.
@@ -107,7 +107,7 @@ Flashing from the Firmware page's **Upload** source (a local `.bin` instead of a
   1. Build the image from the branch and run it under podman with the data dir bind-mounted, as `deployment/docker-compose.yml` does.
   2. Upload `app.bin` through the UI on `:8080`. Expect 200 and the uploaded file's metadata.
   3. Flash the padawan from the Upload source. Expect it to boot that build.
-  4. Upload an audio file over 1 MB.
+  4. `curl` a > 1 MB audio file to `:8080/api/audio/savefile`. Expect the API's answer (500 `ENOENT` until Backlog issue 8 is fixed), not nginx's HTML 413.
   5. Run QA case 9 with a 60 MB file.
   6. `podman exec` a `kill -9` of the API during a slow upload, restart, and check `staging/` is empty.
 

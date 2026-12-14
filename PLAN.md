@@ -181,6 +181,8 @@ From the 1.3.0-RC.1 release regression (2026-12-14):
     - (a) handle the ACK (clear the tracker) and the NAK (warn);
     - (b) a WS result message plus a scripter toast on NAK or timeout. This one is a new WS contract, so it needs a design task.
   - Pre-existing (1.0.2).
+- **Firmware upload accepts a truncated image** (regression issue 7; Jeff, 2026-12-14: Backlog). `FirmwareUploadStore` checks only the `esp_app_desc` header, so the first 4 KB of `app.bin` uploads with 200 and is offered for flashing. The board refuses it safely: `OtaWriter::handleEnd` → `esp_ota_end` fails the image check → `WRITE_ERROR`, and the boot partition is unchanged. The cost is a wasted transfer and an unhelpful error. The fix: walk the image's segment headers to get the expected length, then check the checksum byte and the appended SHA-256, and refuse a bad file at upload with `invalid_firmware`. Pre-existing (c.5, 1.0.2).
+- **The audio upload route fails: `<data>/files/` is never created** (regression issue 8; Jeff, 2026-12-14: Backlog). `POST /api/audio/savefile` answers 500 `ENOENT`, because `HandleFile` (`file_controller.ts`) moves the upload into a folder nothing creates. No UI calls the route; it dates from 2022. The fix, when audio gets a UI: create the folder at startup or before the move, and add a test. T-042's audio check stops at "reaches the API" because of this.
 - **Keyboard and landmark gaps found by the regression** (regression issue 11; same decision, for the a11y pass):
   - The Modules page's Body/Core/Dome headers (`role="button"`) aren't focusable or keyboard-operable.
   - Modals have duplicate "Cancel" buttons and unnamed "×" close buttons.
