@@ -14,6 +14,7 @@ import { useScripterStore } from '../scripter';
 import { useLocationStore } from '../location';
 import { moduleChannelTypeFromSubType } from '@/models';
 import {
+  KangarooAction,
   Location,
   ModuleSubType,
   ModuleType,
@@ -24,6 +25,7 @@ import type {
   BaseChannel,
   ControllerLocation,
   GpioChannel,
+  I2cModule,
   LocationCollection,
   MaestroChannel,
   ModuleChannelType,
@@ -32,6 +34,7 @@ import type {
   ScriptChannel,
   ScriptChannelLabel,
   ScriptEvent,
+  UartModule,
 } from '@/models';
 
 const apiGet = apiService.get as ReturnType<typeof vi.fn>;
@@ -776,7 +779,11 @@ describe('scripter store: a script with broken channels (T-035)', () => {
         success: false,
         error: expect.stringMatching(/The events of channel 'lane-light' can't move/),
       });
-      expect(logged).toHaveBeenCalled();
+      expect(logged).toHaveBeenCalledWith(
+        'applyRepairs: event conversion refused',
+        { scriptChannelId: 'lane-light', target: 'm-free-digital' },
+        expect.any(Error),
+      );
 
       expect(observed(store)).toBe(before);
       expect(channel(store, 'lane-light').events['e-light-point']!.moduleSubType).toBe(
@@ -1040,4 +1047,218 @@ describe('scripter store: a script with broken channels (T-035)', () => {
       expect(store.isDirty).toBe(true);
     });
   });
+});
+
+// The repairs above land on GPIO and Maestro channels. A serial, Kangaroo or
+// I2C lane takes its target's own channel type and ids (a Kangaroo's channel
+// is its sub-module, under the serial module), or the API loads it as missing
+// again on every open.
+describe('scripter store: repairing a serial, Kangaroo or I2C lane', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    apiGet.mockReset();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  // locations() plus, on the body, a generic serial module, a Kangaroo and a
+  // generic I2C module; on the dome, a second serial module.
+  function withModules(): LocationCollection {
+    const collection = locations();
+    const body = collection.bodyModule!;
+    // as the API sends a module: a generic one's subModule is {}
+    const uart = (
+      idx: number,
+      id: string,
+      locationId: string,
+      subType: ModuleSubType,
+      subModule: object = {},
+    ): UartModule => ({
+      idx,
+      id,
+      name: id,
+      locationId,
+      moduleType: ModuleType.UART,
+      moduleSubType: subType,
+      uartChannel: 1,
+      baudRate: 9600,
+      subModule,
+    });
+    body.uartModules.push(
+      uart(2, 'serial-b', 'loc-body', ModuleSubType.GENERIC_SERIAL),
+      uart(3, 'kang-mod', 'loc-body', ModuleSubType.KANGAROO, {
+        id: 'kang-sub',
+        ch1Name: 'Drive',
+        ch2Name: 'Turn',
+      }),
+    );
+    const i2c: I2cModule = {
+      idx: 1,
+      id: 'i2c-b',
+      name: 'i2c-b',
+      locationId: 'loc-body',
+      moduleType: ModuleType.I2C,
+      moduleSubType: ModuleSubType.GENERIC_I2C,
+      i2cAddress: 64,
+      subModule: {},
+    };
+    body.i2cModules.push(i2c);
+    collection.domeModule!.uartModules.push(
+      uart(4, 'serial-d', 'loc-dome', ModuleSubType.GENERIC_SERIAL),
+    );
+    return collection;
+  }
+
+  // A point of the lane's own kind, with that kind's payload.
+  function modulePoint(id: string, laneId: string, subType: ModuleSubType): ScriptEvent {
+    const payloads: Partial<Record<ModuleSubType, ScriptEvent['event']>> = {
+      [ModuleSubType.GENERIC_SERIAL]: { value: 'ping' },
+      [ModuleSubType.GENERIC_I2C]: { message: 'ping' },
+      [ModuleSubType.KANGAROO]: {
+        ch1Action: KangarooAction.SPEED,
+        ch1Speed: 100,
+        ch1Position: 0,
+        ch2Action: KangarooAction.NONE,
+        ch2Speed: 0,
+        ch2Position: 0,
+      },
+    };
+    return {
+      id,
+      scriptChannel: laneId,
+      moduleType: subType === ModuleSubType.GENERIC_I2C ? ModuleType.I2C : ModuleType.UART,
+      moduleSubType: subType,
+      time: 10,
+      endTime: null,
+      event: payloads[subType]!,
+    };
+  }
+
+  // A healthy lane, and one missing lane of each kind: its module was deleted.
+  function moduleLanes(): ScriptChannel[] {
+    return [
+      lanes()[0]!,
+      lane(
+        'lane-serial',
+        ScriptChannelType.GENERIC_UART,
+        'gone-serial',
+        PLACEHOLDER,
+        ScriptChannelState.Missing,
+        label('Sound Board', Location.BODY),
+        [modulePoint('e-serial', 'lane-serial', ModuleSubType.GENERIC_SERIAL)],
+        'UartChannel',
+      ),
+      lane(
+        'lane-kang',
+        ScriptChannelType.KANGAROO,
+        'gone-kang-sub',
+        PLACEHOLDER,
+        ScriptChannelState.Missing,
+        label('Legs', Location.BODY),
+        [modulePoint('e-kang', 'lane-kang', ModuleSubType.KANGAROO)],
+        'KangarooX2Channel',
+      ),
+      lane(
+        'lane-i2c',
+        ScriptChannelType.GENERIC_I2C,
+        'gone-i2c',
+        PLACEHOLDER,
+        ScriptChannelState.Missing,
+        label('Dome Lights', Location.BODY),
+        [modulePoint('e-i2c', 'lane-i2c', ModuleSubType.GENERIC_I2C)],
+        'I2cChannel',
+      ),
+    ];
+  }
+
+  async function loadWithModules(): Promise<Store> {
+    const locationStore = useLocationStore();
+    const collection = withModules();
+    vi.spyOn(locationStore, 'loadLocationsFromApi').mockResolvedValue({
+      success: true,
+      data: collection,
+    });
+    vi.spyOn(locationStore, 'getLocationCollection').mockReturnValue(collection);
+    apiGet.mockResolvedValue(fromApi(scriptWith(moduleLanes())));
+
+    const store = useScripterStore();
+    expect(await store.loadScripterData('s1')).toEqual({ success: true });
+    return store;
+  }
+
+  it("offers only modules of the lane's own kind", async () => {
+    const store = await loadWithModules();
+    const ids = (laneId: string) =>
+      store
+        .repairTargets(laneId, [])
+        .map((t) => t.id)
+        .sort();
+
+    expect(ids('lane-serial')).toEqual(['serial-b', 'serial-d']);
+    expect(ids('lane-kang')).toEqual(['kang-sub']);
+    expect(ids('lane-i2c')).toEqual(['i2c-b']);
+  });
+
+  it.each([
+    {
+      laneId: 'lane-serial',
+      resourceId: 'serial-d',
+      expected: {
+        channelType: ScriptChannelType.GENERIC_UART,
+        parentModuleId: 'serial-d',
+        moduleChannelId: 'serial-d',
+        moduleChannelType: 'UartChannel',
+      },
+    },
+    {
+      laneId: 'lane-kang',
+      resourceId: 'kang-sub',
+      expected: {
+        channelType: ScriptChannelType.KANGAROO,
+        parentModuleId: 'kang-mod',
+        moduleChannelId: 'kang-sub',
+        moduleChannelType: 'KangarooX2Channel',
+      },
+    },
+    {
+      laneId: 'lane-i2c',
+      resourceId: 'i2c-b',
+      expected: {
+        channelType: ScriptChannelType.GENERIC_I2C,
+        parentModuleId: 'i2c-b',
+        moduleChannelId: 'i2c-b',
+        moduleChannelType: 'I2cChannel',
+      },
+    },
+  ])(
+    'reassigns $laneId onto its target: the type and ids the API reads, events as they were',
+    async ({ laneId, resourceId, expected }) => {
+      const store = await loadWithModules();
+      const eventsBefore = JSON.parse(JSON.stringify(channel(store, laneId).events));
+      const others = store.brokenChannels
+        .filter((ch) => ch.id !== laneId)
+        .map((ch) => ({ scriptChannelId: ch.id, action: 'remove' as const }));
+
+      expect(
+        store.applyRepairs([
+          ...others,
+          { scriptChannelId: laneId, action: 'reassign', resourceId },
+        ]),
+      ).toEqual({ success: true });
+
+      const repaired = channel(store, laneId);
+      expect(repaired).toMatchObject({
+        id: laneId,
+        ...expected,
+        channelState: ScriptChannelState.Ok,
+        label: null,
+      });
+      expect(repaired.moduleChannel.id).toBe(resourceId);
+      expect(repaired.events).toEqual(eventsBefore);
+      expect(availability(store, expected.channelType, resourceId)).toBe(false);
+      expect(store.brokenChannels).toEqual([]);
+    },
+  );
 });

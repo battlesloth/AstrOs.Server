@@ -183,7 +183,8 @@ export class ScriptRepository {
     }
 
     const needingRepair = await this.getScriptIdsNeedingRepair();
-    const result = scripts.map((scr) => {
+    // typed, not cast: a field left out (needsRepair, say) fails the build
+    const result = scripts.map((scr): Script => {
       return {
         id: scr.id,
         scriptName: scr.name,
@@ -194,7 +195,7 @@ export class ScriptRepository {
         deploymentStatus: {},
         scriptChannels: [],
         needsRepair: needingRepair.has(scr.id),
-      } as Script;
+      };
     });
 
     for (const scr of result) {

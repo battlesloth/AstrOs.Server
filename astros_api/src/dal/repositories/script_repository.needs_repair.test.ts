@@ -6,12 +6,16 @@ import { ScriptRepository } from './script_repository.js';
 import {
   BaseChannel,
   GpioChannel,
+  I2cChannel,
+  KangarooX2Channel,
   MaestroChannel,
   ModuleChannelTypes,
+  ModuleSubType,
   Script,
   ScriptChannel,
   ScriptChannelState,
   ScriptChannelType,
+  UartChannel,
 } from '../../models/index.js';
 import { logger } from 'src/logger.js';
 import * as uartRepository from './module_repositories/uart_repository.js';
@@ -318,6 +322,123 @@ describe('ScriptRepository: needsRepair', () => {
     const copy = await repo.copyScript('s-lanes');
 
     expect(copy.needsRepair).toBe(false);
+  });
+
+  // The tests above delete a Maestro module or a GPIO row. A serial, Kangaroo or
+  // I2C module's lane points at nothing once the module is deleted too: a
+  // Kangaroo's channel is its kangaroo_x2 row, and a generic serial or I2C
+  // module is its own channel.
+  describe('a deleted serial, Kangaroo or I2C module', () => {
+    const MODULES = [
+      {
+        kind: 'generic serial',
+        table: 'uart_modules',
+        moduleId: 'serial-mod',
+        channelId: 'serial-mod',
+        name: 'Sound Board',
+        location: 'body',
+      },
+      {
+        kind: 'Kangaroo',
+        table: 'uart_modules',
+        moduleId: 'kang-mod',
+        channelId: 'kang-sub',
+        name: 'Legs',
+        location: 'body',
+      },
+      {
+        kind: 'generic I2C',
+        table: 'i2c_modules',
+        moduleId: 'i2c-mod',
+        channelId: 'i2c-mod',
+        name: 'Dome Lights',
+        location: 'dome',
+      },
+    ];
+
+    beforeEach(async () => {
+      raw
+        .prepare(
+          `INSERT INTO uart_modules (id, location_id, name, uart_type, uart_channel, baud_rate)
+           VALUES ('serial-mod', ?, 'Sound Board', 101, 2, 9600),
+                  ('kang-mod', ?, 'Legs', 102, 3, 9600)`,
+        )
+        .run(locationId('body'), locationId('body'));
+      raw
+        .prepare(
+          `INSERT INTO kangaroo_x2 (id, parent_id, ch1_name, ch2_name)
+           VALUES ('kang-sub', 'kang-mod', 'Drive', 'Turn')`,
+        )
+        .run();
+      raw
+        .prepare(
+          `INSERT INTO i2c_modules (id, location_id, name, i2c_address, i2c_type)
+           VALUES ('i2c-mod', ?, 'Dome Lights', 64, 201)`,
+        )
+        .run(locationId('dome'));
+      await repo.upsertScript(
+        script('s-modules', [
+          scriptChannel(
+            'sc-serial',
+            ScriptChannelType.GENERIC_UART,
+            ModuleChannelTypes.UartChannel,
+            new UartChannel(
+              'serial-mod',
+              'serial-mod',
+              'Sound Board',
+              ModuleSubType.genericSerial,
+              true,
+            ),
+          ),
+          scriptChannel(
+            'sc-kang',
+            ScriptChannelType.KANGAROO,
+            ModuleChannelTypes.KangarooX2Channel,
+            new KangarooX2Channel('kang-sub', 'kang-mod', 'Legs', 'Drive', 'Turn'),
+          ),
+          scriptChannel(
+            'sc-i2c',
+            ScriptChannelType.GENERIC_I2C,
+            ModuleChannelTypes.I2cChannel,
+            new I2cChannel('i2c-mod', 'i2c-mod', 'Dome Lights', true),
+          ),
+        ]),
+      );
+    });
+
+    it.each(MODULES)(
+      'flags the script once its $kind module is deleted, and loads that lane alone as missing, by its saved name',
+      async ({ table, moduleId, channelId, name, location }) => {
+        expect((await listed())['s-modules']).toBe(false);
+
+        raw.prepare(`DELETE FROM ${table} WHERE id = ?`).run(moduleId);
+
+        expect(await listed()).toEqual({
+          's-lanes': false,
+          's-other': false,
+          's-empty': false,
+          's-modules': true,
+        });
+        const loaded = await repo.getScriptAllowingMissing('s-modules');
+        expect(loaded.needsRepair).toBe(true);
+        const states = Object.fromEntries(
+          loaded.scriptChannels.map((ch) => [ch.moduleChannelId, ch.channelState]),
+        );
+        expect(states).toEqual({
+          'serial-mod': ScriptChannelState.Ok,
+          'kang-sub': ScriptChannelState.Ok,
+          'i2c-mod': ScriptChannelState.Ok,
+          [channelId]: ScriptChannelState.Missing,
+        });
+        const gone = loaded.scriptChannels.find((ch) => ch.moduleChannelId === channelId);
+        // a module that is its own channel saves its name as both
+        expect(gone?.label).toEqual({
+          channelName: name,
+          locationName: location,
+          moduleName: name,
+        });
+      },
+    );
   });
 
   describe('getScriptIdsNeedingRepair', () => {

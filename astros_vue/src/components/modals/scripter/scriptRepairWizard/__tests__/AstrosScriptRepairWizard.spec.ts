@@ -296,6 +296,34 @@ describe('AstrosScriptRepairWizard', () => {
       expect(counter(w)).toBe(text.review);
       expect(heading(w)).toBe(text.summary.heading);
     });
+
+    // The T-036 Contract: every control has an accessible name (CLAUDE.md
+    // a11y), today its visible text; an icon-only button without an
+    // aria-label would fail.
+    it('names every control: Reassign, Remove and Cancel on a step, Back and Apply on the summary', async () => {
+      const name = (id: string) => {
+        const el = find(w, id).element as HTMLElement;
+        const labelledBy = el.getAttribute('aria-labelledby');
+        if (labelledBy) {
+          return labelledBy
+            .split(/\s+/)
+            .map((id) => document.getElementById(id)?.textContent?.trim() ?? '')
+            .join(' ');
+        }
+        return (el.getAttribute('aria-label') ?? el.textContent ?? '').trim();
+      };
+      const w = mountWizard([rightPan]);
+
+      expect(name('repair-reassign')).toBe(text.reassign);
+      expect(name('repair-remove')).toBe(text.remove);
+      expect(name('repair-cancel')).toBe(text.cancel);
+
+      await click(w, 'repair-remove');
+
+      expect(name('repair-back')).toBe(text.back);
+      expect(name('repair-apply')).toBe(text.apply);
+      expect(name('repair-cancel')).toBe(text.cancel);
+    });
   });
 
   describe('the channel heading', () => {

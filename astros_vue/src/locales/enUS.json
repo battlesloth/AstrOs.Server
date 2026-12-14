@@ -586,7 +586,7 @@
     "delete_success": "Script deleted successfully",
     "delete_error": "Failed to delete script",
     "run_success": "Script run queued!",
-    "run_error": "Error requesting upload. Check logs.",
+    "run_error": "Error starting script. Check logs.",
     "copy_success": "Script copied successfully!",
     "copy_error": "Error copying script. Check logs.",
     "upload_success": "Script upload started!",

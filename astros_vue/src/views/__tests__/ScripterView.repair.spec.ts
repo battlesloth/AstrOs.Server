@@ -146,7 +146,9 @@ function script(channels: ScriptChannel[]): Script {
       [Location.DOME]: status,
       [Location.UNKNOWN]: status,
     },
-    scriptChannels: channels,
+    // A copy, as the API sends: the shared lanes below stay as written when a
+    // test's repair rewrites the store's.
+    scriptChannels: JSON.parse(JSON.stringify(channels)),
     durationDS: 10,
     playlistCount: 0,
     // as the API sends it
