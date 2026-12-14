@@ -38,6 +38,7 @@ const SCRIPT: Script = {
   playlistCount: 0,
   deploymentStatus: {},
   scriptChannels: [],
+  needsRepair: false,
 };
 
 // SCRIPT, last uploaded to body. A copy per test: the view changes the status

@@ -43,6 +43,19 @@ export const Default: Story = {
       id: '1',
       playlistName: 'Sneaky Periscope',
       description: 'Pariscope playlist for sneaky observations',
+      needsRepair: false,
+    },
+  },
+};
+
+// T-038: a script it plays, directly or through a nested playlist, needs repair.
+export const NeedsRepair: Story = {
+  args: {
+    playlist: {
+      id: '2',
+      playlistName: 'Parade',
+      description: 'Plays the dome wave, whose periscope module was deleted',
+      needsRepair: true,
     },
   },
 };

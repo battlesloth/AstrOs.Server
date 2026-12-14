@@ -177,6 +177,7 @@ describe('ScriptRepository: script channel state', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [
         scriptChannel(
           'sc-servo',

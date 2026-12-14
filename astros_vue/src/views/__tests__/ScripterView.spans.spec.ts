@@ -176,6 +176,7 @@ function script(): Script {
     ],
     durationDS: 150,
     playlistCount: 0,
+    needsRepair: false,
   };
 }
 

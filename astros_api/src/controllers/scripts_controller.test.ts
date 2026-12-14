@@ -64,6 +64,7 @@ describe('Scripts Controller', () => {
         durationDS: 100,
         playlistCount: 0,
         deploymentStatus: {},
+        needsRepair: false,
         scriptChannels: [],
       });
 
@@ -262,6 +263,7 @@ describe('Scripts Controller', () => {
         durationDS: 0,
         playlistCount: 0,
         deploymentStatus: {},
+        needsRepair: false,
         scriptChannels: [
           {
             id: scriptChannelId,
@@ -414,6 +416,86 @@ describe('Scripts Controller', () => {
         { err: expect.anything(), scriptId: id },
         'copyScript: copy failed',
       );
+    });
+  });
+
+  // The playlist editor's track picker (T-038): it marks a track whose
+  // script needs repair from this list.
+  describe('GET /scripts/all-names', () => {
+    const passthroughAuth = (_req: unknown, _res: unknown, next: () => void) => next();
+
+    async function getAllNames() {
+      const router = Router();
+      registerScriptRoutes(router, passthroughAuth, db);
+      const [layer] = router.stack.filter((l) => l.route?.path === '/scripts/all-names');
+      const handler = layer.route?.stack[1].handle as (
+        req: unknown,
+        res: unknown,
+        next: unknown,
+      ) => Promise<void>;
+      const res = mockRes();
+      await handler({}, res, vi.fn());
+      expect(res.status.mock.calls).toEqual([[200]]);
+      return res.json.mock.calls[0][0];
+    }
+
+    // 'Wave' with one GPIO channel, and 'Empty' with none.
+    async function seedScripts() {
+      const locationId = uuid();
+      await db
+        .insertInto('locations')
+        .values({ id: locationId, name: 'Test Location', description: '', config_fingerprint: 'x' })
+        .execute();
+      const gpioModule = new GpioModule(locationId);
+      const channel = new GpioChannel(uuid(), locationId, 0, true, 'Test GPIO', false);
+      gpioModule.channels.push(channel);
+      await upsertGpioModule(db, gpioModule);
+
+      const repo = new ScriptRepository(db);
+      const base = {
+        description: 'about it',
+        lastSaved: new Date(),
+        durationDS: 0,
+        playlistCount: 0,
+        deploymentStatus: {},
+        needsRepair: false,
+      };
+      await repo.upsertScript({
+        ...base,
+        id: 's-wave',
+        scriptName: 'Wave',
+        scriptChannels: [
+          {
+            id: uuid(),
+            scriptId: 's-wave',
+            channelType: ScriptChannelType.GPIO,
+            parentModuleId: locationId,
+            moduleChannelId: channel.id,
+            moduleChannelType: ModuleChannelTypes.GpioChannel,
+            moduleChannel: channel,
+            maxDuration: 0,
+            events: {},
+            label: null,
+            channelState: ScriptChannelState.Ok,
+          },
+        ],
+      });
+      await repo.upsertScript({ ...base, id: 's-empty', scriptName: 'Empty', scriptChannels: [] });
+      return channel.id;
+    }
+
+    it("carries each script's needsRepair with its name", async () => {
+      const channelId = await seedScripts();
+      await db.updateTable('gpio_channels').set('enabled', 0).where('id', '=', channelId).execute();
+
+      const names = await getAllNames();
+
+      expect(
+        names.sort((a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id)),
+      ).toEqual([
+        { id: 's-empty', scriptName: 'Empty', description: 'about it', needsRepair: false },
+        { id: 's-wave', scriptName: 'Wave', description: 'about it', needsRepair: true },
+      ]);
     });
   });
 });

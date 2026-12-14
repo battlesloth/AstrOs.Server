@@ -98,6 +98,7 @@ describe('ScriptRepository: script channel labels', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: channels,
     };
   }
@@ -376,6 +377,7 @@ describe('ScriptRepository: script channel labels before m012', () => {
         durationDS: 0,
         playlistCount: 0,
         deploymentStatus: {},
+        needsRepair: false,
         scriptChannels: [scriptChannel],
       }),
     ).rejects.toThrow('no such column');

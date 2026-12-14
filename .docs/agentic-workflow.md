@@ -19,6 +19,7 @@ A task is correctly sized when **all** of these hold. If any fails, decompose fu
 3. **Independently verifiable.** A concrete check proves the task is done: tests pass, a bench behavior holds, a command produces a specific result. **Verifiability is to agents what estimability is to humans** — an unverifiable task is one an agent can plausibly hallucinate completing. Verification is written down before work starts.
 4. **Pinned interfaces.** The contracts the task touches are fixed before it begins. In this repo the hardest contracts cross the repo boundary: `SerialMessageType` and the wire protocol must match AstrOs.ESP firmware, and remote-config JSON must stay M5Stack-compatible. If a contract doesn't exist yet, the *first* task is "design and pin the contract" — a review-gated task producing a document, not code.
 5. **Reviewable by the human.** Small enough that Jeff will actually read the diff. Review capacity is the bottleneck, not generation capacity.
+   - Size the whole diff, not just the feature code. A required field added to a type that many specs build (`Script`, `Playlist`) edits every one of those specs: count them before pinning the field. T-038 (2026-12-14) had about 340 lines of feature code in a 59-file PR, 19 of those files one-line fixture edits. If the count pushes a task past what Jeff will read, split it; T-038 would have split cleanly by page (the Scripts page, then the playlists).
 
 ---
 
@@ -75,6 +76,8 @@ Per project (or project phase), before any implementation:
 3. **Order by dependency**, noting which tasks pin contracts later tasks consume.
 4. **Implement one task per session.** Fresh session per task unless tasks are trivially small and share context.
 5. **Review gate per task**: Jeff reads the diff on the PR, verification runs green, `PLAN.md` checkbox flips. No batching reviews across tasks — that reintroduces the oversized diff through the back door.
+
+**A derived field stays off the type a save accepts.** When a contract adds a value worked out on read and never stored (a flag computed from other rows), pin it on a read-only type the read endpoints return (say, a `ScriptListEntry extends Script { needsRepair }`), not on the shared model. On the shared model, every spec that builds one gains the field, the save type requires a value it ignores, and any path that must not work the value out (playback, a hot loop) needs its own type and tests to keep it out. T-038 paid all three: the fixture edits, `upsertScript` still requiring `needsRepair`, and the `StoredPlaylist` split with `api_server.run_playlist.test.ts`, added after its pre-push review.
 
 **Rolling wave, one phase deep.** Fully decompose a phase at its start, not before — task files written ahead of their contracts and spike results are thin cards. Future phases stay as scope lines in `PLAN.md`. Exception: **cross-phase and cross-repo contracts pin early** (serial protocol changes shared with AstrOs.ESP, DB migration shapes) — contracts early, tickets late.
 

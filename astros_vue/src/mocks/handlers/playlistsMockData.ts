@@ -45,6 +45,8 @@ function createMockPlaylist(id: string, name: string) {
     id,
     playlistName: name,
     tracks: createMockTracks(id),
+    // its Track 2 plays Script 2, which needs repair (createMockScripts)
+    needsRepair: true,
   };
 }
 
@@ -56,18 +58,27 @@ export function createMockPlaylists() {
   return playlists;
 }
 
-function createMockScript(id: string, scriptName: string, description: string) {
+function createMockScript(
+  id: string,
+  scriptName: string,
+  description: string,
+  needsRepair: boolean,
+) {
   return {
     id,
     scriptName,
     description,
+    needsRepair,
   };
 }
 
 export function createMockScripts() {
   const scripts = [];
   for (let i = 1; i <= 5; i++) {
-    scripts.push(createMockScript(scriptIds[i - 1]!, `Script ${i}`, `Description for Script ${i}`));
+    // Script 2 (each mock playlist's Track 2) needs repair, so the editor shows its mark.
+    scripts.push(
+      createMockScript(scriptIds[i - 1]!, `Script ${i}`, `Description for Script ${i}`, i === 2),
+    );
   }
   return scripts;
 }

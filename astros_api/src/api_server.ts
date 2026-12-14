@@ -1427,7 +1427,9 @@ export class ApiServer {
     const scriptRepo = new ScriptRepository(this.db);
 
     try {
-      const playlist = await playlistRepo.getPlaylist(id);
+      // Not getPlaylist: see getStoredPlaylist's JSDoc. Play and the remote
+      // triggers both come through here.
+      const playlist = await playlistRepo.getStoredPlaylist(id);
 
       if (!playlist) {
         res.status(404);

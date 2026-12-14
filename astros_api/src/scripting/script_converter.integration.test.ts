@@ -148,6 +148,7 @@ describe('script conversion, save → convert', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: channels,
     });
     converter = new ScriptConverter(repo);

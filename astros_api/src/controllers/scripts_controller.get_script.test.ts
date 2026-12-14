@@ -75,6 +75,7 @@ describe('Scripts Controller: a script whose channel is missing', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [
         {
           id: 'sc-servo',

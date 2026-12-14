@@ -289,6 +289,83 @@ the script would play without them.
        console can't show the point itself play. (It runs for 600 s; the
        walk needn't wait for the end.)
 
+## Scripts that need repair (T-038)
+
+Since T-038 the Scripts page flags each script that the scripter's repair
+wizard would open for: one with a channel that is disabled, deleted, or
+switched between servo and digital. The flag is an amber `Needs repair` badge
+after the script's name. Its Run is disabled, since Run plays the
+controllers' stored copy. Upload stays: T-037 refuses, or warns about, what
+can't play. The API works the flag out on every list load, so reload the page
+after a change made in `sqlite3`.
+
+**Preconditions:**
+- As § Channels that need repair (T-037), on a fresh copy of the QA
+  database, with `Channel 7`'s id and `T-024 QA`'s id noted:
+  ```
+  mkdir -p /tmp/astros-t038
+  cp /tmp/astros-t015/database.sqlite3 /tmp/astros-t038/
+  DB=/tmp/astros-t038/database.sqlite3
+  ```
+  Run the **built** API on it:
+  `cd astros_api && npm run build && DATABASE_PATH=/tmp/astros-t038 npm run start 2>&1 | tee /tmp/astros-t038/api.log`.
+- The bench, for case 26's upload and Run.
+- `T-004 QA` already shows the badge on this database: its `CH 1 Relay` lane
+  was saved as a servo channel, and the channel is digital.
+
+25. **A disabled channel flags the script.**
+    1. Disable `Channel 7`:
+       ```
+       sqlite3 $DB "UPDATE maestro_channels SET enabled = 0 WHERE id = '<Channel 7 id>'"
+       ```
+    2. Reload the Scripts page.
+    3. **Pass:** `T-024 QA`'s name is followed by an amber `Needs repair`
+       badge with a warning icon. Hovering the badge shows "Open the script to
+       fix its channels".
+    4. **Pass:** no other row has the badge but `T-004 QA`'s.
+    5. **Pass:** `T-024 QA`'s Run is greyed out, and clicking it does
+       nothing. Hovering it shows the same hint as a tooltip. Its Upload,
+       Copy and Delete look as on the other rows.
+    6. Upload `T-024 QA` from its row.
+    7. **Pass:** case 23's red toast ("… use a channel that is disabled or
+       can't be found. Check the Modules page"), and no green toast.
+    8. Copy `T-024 QA`.
+    9. **Pass:** `T-024 QA (Copy)` has the badge too, since it holds the same
+       channels. Delete the copy.
+    10. **Fail:** no badge, an enabled Run, or a badge on a script whose
+        channels are all fine.
+    11. Re-enable `Channel 7` and reload the page:
+        ```
+        sqlite3 $DB "UPDATE maestro_channels SET enabled = 1 WHERE id = '<Channel 7 id>'"
+        ```
+    12. **Pass:** `T-024 QA` has no badge, and its Run is enabled.
+26. **The badge leads to the wizard; once repaired, Run works.** This removes
+    `T-024 QA`'s `Channel 7` lane from this copy of the database, so it comes
+    after case 25.
+    1. Switch `Channel 7` to digital, then reload the Scripts page:
+       ```
+       sqlite3 $DB "UPDATE maestro_channels SET is_servo = 0 WHERE id = '<Channel 7 id>'"
+       ```
+    2. **Pass:** `T-024 QA` has the badge again: a type change flags it too.
+    3. Click the badge.
+    4. **Pass:** the scripter opens on the repair wizard, `1 of 1`, headed
+       `Channel 7 · body · Maestro ch 7`, with the blue `Type changed` badge
+       (as in `scripter-repair-wizard.md` case 4).
+    5. Press **Remove channel**, then **Apply**, then Save.
+    6. Go back to the Scripts page.
+    7. **Pass:** `T-024 QA` has no badge, and its Run is enabled.
+    8. Upload `T-024 QA` from its row.
+    9. **Pass:** the green toast, and `Saved /sdcard/scripts/<script id>` on
+       body's ESP console.
+    10. Run it from its row.
+    11. **Pass:** body's console logs `Events loaded:`, and no
+        `Random span started: Maestro 1 ch 7` line at 10.0 s or 14.0 s.
+    12. **Fail:** the badge stays after the save, or Run stays disabled.
+    13. Switch `Channel 7` back to servo:
+        ```
+        sqlite3 $DB "UPDATE maestro_channels SET is_servo = 1 WHERE id = '<Channel 7 id>'"
+        ```
+
 ## Refused upload: covered by tests (T-026, T-037)
 
 - Each problem code from each converter site: a GPIO channel not found or
@@ -345,3 +422,24 @@ the script would play without them.
   for any other failure (`AstrosScriptTestModal.spec.ts`). Vue's
   `ScriptUploadProblem` and refusal message match the API's
   (`scriptUploadProblem.spec.ts`).
+
+## Needs repair: covered by tests (T-038)
+
+- `needsRepair` from the list, from both single-script loads and from
+  `getScriptIdsNeedingRepair`. In the list, a disabled Maestro or GPIO
+  channel, a type change, a gone row and a channel of a type the server
+  doesn't load each flag only their script, and a deleted module flags every
+  script on it. The scripter's load flags each of those five kinds of
+  channel, and the strict `getScript` the four it loads (it throws for a gone
+  row). All-ok and
+  channel-less scripts aren't flagged, and the flag clears once the channel
+  is fixed. A save's `needsRepair` isn't stored. A copy keeps its source's
+  flag. An id list (or an empty one, which runs no query) narrows the
+  question, a script's channels are read only until one is broken, and a
+  deleted script is never named. A channel read that fails other than for a
+  missing row fails the list, and its log names the script and the channel
+  (`script_repository.needs_repair.test.ts`). The track picker's list carries
+  the flag (`scripts_controller.test.ts`).
+- The row's badge, its `title`, Run disabled with the hint as its `title` and
+  tooltip, and Upload, Copy and Delete unchanged; the badge opens the script
+  (`AstrosScriptRow.spec.ts`).
