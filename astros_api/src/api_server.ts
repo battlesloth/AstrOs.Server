@@ -89,6 +89,7 @@ import { LocationsRepository } from './dal/repositories/locations_repository.js'
 import { ServoTest } from './models/servo_test.js';
 import { FirmwareConfig } from './models/firmware_config.js';
 import { meetsMinimum } from './utility/semver.js';
+import type { FirmwareBelowMinimumResponse } from './models/networking/firmware_gate_responses.js';
 
 import { fileURLToPath, pathToFileURL } from 'url';
 
@@ -234,11 +235,13 @@ export class ApiServer {
   // operator recovers stale state via syncControllers (re-poll).
   private readonly controllerVariantCache = new Map<string, string>();
   // MAC → firmware version from that controller's last POLL_ACK, and when it
-  // arrived (the master reports the sentinel MAC). Both firmware gates, config
-  // sync (T-014) and runs and commands (T-040), trust only versions received
-  // within the watchdog timeout. An entry goes
-  // at once on a POLL_ACK without a version (older firmware) or a POLL_NAK, and
-  // a serial port error or close clears them all.
+  // arrived (the master reports the sentinel MAC). Both firmware gates trust
+  // only versions received within the watchdog timeout, and treat a missing
+  // or stale one in opposite ways: config sync (T-014) refuses the
+  // controller, the run and command gate (T-040) lets it through. An entry
+  // goes at once on a POLL_ACK without a version (older firmware). A POLL_NAK
+  // or a serial port error or close forgets it too, unless it is below the
+  // minimum (forgetFirmwareUnlessBelowMinimum).
   private readonly controllerFirmwareCache = new Map<string, ReportedFirmware>();
 
   private readonly controllerWatchdog = new ControllerWatchdog();
@@ -1060,8 +1063,9 @@ export class ApiServer {
       }
       // Unlike the variant cache above: firmware 1.2.0+ always reports a
       // version, so a POLL_ACK without one means older firmware on that
-      // controller (or a pre-1.2.0 master relaying it), and the config sync
-      // gate must stop trusting a version an earlier poll reported.
+      // controller (or a pre-1.2.0 master relaying it): both gates must stop
+      // trusting a version an earlier poll reported, even one below the
+      // minimum.
       const reportedVersion = val.controller.firmwareVersion;
       if (typeof reportedVersion === 'string' && reportedVersion.length > 0) {
         this.controllerFirmwareCache.set(val.controller.address, {
@@ -1160,9 +1164,12 @@ export class ApiServer {
   }
 
   // The serial link to the master is gone: every controller is DOWN, and no
-  // cached firmware version can be trusted until polls resume (T-014).
+  // cached firmware version can be trusted until polls resume (T-014), except
+  // one below the minimum (forgetFirmwareUnlessBelowMinimum).
   private handleSerialLinkLost() {
-    this.controllerFirmwareCache.clear();
+    for (const address of [...this.controllerFirmwareCache.keys()]) {
+      this.forgetFirmwareUnlessBelowMinimum(address);
+    }
     for (const id of this.controllerWatchdog.markAllDown()) {
       this.updateClients(buildDownStatus(id));
     }
@@ -1174,11 +1181,14 @@ export class ApiServer {
   async handlePollNak(msg: PollNakResponse) {
     try {
       // First, before the flash-lock return (a padawan being re-flashed must
-      // not keep the version it reported before the flash) and before the
-      // controller/location lookups, which an unregistered or unassigned
+      // not keep a compliant version it reported before the flash) and before
+      // the controller/location lookups, which an unregistered or unassigned
       // controller never passes. Sync would stop trusting the version after
-      // the watchdog timeout anyway; this forgets it at once (T-014).
-      this.controllerFirmwareCache.delete(msg.controller.address);
+      // the watchdog timeout anyway; this forgets it at once (T-014). A
+      // version below the minimum stays until it ages out or the board
+      // reports another (forgetFirmwareUnlessBelowMinimum), so a board
+      // re-flashed up from 1.2.x is refused until then.
+      this.forgetFirmwareUnlessBelowMinimum(msg.controller.address);
 
       // Suppressed during an OTA flash for the same reason as the stale
       // sweep: controllers reboot mid-flash and the firmware-stages board
@@ -1322,12 +1332,28 @@ export class ApiServer {
     return freshFirmwareVersions(this.controllerFirmwareCache, Date.now(), STATUS_STALE_TIMEOUT_MS);
   }
 
+  // Forget a controller's version when it stops answering (a POLL_NAK, or the
+  // serial link lost). A version below the minimum is kept: a missed poll
+  // doesn't mean the board is offline, and one command reaching a 1.2.x board
+  // can pin its Maestro channels. A newer POLL_ACK replaces it, or it ages
+  // out after the watchdog timeout (Jeff, 2026-12-14, T-040 pre-push review).
+  private forgetFirmwareUnlessBelowMinimum(address: string): void {
+    const cached = this.controllerFirmwareCache.get(address);
+    if (
+      cached !== undefined &&
+      belowMinimumVersion(cached.version, FirmwareConfig.MINIMUM_FIRMWARE_VERSION) === undefined
+    ) {
+      this.controllerFirmwareCache.delete(address);
+    }
+  }
+
   /**
-   * The run and command gate (T-040). Firmware below the minimum (1.2.x)
-   * can't read the Maestro config a 1.3.0 server synced to it, and drives
-   * every Maestro channel it's sent to 500 µs. If any of `locations` has a
-   * controller whose fresh version is below the minimum, answers 409 with
-   * the refused controllers and returns true; the caller then sends nothing.
+   * The run and command gate (T-040). Firmware 1.2.x (below today's 1.3.0
+   * minimum) can't read the 8-field Maestro config it was synced while on
+   * 1.3.0, and drives every Maestro channel a command reaches to 500 µs. If
+   * any of `locations` has a controller whose fresh version is below the
+   * minimum, answers 409 with the refused controllers and returns true; the
+   * caller then sends nothing.
    */
   private refuseBelowMinimum(res: any, locations: ControllerLocation[], what: string): boolean {
     const minimum = FirmwareConfig.MINIMUM_FIRMWARE_VERSION;
@@ -1344,12 +1370,13 @@ export class ApiServer {
     const names = refused
       .map((r) => `${r.location} (${r.controllerName}, ${r.firmwareVersion})`)
       .join(', ');
-    res.status(409);
-    res.json({
+    const body: FirmwareBelowMinimumResponse = {
       error: 'firmware_below_minimum',
       message: `Controller firmware is below the minimum ${minimum}: ${names}`,
       refused,
-    });
+    };
+    res.status(409);
+    res.json(body);
     return true;
   }
 

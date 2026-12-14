@@ -36,6 +36,7 @@ Found by the 1.3.0-RC.1 release regression on 2026-12-14 (issue 32 in the local 
 
 - **`refused` entries** are the sync gate's existing `SkippedController` (`serial/config_sync_gate.ts`), using only its `firmware_below_minimum` variant.
 - **The gate rule.** A controller is refused when its fresh version is known and below the minimum. "Fresh" means `freshFirmwareVersions(controllerFirmwareCache, Date.now(), STATUS_STALE_TIMEOUT_MS)`, the same freshness the sync gate uses; "below" means `!meetsMinimum(version, FirmwareConfig.MINIMUM_FIRMWARE_VERSION)`. A missing or stale version is **not** refused: an offline board keeps today's behaviour, and messages to it go nowhere.
+- **Amended by Jeff, 2026-12-14** (pre-push review). A missing version often doesn't mean offline: one POLL_NAK deleted the cache entry, and so did a serial port error or close. Each opened the gate for a board still on 1.2.2 until its next POLL_ACK (a 4 s poll cycle). Now neither forgets a version **below the minimum**. Only a newer POLL_ACK replaces it (a POLL_ACK with no version still deletes it, as for older firmware), or it goes stale after `STATUS_STALE_TIMEOUT_MS`. Versions at or above the minimum are still forgotten at once, so config sync's fail-closed rule is unchanged; a NAKed board below the minimum is now skipped as `firmware_below_minimum` (naming its version) rather than `firmware_version_unknown`, until it ages out. Still open, and documented in the QA plan: nothing is known until the first poll after API start.
 
 **Unchanged:**
 - Config sync's `partitionConfigSync` and its 200 `{ message, skipped }` (it still refuses unknown versions).
@@ -117,7 +118,7 @@ Found by the 1.3.0-RC.1 release regression on 2026-12-14 (issue 32 in the local 
 
 ## Implementation checklist
 
-- [x] Helper tests first in `serial/config_sync_gate.test.ts` (RED: `belowMinimumControllers is not a function`). Then `belowMinimumControllers` and the rule it shares with the servo path, `isBelowMinimum(version, minimum)` (known and below; unparseable counts as below, as `meetsMinimum` fails closed). GREEN, 19/19.
+- [x] Helper tests first in `serial/config_sync_gate.test.ts` (RED: `belowMinimumControllers is not a function`). Then `belowMinimumControllers` and the rule it shares with the servo path, `isBelowMinimum(version, minimum)` (later `belowMinimumVersion`; known and below; unparseable counts as below, as `meetsMinimum` fails closed). GREEN, 19/19.
 - [x] `src/api_server.firmware_gate.test.ts` first. It boots the real server with master on body and a padawan on core, seeds versions through `handlePollResponse`, and stubs the serial worker and the animation queue. RED: the 8 refusal tests fail; the 21 "goes through" controls pass.
 - [x] `api_server.ts`: `refuseBelowMinimum(res, locations, what)` answers the pinned 409 and logs one `firmware gate: refusing <what> for <location> (<name>): firmware <v>, minimum <m>` info line per controller. It is called:
   - in `uploadScript` before conversion (locations now load first);
@@ -125,7 +126,7 @@ Found by the 1.3.0-RC.1 release regression on 2026-12-14 (issue 32 in the local 
   - in `runPlaylist` after the 404 and before conversion and the queue add;
   - in `directCommand` with only the location whose `id` is `req.body.locationId`.
 
-  `servoMoveCommand` drops a move to a low controller with a debug line. `freshFirmwareVersions()` is now one method that both gates use (config sync's behaviour is unchanged). GREEN, 48/48 (plus `api_server.config_sync.test.ts`).
+  `servoMoveCommand` drops a move to a low controller with a debug line. `freshFirmwareVersions()` (later `currentFirmwareVersions()`) is now one method that both gates use (config sync's behaviour is unchanged). GREEN, 48/48 (plus `api_server.config_sync.test.ts`).
 - [x] Mutations:
   - Removing each gate fails that handler's tests: upload (two, including "before converting"), run script (with remotecontrol's script case), run playlist (with remotecontrol's playlist case), direct command, servo test.
   - A direct command checking every location fails the body-location test.
@@ -134,7 +135,7 @@ Found by the 1.3.0-RC.1 release regression on 2026-12-14 (issue 32 in the local 
 - [x] Per-commit review (2026-12-14). Nothing Critical. It confirmed:
   - the scripter sends the location UUID as `locationId`;
   - servo test sends the controller MAC (for the master, the sentinel), which keys the firmware cache;
-  - every Vue caller treats a 409 as a failure.
+  - every Vue caller treats a 409 as a failure, except the Script Test modal's **Run**, which ignores the result and closes (a note for T-041).
 
   Fixed:
   - **Important:** QA case 15 step 6 used a JWT for `/api/remotecontrol`, which takes the `x-token` API key.
@@ -148,3 +149,10 @@ Found by the 1.3.0-RC.1 release regression on 2026-12-14 (issue 32 in the local 
   - The re-run mutations (the servo gate and the log wording) fail their tests.
   - To the Backlog: queued runs aren't re-checked at dispatch, and the servo drop's debug line should log once per controller.
 - [x] Pre-commit: prettier, lint, build, full suite.
+- [x] Pre-push review (`/pr-review-toolkit:review-pr`, 5 agents, 2026-12-14). Nothing Critical.
+  - **Important, decided by Jeff:** a POLL_NAK or a lost serial link forgot a 1.2.2 version, so a board still online passed the gate until its next POLL_ACK, up to a 4 s poll cycle (probe: one `handlePollNak`, then `runScript` answered 200 and queued). `forgetFirmwareUnlessBelowMinimum` keeps a version below the minimum; see the Contract amendment. Tests: a POLL_NAK keeps refusing and a lost link keeps refusing (both RED first); the kept version ages out 10 s after its last POLL_ACK despite later NAKs, and a newer POLL_ACK with no version stops refusing (both pass before the fix too, and pin the way out); config sync skips a NAKed low board as `firmware_below_minimum`. Mutations: a NAK or link loss that forgets everything, a forget that never deletes, an inverted forget, and a NAK that re-stamps a kept low version each fail tests (the T-014 eviction tests still pin versions at or above the minimum).
+  - **Important:** the `freshFirmwareVersions` JSDoc and the cache comment said "the gate fails closed". It does for sync; the run gate lets a stale version through. Both now say so, as do the `handlePollResponse` and `handlePollNak` comments.
+  - **Important:** the QA intro said every direct command is refused while any board is low; case 9 expected a rolled-back board's servos to still answer servo test; the ESP release-notes draft in `PLAN.md` overstated the gate. Fixed, plus the QA cases now name the bench DB's scripts and playlist, stop playing playlists before the downgrade, spell out the downgrade steps, and define `$API`. Case 16 gained a missed-poll step.
+  - **Tests added** for gaps the mutation run showed: a 409 naming two controllers (both log lines, the joined message, location order); RC and dev builds of the minimum pass (`1.3.0-dev.5`, `1.3.0-RC.2`); the `playlist_cycle` 409 still answers; Format SD isn't gated; the playlist 404 comes before the gate; a WS `SERVO_TEST` to core posts nothing (its no-reply and no-broadcast checks pin the contract for T-041; no gate mutation reaches them); the 200 bodies; the whole servo-drop debug line; the 10 000 ms boundary through the run gate.
+  - **Types:** `FirmwareBelowMinimumSkip` (the one `SkippedController` variant the gate returns) and `FirmwareBelowMinimumResponse` (the 409 body, in `models/networking/firmware_gate_responses.ts`).
+  - **To the Backlog:** `directCommand` passes an unknown `locationId` through the gate (safe only because the later lookup throws); AstrOs.Screen shows `Server error 409`; the gate's check runs before the conversion `await`s, so a POLL_ACK in between isn't seen; `/api/remotecontrol` isn't write-guarded during a flash. For T-041: the Script Test modal's Run ignores a 409.

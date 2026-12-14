@@ -14,7 +14,12 @@ import { PlaylistType } from './models/playlists/playlistType.js';
 import { TrackType } from './models/playlists/trackType.js';
 import { ScriptConverter } from './scripting/script_converter.js';
 import { SerialMessageType } from './serial/serial_message.js';
-import { SerialWorkerResponseType, type PollResponse } from './serial/serial_worker_response.js';
+import {
+  SerialWorkerResponseType,
+  type PollNakResponse,
+  type PollResponse,
+} from './serial/serial_worker_response.js';
+import type { WebSocket } from 'ws';
 
 const CORE_MAC = 'AA:BB:CC:DD:EE:32';
 
@@ -34,6 +39,10 @@ function pollAck(address: string, name: string, firmwareVersion?: string): PollR
   };
 }
 
+function pollNak(address: string, name: string): PollNakResponse {
+  return { type: SerialWorkerResponseType.POLL_NAK, controller: { address, name } };
+}
+
 function mockRes() {
   const res: { status: Mock; json: Mock } = { status: vi.fn(), json: vi.fn() };
   res.status.mockReturnValue(res);
@@ -45,9 +54,10 @@ type Handler = (req: unknown, res: unknown, next: unknown) => Promise<void>;
 
 // The run and command gate (T-040): a controller whose fresh firmware version
 // is below FirmwareConfig.MINIMUM_FIRMWARE_VERSION (1.3.0) can't read the
-// Maestro config 1.3.0 synced to it, so every run and command is refused
-// while it reports one. Body has the master (the sentinel MAC); core gets a
-// padawan here, as on the bench; dome has no controller.
+// Maestro config it was synced while on 1.3.0. While it reports one, every
+// run and upload is refused, and so is every command to that controller.
+// Body has the master (the sentinel MAC); core gets a padawan here, as on
+// the bench; dome has no controller.
 describe('ApiServer firmware gate on runs and commands', () => {
   let server: ApiServer;
   let postMessage: Mock;
@@ -149,7 +159,7 @@ describe('ApiServer firmware gate on runs and commands', () => {
   const servoTest = (controllerAddress: string) =>
     (server as unknown as { servoMoveCommand: (data: unknown) => Promise<void> }).servoMoveCommand({
       controllerAddress,
-      controllerName: 'any',
+      controllerName: 'core-ctl',
       moduleSubType: ModuleSubType.maestro,
       moduleIdx: 0,
       channelNumber: 1,
@@ -165,6 +175,7 @@ describe('ApiServer firmware gate on runs and commands', () => {
     req: () => unknown;
     sends: 'post' | 'queue';
     what: string;
+    ok: unknown;
   }> = [
     {
       name: 'scripts/upload',
@@ -172,6 +183,7 @@ describe('ApiServer firmware gate on runs and commands', () => {
       req: () => ({ query: { id: 's-gate' } }),
       sends: 'post',
       what: 'upload of script s-gate',
+      ok: { message: 'success', skipped: [] },
     },
     {
       name: 'scripts/run',
@@ -179,6 +191,7 @@ describe('ApiServer firmware gate on runs and commands', () => {
       req: () => ({ query: { id: 's-gate' } }),
       sends: 'queue',
       what: 'run of script s-gate',
+      ok: { message: 'success' },
     },
     {
       name: 'playlists/run',
@@ -186,6 +199,7 @@ describe('ApiServer firmware gate on runs and commands', () => {
       req: () => ({ query: { id: 'p-gate' } }),
       sends: 'queue',
       what: 'run of playlist p-gate',
+      ok: { message: 'success' },
     },
     {
       name: 'remotecontrol with a script',
@@ -193,6 +207,7 @@ describe('ApiServer firmware gate on runs and commands', () => {
       req: () => ({ query: { id: 's-gate' } }),
       sends: 'queue',
       what: 'run of script s-gate',
+      ok: { message: 'success' },
     },
     {
       name: 'remotecontrol with a playlist',
@@ -200,6 +215,7 @@ describe('ApiServer firmware gate on runs and commands', () => {
       req: () => ({ query: { id: 'p-gate' } }),
       sends: 'queue',
       what: 'run of playlist p-gate',
+      ok: { message: 'success' },
     },
     {
       name: "directcommand to core's location",
@@ -207,6 +223,7 @@ describe('ApiServer firmware gate on runs and commands', () => {
       req: () => ({ body: { locationId: coreLocationId } }),
       sends: 'post',
       what: 'direct command',
+      ok: { message: 'success' },
     },
   ];
 
@@ -256,13 +273,14 @@ describe('ApiServer firmware gate on runs and commands', () => {
 
   it.each(CASES)(
     '$name goes through when every controller meets the minimum',
-    async ({ handler, req, sends }) => {
+    async ({ handler, req, sends, ok }) => {
       await report(MASTER_POLL_ADDRESS, 'master', '1.3.0');
       await report(CORE_MAC, 'core-ctl', '1.3.0');
 
       const res = await call(handler, req());
 
       expect(res.status.mock.calls).toEqual([[200]]);
+      expect(res.json.mock.calls).toEqual([[ok]]);
       expectSent(sends);
       expect(gateLogs()).toEqual([]);
     },
@@ -286,7 +304,8 @@ describe('ApiServer firmware gate on runs and commands', () => {
     },
   );
 
-  // An offline board keeps today's behaviour: messages to it go nowhere.
+  // A version that was never reported isn't refused: an offline board's
+  // messages go nowhere.
   it.each(CASES)(
     '$name goes through when core never reported a version',
     async ({ handler, req, sends }) => {
@@ -330,7 +349,9 @@ describe('ApiServer firmware gate on runs and commands', () => {
     await servoTest(CORE_MAC);
 
     expect(postMessage).not.toHaveBeenCalled();
-    expect(logDebug).toHaveBeenCalledWith(expect.stringContaining('firmware gate: dropping'));
+    expect(logDebug).toHaveBeenCalledWith(
+      'firmware gate: dropping servo test for core-ctl: firmware 1.2.2, minimum 1.3.0',
+    );
 
     await servoTest(MASTER_POLL_ADDRESS);
 
@@ -368,5 +389,168 @@ describe('ApiServer firmware gate on runs and commands', () => {
     expect(msg.data.configs.map((c: { address: string }) => c.address)).toEqual(
       expect.arrayContaining([MASTER_POLL_ADDRESS, CORE_MAC]),
     );
+  });
+  // Jeff, 2026-12-14 (T-040 pre-push review): a missed poll (POLL_NAK) or a
+  // lost serial link doesn't mean the board is offline. It may answer the
+  // next poll, so a version below the minimum is kept until a newer POLL_ACK
+  // replaces it or it ages out.
+  it('keeps refusing core after a POLL_NAK while its 1.2.2 is fresh', async () => {
+    await report(CORE_MAC, 'core-ctl', '1.2.2');
+    await server.handlePollNak(pollNak(CORE_MAC, 'core-ctl'));
+
+    const res = await call('runScript', { query: { id: 's-gate' } });
+
+    expect(res.status.mock.calls).toEqual([[409]]);
+    await servoTest(CORE_MAC);
+    expect(postMessage).not.toHaveBeenCalled();
+    expect(addToQueue).not.toHaveBeenCalled();
+  });
+
+  it('keeps refusing core after the serial link is lost', async () => {
+    await report(CORE_MAC, 'core-ctl', '1.2.2');
+    (server as unknown as { handleSerialLinkLost: () => void }).handleSerialLinkLost();
+
+    const res = await call('runScript', { query: { id: 's-gate' } });
+
+    expect(res.status.mock.calls).toEqual([[409]]);
+  });
+
+  // The kept version ages from its last POLL_ACK, not from the NAKs: an
+  // unplugged board is NAKed every poll cycle (about 4 s), and a NAK that
+  // refreshed it would block every run for as long as the board is gone.
+  it("lets core's kept 1.2.2 age out 10 s after its last POLL_ACK, despite later NAKs", async () => {
+    const t0 = 1_800_000_000_000;
+    const now = vi.spyOn(Date, 'now').mockReturnValue(t0);
+    await report(CORE_MAC, 'core-ctl', '1.2.2');
+    now.mockReturnValue(t0 + 6_000);
+    await server.handlePollNak(pollNak(CORE_MAC, 'core-ctl'));
+    now.mockReturnValue(t0 + 10_000);
+    await server.handlePollNak(pollNak(CORE_MAC, 'core-ctl'));
+    now.mockReturnValue(t0 + 10_001);
+
+    const res = await call('runScript', { query: { id: 's-gate' } });
+
+    expect(res.status.mock.calls).toEqual([[200]]);
+  });
+
+  // A POLL_ACK without a version is older firmware (or a pre-1.2.0 master
+  // relaying it): it replaces the version, so the gate stops refusing.
+  it('stops refusing core when a newer POLL_ACK reports no version', async () => {
+    await report(CORE_MAC, 'core-ctl', '1.2.2');
+    await report(CORE_MAC, 'core-ctl');
+
+    const res = await call('runScript', { query: { id: 's-gate' } });
+
+    expect(res.status.mock.calls).toEqual([[200]]);
+  });
+
+  // Exactly the watchdog timeout old is still fresh, as for config sync.
+  it('still refuses core when its 1.2.2 is exactly 10 000 ms old', async () => {
+    const t0 = 1_800_000_000_000;
+    const now = vi.spyOn(Date, 'now').mockReturnValue(t0);
+    await report(CORE_MAC, 'core-ctl', '1.2.2');
+    now.mockReturnValue(t0 + 10_000);
+
+    const res = await call('runScript', { query: { id: 's-gate' } });
+
+    expect(res.status.mock.calls).toEqual([[409]]);
+  });
+
+  // One toast per refused controller in T-041: every low board is named.
+  it('names every controller below the minimum, in location order', async () => {
+    await report(MASTER_POLL_ADDRESS, 'master', '1.2.2');
+    await report(CORE_MAC, 'core-ctl', '1.2.0');
+
+    const res = await call('runScript', { query: { id: 's-gate' } });
+
+    expect(res.status.mock.calls).toEqual([[409]]);
+    const body = res.json.mock.calls[0][0];
+    expect(body.refused.map((r: { location: string }) => r.location)).toEqual(['body', 'core']);
+    expect(body.message).toBe(
+      'Controller firmware is below the minimum 1.3.0: body (master, 1.2.2), core (core-ctl, 1.2.0)',
+    );
+    expect(gateLogs()).toEqual([
+      [
+        'firmware gate: refusing run of script s-gate for body (master): firmware 1.2.2, minimum 1.3.0',
+      ],
+      [
+        'firmware gate: refusing run of script s-gate for core (core-ctl): firmware 1.2.0, minimum 1.3.0',
+      ],
+    ]);
+  });
+
+  it('answers 404 for a missing playlist before the gate', async () => {
+    await report(CORE_MAC, 'core-ctl', '1.2.2');
+
+    const res = await call('runPlaylist', { query: { id: 'p-nope' } });
+
+    expect(res.status.mock.calls).toEqual([[404]]);
+  });
+
+  // playlists/run now answers two 409s; the Vue store tells them apart by
+  // `error`. upsertPlaylist refuses a cycle, so the stored row is edited.
+  it('still answers the playlist_cycle 409 when every controller meets the minimum', async () => {
+    await getDb()
+      .updateTable('playlist_tracks')
+      .set({ track_type: TrackType.Playlist, track_id: 'p-gate' })
+      .where('id', '=', 'p-gate-track')
+      .execute();
+    await report(CORE_MAC, 'core-ctl', '1.3.0');
+
+    const res = await call('runPlaylist', { query: { id: 'p-gate' } });
+
+    expect(res.status.mock.calls).toEqual([[409]]);
+    expect(res.json.mock.calls[0][0]).toEqual(
+      expect.objectContaining({
+        error: 'playlist_cycle',
+        offendingTrack: expect.objectContaining({ id: 'p-gate-track' }),
+      }),
+    );
+    expect(addToQueue).not.toHaveBeenCalled();
+  });
+
+  // Never gated: formatting a rolled-back board's SD card must still work.
+  it('formats SD while core reports 1.2.2', async () => {
+    await report(CORE_MAC, 'core-ctl', '1.2.2');
+
+    const res = await call('formatSD', { body: { controllers: [CORE_MAC] } });
+
+    expect(res.status.mock.calls).toEqual([[200]]);
+    expect(postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ type: SerialMessageType.FORMAT_SD }),
+    );
+  });
+
+  // The WebSocket route: a dropped move gets no reply and no broadcast.
+  it('drops a SERVO_TEST message to core over the WebSocket, without answering', async () => {
+    await report(MASTER_POLL_ADDRESS, 'master', '1.3.0');
+    await report(CORE_MAC, 'core-ctl', '1.2.2');
+    const updateClients = vi.spyOn(
+      server as unknown as { updateClients: (m: unknown) => void },
+      'updateClients',
+    );
+    const conn = { send: vi.fn() };
+    const frame = (controllerAddress: string) =>
+      JSON.stringify({
+        msgType: 'SERVO_TEST',
+        data: {
+          controllerAddress,
+          controllerName: 'any',
+          moduleSubType: ModuleSubType.maestro,
+          moduleIdx: 0,
+          channelNumber: 1,
+          value: 1500,
+        },
+      });
+
+    server.handleWebsocketMessage(frame(CORE_MAC), conn as unknown as WebSocket);
+
+    expect(postMessage).not.toHaveBeenCalled();
+    expect(conn.send).not.toHaveBeenCalled();
+    expect(updateClients).not.toHaveBeenCalled();
+
+    server.handleWebsocketMessage(frame(MASTER_POLL_ADDRESS), conn as unknown as WebSocket);
+
+    expect(postMessage).toHaveBeenCalledTimes(1);
   });
 });

@@ -72,6 +72,13 @@ export function partitionConfigSync(
   return { toSync, skipped };
 }
 
+// The only SkippedController a run or command refuses (T-040): the version
+// is known and below the minimum.
+export type FirmwareBelowMinimumSkip = Extract<
+  SkippedController,
+  { reason: ConfigSyncSkipReason.FirmwareBelowMinimum }
+>;
+
 /**
  * The run and command gate's rule (T-040): returns `firmwareVersion` when it
  * is known and below `minimum`, otherwise undefined. A missing version is not
@@ -94,6 +101,8 @@ export function belowMinimumVersion(
  * version is not refused, or every run would stop while any board is
  * unplugged: an offline board's messages go nowhere. That also lets through
  * an online board on firmware older than 1.2.0, which reports no version.
+ * A version below the minimum outlives a POLL_NAK or a lost serial link
+ * (ApiServer.forgetFirmwareUnlessBelowMinimum), since the board may still be reachable.
  * `versions` is freshFirmwareVersions' map, as for config sync. A location
  * with no controller address is skipped.
  */
@@ -101,8 +110,8 @@ export function belowMinimumControllers(
   locations: ControllerLocation[],
   versions: ReadonlyMap<string, string>,
   minimum: string,
-): SkippedController[] {
-  const refused: SkippedController[] = [];
+): FirmwareBelowMinimumSkip[] {
+  const refused: FirmwareBelowMinimumSkip[] = [];
   for (const location of locations) {
     const address = location.controller.address;
     if (address === '') {
@@ -136,8 +145,10 @@ export interface ReportedFirmware {
  * it is not. A master that stops polling (discovery mode, or a hang) sends no
  * POLL_NAK, and the watchdog never tracks a controller with no location, so
  * age is the one signal that covers every controller. A version stamped after
- * `now` (the wall clock stepped back) is stale too: the gate fails closed, and
- * the next POLL_ACK (about 4 s) re-stamps it.
+ * `now` (the wall clock stepped back) is stale too, and the next POLL_ACK
+ * (about 4 s) re-stamps it. A stale version counts as unknown, so the two
+ * gates fail in opposite directions: config sync refuses the controller, the
+ * run and command gate (T-040) lets it through.
  */
 export function freshFirmwareVersions(
   reports: ReadonlyMap<string, ReportedFirmware>,

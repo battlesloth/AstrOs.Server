@@ -165,7 +165,7 @@ From the 1.3.0-RC.1 release regression (2026-12-14). Jeff reviews its defects on
   - The page says only "⚠ Body failed during Reboot". The store saves `post_reboot_timeout`, but `FirmwareView`'s failed-phase rule hides the region.
   - An unknown reason such as `ESP_FAIL` is dropped. The fix shows the friendly copy, or else the raw reason; there is no new copy.
 - [ ] ESP v1.3.0 release notes: the rollback paragraph (regression issue 32; Jeff, 2026-12-14: option B). Draft:
-  > **Rolling back to 1.2.x.** Firmware 1.2.x can't read the Maestro channel settings 1.3.0 saves, because each channel gained a release time. A board rolled back to 1.2.x boots with its Maestro channels unconfigured, and any Maestro command would drive the channel to 500 µs and hold it there. The 1.3.0 server refuses config sync, script upload and run, playlists, Test and servo test while any controller reports firmware older than 1.3.0. To roll back, roll the server back too (to the release before 1.3.0) and sync before running anything, or update the board to 1.3.0 again. Rolling the server back means restoring the database backup the 1.3.0 upgrade wrote (`database.sqlite3.backup-<…>`, see the AstrOs.Server README); the older server would otherwise run on the 1.3.0 database without refusing it (regression issue 14).
+  > **Rolling back to 1.2.x.** Firmware 1.2.x can't read the Maestro channel settings 1.3.0 saves, because each channel gained a release time. A board rolled back to 1.2.x boots with its Maestro channels unconfigured, and any Maestro command would drive the channel to 500 µs and hold it there. The 1.3.0 server refuses script upload and run, playlists and remote-control runs while any controller reports firmware older than 1.3.0. It refuses Test and servo test to that controller, and leaves it out of config sync. Firmware older than 1.2.0 reports no version, so the server can't refuse it: don't roll back past 1.2.0 without rolling the server back. To roll back, roll the server back too (to the release before 1.3.0) and sync before running anything, or update the board to 1.3.0 again. Rolling the server back means restoring the database backup the 1.3.0 upgrade wrote (`database.sqlite3.backup-<…>`, see the AstrOs.Server README); the older server would otherwise run on the 1.3.0 database without refusing it (regression issue 14).
 
 ## 1.4.0 (planned, after the 1.3.0 release)
 
@@ -673,15 +673,20 @@ From the T-013 pre-push review (2026-11-26; pre-existing):
 
 - **`saveLocations` writes each location in its own transaction.** A body the validators don't cover (a Maestro module with `subModule: null`, `channels` as a string) commits dome, then fails body with a 500, leaving dome written and `outofdate`. One transaction around all three `updateLocation` calls would make a save all-or-nothing. `updateLocation` returns `true` or throws, so the `success`/`'failed'` 500 branch can never run.
 
+From the T-040 reviews (2026-12-14):
+
+- **A queued run isn't re-checked against the firmware minimum when it dispatches.** T-040 refuses runs at the request. A repeating or random playlist started while every board met the minimum keeps sending `RUN_SCRIPT` after a padawan is flashed to 1.2.x, and so does a run queued while a board was offline that comes back on 1.2.x. `GET /remotecontrol` isn't write-guarded during a flash either (the read-only item above), so a remote press during the downgrade flash queues a run that this gate never sees. Skipping, stopping or panicking at dispatch is a design choice for its own task.
+- **T-040's servo-test drop logs on every slider move.** The `firmware gate: dropping servo test …` debug line is harmless while debug lines don't reach the log ("No debug line reaches the log"); when that's fixed, log it once per controller and version, as `notePollNakOnce` does.
+- **`directCommand` passes an unknown `locationId` through the firmware gate.** A location name instead of the UUID, or none, matches no location, so nothing is checked; today the later `getControllerByLocationId` throws and the request answers 500 with nothing sent. If that lookup moves to a nullable `find*`, the gate fails open. Answer 400 or 404 when no location matches, before the gate.
+- **AstrOs.Screen shows `Server error 409` for a refused run.** Its `/remotecontrol` client reads any non-2xx as a server fault (Screen T-011's `resultMessage`). A Screen task could read `error: "firmware_below_minimum"` and say which board needs a firmware update.
+- **The firmware gate checks before the conversion `await`s.** In `uploadScript`, `runScript` and `runPlaylist` a POLL_ACK reporting 1.2.x that lands during conversion (milliseconds) isn't seen. A synchronous re-check just before `postMessage` or `addToQueue` would close it and still refuse before converting.
+
 Open local branches (pre-workflow threads, unmerged into `develop`):
 
 - `debug/serial-rx-frame-diag` — temp serial-RX + deploy-route diagnostics
 - `fix/protocol-crc-doc-correction` — protocol doc CRC reference fix
 - `feature/ota-phase2-protocol-sync` — frame CRC scope doc clarification
 - `ota_testing` — flash-orchestrator windowSize experiment
-
-- **A queued run isn't re-checked against the firmware minimum when it dispatches** (T-040 review, 2026-12-14). T-040 refuses runs at the request. A repeating or random playlist started while every board met the minimum keeps sending `RUN_SCRIPT` after a padawan is flashed to 1.2.x, and so does a run queued while a board was offline that comes back on 1.2.x. Skipping, stopping or panicking at dispatch is a design choice for its own task.
-- **T-040's servo-test drop logs on every slider move.** The `firmware gate: dropping servo test …` debug line is harmless while debug lines don't reach the log ("No debug line reaches the log"); when that's fixed, log it once per controller and version, as `notePollNakOnce` does.
 
 ## Completed projects
 

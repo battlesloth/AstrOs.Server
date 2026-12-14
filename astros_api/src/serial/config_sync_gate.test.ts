@@ -107,7 +107,8 @@ describe('partitionConfigSync', () => {
   });
 });
 
-// The run/command gate (T-040): only a known, too-old version refuses.
+// The run/command gate (T-040): only a known version below the minimum, or
+// one that doesn't parse, refuses.
 describe('belowMinimumControllers', () => {
   it('refuses a controller below the minimum, with its version, and passes one at it', () => {
     const versions = new Map([
@@ -126,14 +127,22 @@ describe('belowMinimumControllers', () => {
     ]);
   });
 
+  // RC and dev builds of the minimum meet it (meetsMinimum), or the RC bench
+  // itself would be refused.
+  it.each(['1.3.0-dev.5', '1.3.0-RC.2', '1.3.1', '1.10.0'])('passes firmware %s', (version) => {
+    const versions = new Map([['AA:BB:CC:DD:EE:01', version]]);
+
+    expect(belowMinimumControllers([dome], versions, '1.3.0')).toEqual([]);
+  });
+
   it('passes a controller above the minimum', () => {
     const versions = new Map([['AA:BB:CC:DD:EE:01', '1.4.0']]);
 
     expect(belowMinimumControllers([dome], versions, '1.3.0')).toEqual([]);
   });
 
-  // Unlike config sync: an offline board (no fresh version) keeps today's
-  // behaviour, or every run would stop while any board is unplugged.
+  // Unlike config sync: a controller with no fresh version isn't refused, or
+  // every run would stop while any board is unplugged.
   it('does not refuse a controller with no version', () => {
     expect(belowMinimumControllers([body, dome, core], new Map(), '1.3.0')).toEqual([]);
   });
