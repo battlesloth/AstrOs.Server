@@ -117,4 +117,34 @@ Found by the 1.3.0-RC.1 release regression on 2026-12-14 (issue 32 in the local 
 
 ## Implementation checklist
 
-<!-- Added when work starts. -->
+- [x] Helper tests first in `serial/config_sync_gate.test.ts` (RED: `belowMinimumControllers is not a function`). Then `belowMinimumControllers` and the rule it shares with the servo path, `isBelowMinimum(version, minimum)` (known and below; unparseable counts as below, as `meetsMinimum` fails closed). GREEN, 19/19.
+- [x] `src/api_server.firmware_gate.test.ts` first. It boots the real server with master on body and a padawan on core, seeds versions through `handlePollResponse`, and stubs the serial worker and the animation queue. RED: the 8 refusal tests fail; the 21 "goes through" controls pass.
+- [x] `api_server.ts`: `refuseBelowMinimum(res, locations, what)` answers the pinned 409 and logs one `firmware gate: refusing <what> for <location> (<name>): firmware <v>, minimum <m>` info line per controller. It is called:
+  - in `uploadScript` before conversion (locations now load first);
+  - in `runScript` before `getScript`;
+  - in `runPlaylist` after the 404 and before conversion and the queue add;
+  - in `directCommand` with only the location whose `id` is `req.body.locationId`.
+
+  `servoMoveCommand` drops a move to a low controller with a debug line. `freshFirmwareVersions()` is now one method that both gates use (config sync's behaviour is unchanged). GREEN, 48/48 (plus `api_server.config_sync.test.ts`).
+- [x] Mutations:
+  - Removing each gate fails that handler's tests: upload (two, including "before converting"), run script (with remotecontrol's script case), run playlist (with remotecontrol's playlist case), direct command, servo test.
+  - A direct command checking every location fails the body-location test.
+  - Refusing an unknown version fails 14 tests.
+- [x] `firmware-version-gating.md`: an intro paragraph, and cases 15 (each request refused with a padawan on 1.2.2, body still works, panic stop goes through), 16 (an offline board on 1.2.2 isn't refused) and 17 (recovery after the update, with no server restart).
+- [x] Per-commit review (2026-12-14). Nothing Critical. It confirmed:
+  - the scripter sends the location UUID as `locationId`;
+  - servo test sends the controller MAC (for the master, the sentinel), which keys the firmware cache;
+  - every Vue caller treats a 409 as a failure.
+
+  Fixed:
+  - **Important:** QA case 15 step 6 used a JWT for `/api/remotecontrol`, which takes the `x-token` API key.
+  - QA step 9 now uses `/mobile`, a hold, and **Clear Panic**; the channel-row Test wording; case 17's servo step.
+  - The `isBelowMinimum` type predicate narrowed a compliant version to `undefined` on its false branch. It is now `belowMinimumVersion(): string | undefined`.
+  - The private `freshFirmwareVersions()` is renamed `currentFirmwareVersions()`, since it shared the imported function's name.
+  - `directCommand` uses `getLocations()`, which skips the module config.
+  - The tests pin the whole log line, including the request's name.
+  - Comments that described a sync-only gate: `firmware_config.ts`, the cache comment, `ConfigSyncSkipReason` and `SkippedController`.
+  - The "missing version" rationale now names an online board older than 1.2.0.
+  - The re-run mutations (the servo gate and the log wording) fail their tests.
+  - To the Backlog: queued runs aren't re-checked at dispatch, and the servo drop's debug line should log once per controller.
+- [x] Pre-commit: prettier, lint, build, full suite.

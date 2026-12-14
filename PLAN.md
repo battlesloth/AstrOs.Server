@@ -680,6 +680,9 @@ Open local branches (pre-workflow threads, unmerged into `develop`):
 - `feature/ota-phase2-protocol-sync` — frame CRC scope doc clarification
 - `ota_testing` — flash-orchestrator windowSize experiment
 
+- **A queued run isn't re-checked against the firmware minimum when it dispatches** (T-040 review, 2026-12-14). T-040 refuses runs at the request. A repeating or random playlist started while every board met the minimum keeps sending `RUN_SCRIPT` after a padawan is flashed to 1.2.x, and so does a run queued while a board was offline that comes back on 1.2.x. Skipping, stopping or panicking at dispatch is a design choice for its own task.
+- **T-040's servo-test drop logs on every slider move.** The `firmware gate: dropping servo test …` debug line is harmless while debug lines don't reach the log ("No debug line reaches the log"); when that's fixed, log it once per controller and version, as `notePollNakOnce` does.
+
 ## Completed projects
 
 - **Remote Control Redesign + Mobile Remote** (2026-05-19 → 2026-06) — all phases shipped (final merges: Phase 2d PR #97, Phase 5 PR #106, Phase 4 mobile view PR #108). Archive: `.docs/completed_plans/2026/08/14/current_project.md`

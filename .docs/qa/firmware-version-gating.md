@@ -4,6 +4,8 @@ Tests for the cross-repo feature that splits the previously combined "down" red-
 
 From T-014 the minimum is **1.3.0**, and it also gates config sync: Sync skips any controller below the minimum, or whose version the server doesn't currently know (not polled since the API started, unreachable, silent for more than 10 s, or firmware older than 1.2.0, which reports none), and warns about each (cases 9–12 and 14). Firmware 1.2.x would overwrite its SD Maestro config with the 8-field entries the server now sends, then drop every one on parse. The warnings name body's controller "Master Controller" and stay up for 10 s.
 
+From T-040 it also gates runs and commands (cases 15–17). A board rolled back to 1.2.x keeps the 8-field config a 1.3.0 server synced to it, can't read it, and drives every Maestro channel it's sent to 500 µs. So while any controller reports a version below the minimum, the API refuses script upload, script run, playlist run, remote-control runs and direct commands (the scripter's Test) with 409 `firmware_below_minimum`, and drops servo-test moves to that controller. A run or upload messages every controller, so one low board blocks them all. A controller whose version is unknown (offline, silent for more than 10 s, or on firmware older than 1.2.0, which reports none) is not refused. Panic stop, Format SD, firmware flash and upload, and config sync (cases 9–14) are never refused by this gate. Until T-041, the pages show their existing failure message for a 409.
+
 ## Preconditions
 
 - AstrOs.ESP firmware **1.3.0** (or a `1.3.0-dev.N` build that contains ESP T-010, PR #66) flashed to the bench rig — both master and at least one peer. A `1.3.0-dev` build from before ESP T-010 passes the gate but drops every Maestro channel, so check the build first.
@@ -142,6 +144,45 @@ Discovery mode stops all polling: the master sends no POLL_ACK of its own and no
 7. **Fail:** a `DEPLOY_CONFIG` reaching the master with the padawan's MAC: the version it reported before discovery mode was trusted.
 
 Restore: hold the master's button for 3–10 s again (not longer) to leave discovery mode, wait for the green checks, and sync.
+
+### 15. Runs and commands refused while a controller reports 1.2.2 (T-040)
+
+Use the bench's padawan (core). Keep the browser's DevTools Network tab open, plus the API log, the master's serial console and the padawan's.
+
+1. On the Firmware page, turn on **Allow downgrades** and flash the padawan with the v1.2.2 release. Wait for one poll cycle: core shows the red warning on the Modules page (case 3). Don't sync.
+2. In the scripter, open a script with a core Maestro channel, click **Test** on that channel's row, set a position in the dialog it opens, and send it.
+   - **Pass:** `POST /api/directcommand` answers **409**, with `error: "firmware_below_minimum"` and a `refused` entry for core's controller (`firmwareVersion: "1.2.2"`, `minimum: "1.3.0"`).
+   - **Pass:** the API log has `firmware gate: refusing direct command for core (<name>): firmware 1.2.2, minimum 1.3.0`.
+   - **Pass:** the padawan's console shows no `Queueing servo command` or `Setting servo` line, and the channel doesn't move.
+3. Do the same on a body Maestro channel. **Pass:** `200`, and the channel moves.
+4. On the Scripts page, **Run** a script, then **Upload** it.
+   - **Pass:** `GET /api/scripts/run` and `GET /api/scripts/upload` each answer **409** with the same `refused` entry.
+   - **Pass:** nothing plays on either board, and the master's console shows no `DEPLOY_SCRIPT` or run received.
+5. On the Playlists page, **Play** a playlist. **Pass:** `GET /api/playlists/run` answers **409**, and nothing plays.
+6. Send remote-control runs. `/api/remotecontrol` takes the API key, not a login token: set `KEY` to the key shown on the Utility page (as in `panic-state.md`).
+   ```bash
+   curl -s -w ' [%{http_code}]\n' -H "x-token: $KEY" "http://<host>:8080/api/remotecontrol?id=<script id>"
+   curl -s -w ' [%{http_code}]\n' -H "x-token: $KEY" "http://<host>:8080/api/remotecontrol?id=<playlist id>"
+   ```
+   **Pass:** both print the 409 body naming core's controller.
+7. On the Modules page, open servo test on a core Maestro channel and move the slider. **Pass:** the servo doesn't move, and the padawan's console shows nothing. The API drops the move with a debug line, which the log file doesn't record (`PLAN.md` Backlog, "No debug line reaches the log").
+8. Open servo test on a body channel and move the slider. **Pass:** it moves.
+9. On the mobile remote (`/mobile`: a mobile browser, or a window under 768 px), hold **Stop All** (about 600 ms). **Pass:** `POST /api/panicStop` answers `200`, and the master's console shows the stop sent to both controllers. Then hold **Clear Panic**, so the panic state doesn't block case 16.
+10. **Fail:** any answer other than `409` for steps 2 and 4–6, or a padawan `Setting servo … to 500` line.
+
+### 16. An offline board on 1.2.2 isn't refused
+
+1. With core still on 1.2.2, unplug the padawan. Wait until the Modules page shows it DOWN (grey), and then at least 10 s more.
+2. **Run** a script with body events. **Pass:** `200`, and body's events play.
+3. Plug the padawan back in, and wait for its red warning (its first poll, a few seconds). **Run** again. **Pass:** `409`, as in case 15.
+
+### 17. Recovery after updating the board
+
+1. Flash the padawan back to the release under test (1.3.0 or the RC) and wait for core's green check. Leave the server running, and don't sync: the config 1.3.0 reads is still on the board.
+2. Repeat case 15 steps 2 and 4–7. **Pass:** each request answers `200`, the scripts and playlist play on the padawan, and the servo test moves its servo.
+3. **Fail:** any `409`, which would mean the server kept the old version.
+
+Restore: turn **Allow downgrades** off.
 
 ## Notes
 
