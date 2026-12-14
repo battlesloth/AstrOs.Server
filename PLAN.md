@@ -173,6 +173,14 @@ From the 1.3.0-RC.1 release regression (2026-12-14):
 
 - **Panic Stop in degraded read-only mode reaches no controller** (regression issue 18; Jeff, 2026-12-14: Backlog, likely never: "No one should be running scripts when they update the server"). In `STARTUP_OPEN_FAILED` mode, `panicStop()` throws in `loadLocations()` on the empty fallback DB before posting PANIC_STOP, and answers 500. The fix, if ever wanted: fall back to the master's sentinel address plus every MAC that sent a POLL_ACK this session. Pre-existing since `4eea155f` (2026-04-25).
 - **Keyboard reorder on the remote's page list loses focus after ArrowUp** (regression issue 19; Jeff, 2026-12-14: every accessibility issue waits for the a11y pass, not 1.3.0). A move up re-inserts the grabbed `<li>`, so focus drops to `<body>`, the grab ring sticks and Unsaved shows. ArrowDown is fine. Fix: in `AstrosRemotePageList.vue` `onHandleMove` (and the Escape undo), `nextTick` → refocus the grabbed page's handle by id. A spec can pin it, because jsdom also drops focus on a detached node. Since 2026-05-31.
+- **`NoResultError` answered as 500 across controllers** (regression issue 2; Jeff, 2026-12-14: Backlog). `GET /api/scripts/?id=<missing>` answers 500 and logs an ERROR stack, because `getScriptAllowingMissing` throws Kysely's `NoResultError` and `getScript` (`scripts_controller.ts`) treats every throw as a fault. A stale `/scripter/<deleted id>` link reaches it. The UI already shows "Failed to load script", so only the status code and the log are wrong. Do it as one sweep with T-039's out-of-scope item: every controller over an `executeTakeFirstOrThrow` maps `NoResultError` to 404 (401 for login). Pre-existing (before T-034).
+- **Direct commands: false timeout ERROR, and the real result reaches nobody** (regression issue 3; Jeff, 2026-12-14: Backlog).
+  - Every scripter Test (`POST /api/directcommand` → `RUN_COMMAND`) logs `ERROR Timeout for message` 5 s later, even when the command worked. `message_helper.ts` arms a 5 s tracker, but `serial_message_service.ts` has no `RUN_COMMAND_ACK`/`_NAK` case, so the firmware's ack falls to the no-op default.
+  - `generateFailureResponse` has no `RUN_COMMAND` case, so a real NAK or a lost command is never reported to anyone.
+  - Two fixes:
+    - (a) handle the ACK (clear the tracker) and the NAK (warn);
+    - (b) a WS result message plus a scripter toast on NAK or timeout. This one is a new WS contract, so it needs a design task.
+  - Pre-existing (1.0.2).
 - **Keyboard and landmark gaps found by the regression** (regression issue 11; same decision, for the a11y pass):
   - The Modules page's Body/Core/Dome headers (`role="button"`) aren't focusable or keyboard-operable.
   - Modals have duplicate "Cancel" buttons and unnamed "×" close buttons.
