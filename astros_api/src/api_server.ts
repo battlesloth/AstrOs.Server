@@ -103,6 +103,7 @@ import { registerFirmwareReleasesRoutes } from './controllers/firmware_releases_
 import { registerFirmwareLockStateRoutes } from './controllers/firmware_lock_state_controller.js';
 import {
   FIRMWARE_UPLOAD_SIZE_LIMIT_BYTES,
+  ensureFirmwareStagingDir,
   firmwareUploadLimitHandler,
   registerFirmwareUploadRoutes,
 } from './controllers/firmware_upload_controller.js';
@@ -477,11 +478,29 @@ export class ApiServer {
         credentials: true,
       }),
     );
+    // Built before the fileUpload mounts: the firmware route stages into
+    // its stagingDir. No Worker dependency, so it's constructed even when
+    // serial setup is skipped.
+    this.firmwareUploadStore = new FirmwareUploadStore({
+      rootDir: this.configOverrides?.firmwareCachePath,
+    });
+    // This server isn't listening yet, so none of its uploads can be in
+    // flight: clear what a crashed or killed process left in staging/.
+    // Never rejects (a failure is a warning, not a blocked boot).
+    await this.firmwareUploadStore.sweepStaging();
+
     // Path-scoped `fileUpload` mounts so the firmware-route limits and
     // the firmware-themed `limitHandler` only apply to `/api/firmware/upload`.
     // A single global `app.use(fileUpload(...))` would also catch
     // `/api/audio/savefile`, where the 413 body shape (typed JSON) and copy
     // ("Firmware upload exceeds…") don't match the audio UI's contract.
+    //
+    // Where each route stages: the firmware route writes its temp files to
+    // the store's stagingDir, on the store's filesystem, because store()
+    // promotes the staged file with a rename, which fails with EXDEV across
+    // filesystems (in the container tmpdir() is the overlay and the store
+    // the bind mount). The audio route keeps tmpdir(): its `.mv()` falls
+    // back to copy-and-delete across filesystems.
     //
     // Both routes need `useTempFiles` so `.mv()` becomes a rename rather
     // than a buffer-to-disk write. Both impose a 50 MB ceiling — the audio
@@ -496,11 +515,16 @@ export class ApiServer {
     // `abortOnLimit` rejects oversize uploads with 413 (its
     // `closeConnection` is a no-op once `limitHandler` has sent the
     // response body) and runs the lib's tmp-file cleanup either way.
+    //
+    // ensureFirmwareStagingDir goes before the firmware fileUpload mount:
+    // the lib's own mkdir of a missing tempFileDir is synchronous and
+    // unguarded, and a throw there exits the process.
+    this.app.use('/api/firmware/upload', ensureFirmwareStagingDir(this.firmwareUploadStore));
     this.app.use(
       '/api/firmware/upload',
       fileUpload({
         useTempFiles: true,
-        tempFileDir: tmpdir(),
+        tempFileDir: this.firmwareUploadStore.stagingDir,
         limits: { fileSize: FIRMWARE_UPLOAD_SIZE_LIMIT_BYTES },
         abortOnLimit: true,
         limitHandler: firmwareUploadLimitHandler,
@@ -560,11 +584,9 @@ export class ApiServer {
     this.jwtOrApiKey = JwtOrApiKey(this.authHandler, this.apiKeyValidator);
 
     // Firmware infrastructure has no Worker dependency — safe to construct
-    // unconditionally even when serial setup is skipped.
+    // unconditionally even when serial setup is skipped. (The upload store
+    // is built above, before the fileUpload mounts.)
     this.firmwareCache = new FirmwareCache({ rootDir: this.configOverrides?.firmwareCachePath });
-    this.firmwareUploadStore = new FirmwareUploadStore({
-      rootDir: this.configOverrides?.firmwareCachePath,
-    });
     this.githubReleaseService = new GitHubReleaseService(
       process.env.FIRMWARE_REPO ?? 'battlesloth/AstrOs.ESP',
       this.firmwareReleaseFetcher ?? fetch,

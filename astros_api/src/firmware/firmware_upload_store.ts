@@ -11,9 +11,14 @@ import { assertPathSafe } from './path_safety.js';
 
 // Single-slot upload store. The user-supplied .bin lives at
 // `<rootDir>/uploads/upload-<uuid>.bin` with sha + meta sidecars; each
-// successful store() wipes any prior triple.
+// successful store() wipes any prior triple. Uploads are staged in
+// `<rootDir>/staging/` first, so store()'s rename into `uploads/` never
+// crosses a filesystem.
 
 const UPLOADS_SUBDIR = 'uploads';
+// A sibling of `uploads/`, never inside it, so wipePriorUploads() can't
+// see a concurrent request's staged file.
+const STAGING_SUBDIR = 'staging';
 const PARSE_BUFFER_LEN = ESP_APP_DESC_OFFSET + ESP_APP_DESC_SIZE;
 // CMake `project()` name embedded by ESP-IDF into esp_app_desc_t.project_name.
 // NOT the asset-filename prefix `astros-esp-…-app.bin` (set independently by CI).
@@ -107,6 +112,13 @@ function isValidUploadMeta(value: unknown): value is StoredUploadMeta {
 export class FirmwareUploadStore {
   private readonly rootDir: string;
   private readonly expectedProjectName: string;
+  // Where callers stage an upload before store(): on the same filesystem
+  // as the upload slot, so the promote is an atomic rename (an upload
+  // staged in os.tmpdir() fails it with EXDEV in the container, where
+  // /tmp is the overlay and rootDir the bind mount). Not created here:
+  // ensureFirmwareStagingDir (firmware_upload_controller.ts), mounted
+  // before the firmware route's fileUpload, creates it for each upload.
+  readonly stagingDir: string;
   // Serializes store() calls. Two concurrent stores would otherwise race
   // their wipe passes against each other's just-renamed .bin files
   // (A.rename → B.wipe unlinks A.bin → A.writeFile(sha,meta) → A returns
@@ -117,6 +129,53 @@ export class FirmwareUploadStore {
   constructor(opts: FirmwareUploadStoreOptions = {}) {
     this.rootDir = opts.rootDir ?? resolveFirmwareCacheDir(process.env.FIRMWARE_CACHE_PATH);
     this.expectedProjectName = opts.expectedProjectName ?? DEFAULT_PROJECT_NAME;
+    this.stagingDir = path.join(this.rootDir, STAGING_SUBDIR);
+  }
+
+  // Boot-time only: deletes every file in stagingDir. At boot no request
+  // will finish a file there: it's an upload a crashed or killed process
+  // left mid-flight, or a temp file express-fileupload wrote for a request
+  // that never moved it (a 401, no `file` field). Never call it while
+  // requests are served: a concurrent upload's staged file lives there.
+  // Never rejects: a missing dir is nothing to sweep, and any other
+  // failure is logged as a warning so it can't block boot.
+  async sweepStaging(): Promise<void> {
+    let entries: string[];
+    try {
+      entries = await fsp.readdir(this.stagingDir);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+        logger.warn(
+          { stagingDir: this.stagingDir, err },
+          'firmware upload staging sweep: cannot read the staging dir',
+        );
+      }
+      return;
+    }
+    let removed = 0;
+    await Promise.all(
+      entries.map((name) =>
+        fsp.unlink(path.join(this.stagingDir, name)).then(
+          () => {
+            removed += 1;
+          },
+          (err: NodeJS.ErrnoException) => {
+            if (err.code !== 'ENOENT') {
+              logger.warn(
+                { stagingDir: this.stagingDir, name, err },
+                'firmware upload staging sweep: failed to remove a leftover file',
+              );
+            }
+          },
+        ),
+      ),
+    );
+    if (removed > 0) {
+      logger.info(
+        { stagingDir: this.stagingDir, removed },
+        'firmware upload staging sweep: removed leftover files',
+      );
+    }
   }
 
   // Validates the upload's esp_app_desc header, stream-hashes the

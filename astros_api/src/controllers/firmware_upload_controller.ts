@@ -1,6 +1,6 @@
-import { Router, type RequestHandler } from 'express';
+import { Router, type NextFunction, type RequestHandler, type Response } from 'express';
 import { UploadedFile } from 'express-fileupload';
-import { tmpdir } from 'node:os';
+import { promises as fsp } from 'node:fs';
 import { join } from 'node:path';
 import { v4 as uuid_v4 } from 'uuid';
 import { logger } from '../logger.js';
@@ -56,6 +56,34 @@ export const firmwareUploadLimitHandler: RequestHandler = (req, res, _next) => {
   res.status(413).json(body);
 };
 
+// Mounted on the firmware upload path BEFORE its fileUpload middleware.
+// express-fileupload creates a missing tempFileDir with a synchronous
+// mkdirSync inside busboy's 'file' event, where a throw (ENOTDIR, EACCES,
+// EROFS, ENOSPC) goes unhandled and exits the process. The mounts run
+// before auth, so any multipart POST could do that. Creating the store's
+// stagingDir here first means the lib only ever finds it existing; when it
+// can't be created, the upload answers the controller's typed
+// upload_io_failed instead.
+export function ensureFirmwareStagingDir(
+  uploadStore: FirmwareUploadStore,
+): (req: unknown, res: Response, next: NextFunction) => Promise<void> {
+  return async (_req, res, next) => {
+    try {
+      await fsp.mkdir(uploadStore.stagingDir, { recursive: true });
+    } catch (err) {
+      logger.error(
+        { err, stagingDir: uploadStore.stagingDir },
+        'firmware upload: cannot create the staging dir',
+      );
+      const detail = err instanceof Error ? err.message : String(err);
+      const body: FirmwareUploadErrorResponse = { error: 'upload_io_failed', detail };
+      res.status(500).json(body);
+      return;
+    }
+    next();
+  };
+}
+
 // `FirmwareUploadStore.store()`'s public contract:
 //   - tempPath is unconditionally consumed (renamed on success, unlinked on
 //     any failure including validation throws).
@@ -63,9 +91,10 @@ export const firmwareUploadLimitHandler: RequestHandler = (req, res, _next) => {
 //     version, hash/persist failures.
 //   - Concurrent calls serialize via the store's internal in-flight chain.
 //
-// This controller is a thin adapter: write the multipart payload to a tmp
-// path, hand it off, surface the result. The store owns cleanup, locking,
-// and atomic-promote semantics — do NOT layer additional bookkeeping here.
+// This controller is a thin adapter: move the multipart payload to a path
+// in the store's `stagingDir`, hand it off, surface the result. The store
+// owns cleanup, locking, and atomic-promote semantics — do NOT layer
+// additional bookkeeping here.
 
 export function registerFirmwareUploadRoutes(
   router: Router,
@@ -96,12 +125,15 @@ export async function handleFirmwareUpload(
   }
 
   const file = req.files.file as UploadedFile;
-  // Random suffix in the temp filename so two concurrent uploads from
-  // different operators don't collide on the same tmp path. The store's
+  // Staged in the store's stagingDir, not os.tmpdir(): store() renames the
+  // file into the upload slot, and a rename can't cross filesystems (in the
+  // container /tmp is the overlay, the store the bind mount: EXDEV).
+  // Random suffix in the filename so two concurrent uploads from
+  // different operators don't collide on the same staged path. The store's
   // serialization prevents racing the destination slot, but two .mv()s
-  // to the same tmp path would clobber each other before store() ever
+  // to the same path would clobber each other before store() ever
   // sees them.
-  const tempPath = join(tmpdir(), `astros-firmware-upload-${uuid_v4()}.bin`);
+  const tempPath = join(uploadStore.stagingDir, `astros-firmware-upload-${uuid_v4()}.bin`);
 
   try {
     await new Promise<void>((resolve, reject) => {

@@ -1,3 +1,5 @@
+import os from 'node:os';
+import path from 'node:path';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -9,5 +11,11 @@ export default defineConfig({
     // rationale + the race condition that motivated centralizing this here
     // rather than running it per-harness-boot.
     globalSetup: ['./src/test_harness/global_setup.ts'],
+    env: {
+      // Every ApiServer boot sweeps the firmware upload store's staging/
+      // dir. Tests that boot without a firmwareCachePath would otherwise
+      // sweep the developer's real ~/.config/astrosserver/firmware-cache.
+      FIRMWARE_CACHE_PATH: path.join(os.tmpdir(), 'astros-api-vitest-firmware-cache'),
+    },
   },
 });

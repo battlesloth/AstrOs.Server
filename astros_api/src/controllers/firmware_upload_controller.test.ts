@@ -1,6 +1,10 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   FIRMWARE_UPLOAD_SIZE_LIMIT_BYTES,
+  ensureFirmwareStagingDir,
   firmwareUploadLimitHandler,
   handleFirmwareUpload,
 } from './firmware_upload_controller.js';
@@ -22,10 +26,11 @@ function mockRes(): any {
 
 interface FakeStore {
   store: ReturnType<typeof vi.fn>;
+  stagingDir: string;
 }
 
-function fakeStore(): FakeStore {
-  return { store: vi.fn() };
+function fakeStore(stagingDir: string): FakeStore {
+  return { store: vi.fn(), stagingDir };
 }
 
 // Build a fake UploadedFile whose .mv() resolves successfully — matches the
@@ -60,7 +65,8 @@ describe('Firmware Upload Controller — POST /api/firmware/upload', () => {
   let store: FakeStore;
 
   beforeEach(() => {
-    store = fakeStore();
+    // Never touched: the handler only builds paths in it (mv is a mock).
+    store = fakeStore('/srv/astros/firmware-cache/staging');
   });
 
   it('returns 200 + StoredUpload projection on happy path; calls store() with tempPath + original filename', async () => {
@@ -213,6 +219,79 @@ describe('Firmware Upload Controller — POST /api/firmware/upload', () => {
       error: 'upload_persist_failed',
       detail: expect.stringContaining('EACCES'),
     });
+  });
+
+  // T-042: staging in os.tmpdir() put the file on the container's overlay
+  // filesystem, and store()'s rename into the bind-mounted upload slot
+  // failed with EXDEV. The staged file must live in the store's stagingDir.
+  it("stages the upload in the store's stagingDir and hands store() that same path", async () => {
+    store.store.mockResolvedValueOnce(sampleStored);
+    const file = fakeFile();
+    const res = mockRes();
+
+    await handleFirmwareUpload(
+      store as unknown as FirmwareUploadStore,
+      { files: { file } } as any,
+      res,
+    );
+
+    expect(file.mv).toHaveBeenCalledTimes(1);
+    const [movedTo] = file.mv.mock.calls[0];
+    expect(path.dirname(movedTo)).toBe(store.stagingDir);
+    expect(path.basename(movedTo)).toMatch(/^astros-firmware-upload-.+\.bin$/);
+    expect(store.store.mock.calls[0][0]).toBe(movedTo);
+    expect(res.status).toHaveBeenCalledWith(200);
+  });
+});
+
+// T-042 review: express-fileupload creates a missing tempFileDir with a
+// synchronous mkdirSync inside busboy's 'file' event; when that throws, the
+// error goes unhandled and the process exits. This middleware runs first,
+// so the lib only ever sees an existing staging dir.
+describe('ensureFirmwareStagingDir — before the firmware fileUpload mount', () => {
+  let scratch: string;
+
+  beforeEach(() => {
+    scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'fw-upload-staging-mw-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(scratch, { recursive: true, force: true });
+    vi.restoreAllMocks();
+  });
+
+  it('creates a missing stagingDir, then calls next()', async () => {
+    const store = fakeStore(path.join(scratch, 'firmware-cache', 'staging'));
+    const res = mockRes();
+    const next = vi.fn();
+
+    await ensureFirmwareStagingDir(store as unknown as FirmwareUploadStore)({}, res, next);
+
+    expect(fs.statSync(store.stagingDir).isDirectory()).toBe(true);
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(next).toHaveBeenCalledWith();
+    expect(res.status).not.toHaveBeenCalled();
+  });
+
+  it('answers 500 upload_io_failed, logs, and stops the chain when stagingDir cannot be created', async () => {
+    // A regular file where a parent directory should be: mkdir fails ENOTDIR.
+    const blocker = path.join(scratch, 'not-a-dir');
+    fs.writeFileSync(blocker, '');
+    const store = fakeStore(path.join(blocker, 'staging'));
+    const res = mockRes();
+    const next = vi.fn();
+    const errorLog = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+
+    await ensureFirmwareStagingDir(store as unknown as FirmwareUploadStore)({}, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.json).toHaveBeenCalledWith({
+      error: 'upload_io_failed',
+      detail: expect.stringContaining('ENOTDIR'),
+    });
+    expect(next).not.toHaveBeenCalled();
+    expect(errorLog).toHaveBeenCalledTimes(1);
+    expect(errorLog.mock.calls[0][0]).toMatchObject({ stagingDir: store.stagingDir });
   });
 });
 
