@@ -16,7 +16,7 @@ script with any broken channel in the wizard instead of the timeline (cases
 - Run these from the repo root. Work on a **fresh copy** of the QA database,
   never the real one or the bench's. The latest walk copy is
   `/tmp/astros-t015/database.sqlite3` (at `m011`; it holds the QA scripts used
-  below: `Short B`, `T-024 QA`, `Servo Test`, `serial test`). If `/tmp` was
+  below: `Short B`, `T-024 QA`, `Servo Test`, `serial test`, `T-001 QA`). If `/tmp` was
   cleared, copy the dev database `.data/database.sqlite3` instead and pick
   scripts from it by the same channel kinds. It is older: the backup in case 1
   step 1 is then named after its last migration, and the migrations after that

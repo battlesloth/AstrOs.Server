@@ -1,6 +1,6 @@
 # T-035: Open a broken script in the scripter store, and apply repair choices
 
-<!-- File: .docs/tasks/completed/T-035-scripter-store-repairs.md (completed 2026-12-12; PR pending). Branch: feature/T-035-scripter-store-repairs, off the project branch feature/scripter-repair-wizard (PR --base feature/scripter-repair-wizard). PR title: "T-035: Open a broken script in the scripter store, and apply repair choices". -->
+<!-- File: .docs/tasks/completed/T-035-scripter-store-repairs.md (completed 2026-12-12; PR #160). Branch: feature/T-035-scripter-store-repairs, off the project branch feature/scripter-repair-wizard (PR --base feature/scripter-repair-wizard). PR title: "T-035: Open a broken script in the scripter store, and apply repair choices". -->
 
 ## Context
 
@@ -64,17 +64,19 @@
 
 ## Acceptance criteria
 
-- [ ] A script with a disabled, a type-changed and a missing channel loads with `{ success: true }` and no throw. `applyScript` marks only the `ok` channels.
+Ticked at the project review, 2026-12-14: the Verification run and the Implementation checklist record each one.
+
+- [x] A script with a disabled, a type-changed and a missing channel loads with `{ success: true }` and no throw. `applyScript` marks only the `ok` channels.
   - Mutation: mark every channel.
-- [ ] `setChannelAvailability` returns false and warns for an unlisted resource.
-- [ ] `brokenChannels` orders by location, then name, then id, with no location and no label last.
-- [ ] `repairTargets` lists free targets of the script channel's type at every location, without the excluded ids. A Maestro digital channel is offered for a GPIO script channel, and the reverse.
-- [ ] `applyRepairs` refuses each failing case in the Contract and leaves the script, the resources and `brokenChannels` unchanged.
+- [x] `setChannelAvailability` returns false and warns for an unlisted resource.
+- [x] `brokenChannels` orders by location, then name, then id, with no location and no label last.
+- [x] `repairTargets` lists free targets of the script channel's type at every location, without the excluded ids. A Maestro digital channel is offered for a GPIO script channel, and the reverse.
+- [x] `applyRepairs` refuses each failing case in the Contract and leaves the script, the resources and `brokenChannels` unchanged.
   - Mutation: apply before checking every choice.
-- [ ] Remove takes out the channel and its events. Reassign keeps the id, takes the target's fields, and makes the target unavailable.
+- [x] Remove takes out the channel and its events. Reassign keeps the id, takes the target's fields, and makes the target unavailable.
   - From a missing GPIO-kind channel to a Maestro digital channel, its point and span events are converted.
   - Mutation: convert from the placeholder's sub-type.
-- [ ] After `applyRepairs`, `isDirty` is true and `brokenChannels` is empty.
+- [x] After `applyRepairs`, `isDirty` is true and `brokenChannels` is empty.
 
 ## Out of scope
 

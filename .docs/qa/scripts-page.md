@@ -141,9 +141,11 @@ position:
       was sent. (The API log can't show this: the `DEPLOY_SCRIPT` payload is
       logged at debug, which never reaches the log.)
 
-    **Run** the script from its row: the controllers play the copy from the
-    preconditions, GPIO point included. Before T-026 they were sent an empty
-    script, so Run played nothing.
+    Without reloading the page, **Run** the script from its row: the
+    controllers play the copy from the preconditions, GPIO point included.
+    Before T-026 they were sent an empty script, so Run played nothing. (Since
+    T-038 a reload badges the script, whose channel is disabled, and greys its
+    Run out: case 25.)
 17. **An incomplete event refuses the upload.** Re-enable the channel and clear
     the Maestro point's position:
     `sqlite3 $DB "UPDATE gpio_channels SET enabled = 1 WHERE name = 'QA gpio'; UPDATE script_events SET data = json_set(data, '$.position', NULL) WHERE id = '<Maestro point id>'"`.

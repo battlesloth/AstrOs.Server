@@ -1,6 +1,6 @@
 # T-033: Save a label on each script channel
 
-<!-- File: .docs/tasks/completed/T-033-script-channel-labels.md (completed 2026-12-11; PR pending). Branch: feature/T-033-script-channel-labels, off the project branch feature/scripter-repair-wizard (PR --base feature/scripter-repair-wizard). PR title: "T-033: Save a label on each script channel". -->
+<!-- File: .docs/tasks/completed/T-033-script-channel-labels.md (completed 2026-12-11; PR #158). Branch: feature/T-033-script-channel-labels, off the project branch feature/scripter-repair-wizard (PR --base feature/scripter-repair-wizard). PR title: "T-033: Save a label on each script channel". -->
 
 ## Context
 

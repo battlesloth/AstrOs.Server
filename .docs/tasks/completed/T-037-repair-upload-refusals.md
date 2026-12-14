@@ -1,6 +1,6 @@
 # T-037: Refuse an upload that needs repair, and points on a disabled Maestro channel
 
-<!-- File: .docs/tasks/T-037-repair-upload-refusals.md. Branch: feature/T-037-repair-upload-refusals, off the project branch feature/scripter-repair-wizard (PR --base feature/scripter-repair-wizard). PR title: "T-037: Refuse an upload that needs repair, and points on a disabled Maestro channel". -->
+<!-- File: .docs/tasks/completed/T-037-repair-upload-refusals.md (completed 2026-12-13; PR #162). Branch: feature/T-037-repair-upload-refusals, off the project branch feature/scripter-repair-wizard (PR --base feature/scripter-repair-wizard). PR title: "T-037: Refuse an upload that needs repair, and points on a disabled Maestro channel". -->
 
 ## Context
 
@@ -49,13 +49,15 @@
 
 ## Acceptance criteria
 
-- [ ] A `missing` and a `typeChanged` channel each record one `SCRIPT_CHANNEL_NEEDS_REPAIR` with its script channel id, even with no events, and convert none of their events.
+Ticked at the project review, 2026-12-14: the Verification run and the Implementation checklist record each one.
+
+- [x] A `missing` and a `typeChanged` channel each record one `SCRIPT_CHANNEL_NEEDS_REPAIR` with its script channel id, even with no events, and convert none of their events.
   - Mutation: convert a type-changed channel's events.
-- [ ] A point on a `disabled` Maestro channel records `SCRIPT_CHANNEL_UNAVAILABLE` with its event id. A disabled channel with only spans, or none, uploads (its spans skipped as before).
+- [x] A point on a `disabled` Maestro channel records `SCRIPT_CHANNEL_UNAVAILABLE` with its event id. A disabled channel with only spans, or none, uploads (its spans skipped as before).
   - Mutation: drop the Maestro `enabled` check on points.
-- [ ] A deleted module's upload answers 422 with the new code, not `SCRIPT_CONVERSION_FAILED`, through the real repository.
-- [ ] Vue shows the repair toast only when its count is above 0, on both callers. The drift spec passes.
-- [ ] QA plans updated.
+- [x] A deleted module's upload answers 422 with the new code, not `SCRIPT_CONVERSION_FAILED`, through the real repository.
+- [x] Vue shows the repair toast only when its count is above 0, on both callers. The drift spec passes.
+- [x] QA plans updated.
 
 ## Out of scope
 

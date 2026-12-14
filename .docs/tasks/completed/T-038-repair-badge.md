@@ -1,6 +1,6 @@
 # T-038: Flag a script that needs repair on the Scripts page, and warn on its playlists
 
-<!-- File: .docs/tasks/T-038-repair-badge.md. Branch: feature/T-038-repair-badge, off the project branch feature/scripter-repair-wizard (PR --base feature/scripter-repair-wizard). PR title: "T-038: Flag a script that needs repair on the Scripts page, and warn on its playlists". -->
+<!-- File: .docs/tasks/completed/T-038-repair-badge.md (completed 2026-12-14; PR #163). Branch: feature/T-038-repair-badge, off the project branch feature/scripter-repair-wizard (PR --base feature/scripter-repair-wizard). PR title: "T-038: Flag a script that needs repair on the Scripts page, and warn on its playlists". -->
 
 ## Context
 
@@ -24,6 +24,7 @@
 - **`Playlist.needsRepair: boolean`**, in both models, true when the playlist holds a Script track whose script needs repair, directly or through a nested Playlist track (cycles are already refused on save).
   - `getAllPlaylists()` and `getPlaylist()` set it. A save ignores it in the request.
   - A track whose script was deleted isn't a repair: `deleteTracksByScriptId` removes those tracks.
+    - Note (the project review, 2026-12-14): it is `deleteScript` that removes them, in its own transaction; `deleteTracksByScriptId` has no production caller. The rule stands.
 - **Scripts page** (`AstrosScriptRow`):
   - A flagged script shows a warning badge. Its text is `scripts.needs_repair` ("Needs repair"), and its `title` is `scripts.needs_repair_hint` ("Open the script to fix its channels"). The text is visible, not colour alone.
   - Its Run button is disabled, with that hint as its `title`.
@@ -44,12 +45,14 @@
 
 ## Acceptance criteria
 
-- [ ] `needsRepair` is true for a script with a `disabled`, `missing` or `typeChanged` channel, and false otherwise, from `getScripts`, `getScript` and `getScriptAllowingMissing`.
+Ticked at the project review, 2026-12-14: the Verification run and the Implementation checklist record each one.
+
+- [x] `needsRepair` is true for a script with a `disabled`, `missing` or `typeChanged` channel, and false otherwise, from `getScripts`, `getScript` and `getScriptAllowingMissing`.
   - Mutation: count only `missing`.
-- [ ] A playlist's `needsRepair` is true for a direct and for a nested flagged script, and false otherwise.
-- [ ] A flagged script's row shows the badge (with text, and a `title`), and its Run is disabled. Upload stays enabled.
-- [ ] The Playlists page and the editor show their warnings.
-- [ ] Every string comes from `enUS.json`. QA plans updated.
+- [x] A playlist's `needsRepair` is true for a direct and for a nested flagged script, and false otherwise.
+- [x] A flagged script's row shows the badge (with text, and a `title`), and its Run is disabled. Upload stays enabled.
+- [x] The Playlists page and the editor show their warnings.
+- [x] Every string comes from `enUS.json`. QA plans updated.
 
 ## Out of scope
 
@@ -110,5 +113,5 @@ Smoke test and QA:
 - [x] QA walk with Jeff (2026-12-14), the built API on a fresh copy (`/tmp/astros-t038`): `scripts-page.md` cases 25 and 26 and `playlist-playback.md` cases 20–22, all marked passed by Jeff.
   - 25, `Channel 7` disabled: `T-024 QA`'s badge and hint, Run disabled with the hint; its upload refused (`422`) with case 23's toast; its copy flagged too (the copy was left in the database copy, not deleted); re-enabled, no badge.
   - 20–22, `CH 1 Relay` disabled: the badge on the playlists that play `Short A` or `Point three`, `Nested Loop` (through `Nested`) included, Play enabled on every row; the editor's Script-track marks; re-enabled, no badge.
-  - 26, `Channel 7` switched to digital: the badge again, the wizard with `Type changed`, then Remove channel, Apply and Save (`PUT /scripts` 200; `T-024 QA` no longer holds a `Channel 7` lane); no badge, Run enabled. Steps 8–11 (the upload and Run on body) did not run on hardware: the bench was off the USB (the API's serial port had closed at 23:20 the night before, and no `/dev/ttyUSB*` or `/dev/ttyACM*` was present), so the upload timed out (`Timeout for message … type 8`) and no Run was sent. Recorded as Jeff marked it: T-038 changes neither path (its API diff touches only `runPlaylist`), and T-037's case 24 uploaded and ran `T-024 QA` on body with every channel `ok`.
+  - 26, `Channel 7` switched to digital: the badge again, the wizard with `Type changed`, then Remove channel, Apply and Save (`PUT /scripts` 200; `T-024 QA` no longer holds a `Channel 7` lane); no badge, Run enabled. Steps 8–11 (the upload and Run on body) did not run on hardware: the bench was off the USB (the API's serial port had closed at 23:20 the night before, and no `/dev/ttyUSB*` or `/dev/ttyACM*` was present), so the upload timed out (`Timeout for message … type 8`) and no Run was sent. Recorded as Jeff marked it: T-038 changes neither path (its only `api_server.ts` change is `runPlaylist`; `loadScript` now also sets `needsRepair`, which neither path reads), and T-037's case 24 uploaded and ran `T-024 QA` on body with every channel `ok`.
 - [x] Close out: task file to `completed/`, PLAN.md checkbox, Status and Log.

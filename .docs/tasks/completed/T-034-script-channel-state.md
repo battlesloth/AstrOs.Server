@@ -1,6 +1,6 @@
 # T-034: Send each script channel's state, and load a script whose channels are missing
 
-<!-- File: .docs/tasks/completed/T-034-script-channel-state.md (completed 2026-12-12; PR pending). Branch: feature/T-034-script-channel-state, off the project branch feature/scripter-repair-wizard (PR --base feature/scripter-repair-wizard). PR title: "T-034: Send each script channel's state, and load a script whose channels are missing". -->
+<!-- File: .docs/tasks/completed/T-034-script-channel-state.md (completed 2026-12-12; PR #159). Branch: feature/T-034-script-channel-state, off the project branch feature/scripter-repair-wizard (PR --base feature/scripter-repair-wizard). PR title: "T-034: Send each script channel's state, and load a script whose channels are missing". -->
 
 ## Context
 

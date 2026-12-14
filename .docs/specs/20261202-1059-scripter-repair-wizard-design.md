@@ -1,6 +1,6 @@
-# Scripter repair wizard — design (1.4.0)
+# Scripter repair wizard — design (planned as 1.4.0; ships in 1.3.0)
 
-Status: **split into tasks T-033–T-038, 2026-12-11** (seam session; Jeff approved the split and the wire shape). Captured 2026-12-02 (Jeff: "let's capture it now, but I need to get 1.3.0 out"). A builder check ran on 2026-12-02, and Jeff's answers to it are under Decisions; his open questions were settled at the 1.4.0 sizing, 2026-12-11, and the wire shape at the seam session (§ Seam session, below). The tasks ride the project branch `feature/scripter-repair-wizard` (PLAN.md § Scripter repair wizard).
+Status: **built: T-033–T-038 merged into the project branch by 2026-12-14; ships in the 1.3.0 server release (Jeff, 2026-12-14).** Split into tasks T-033–T-038, 2026-12-11 (seam session; Jeff approved the split and the wire shape). Captured 2026-12-02 (Jeff: "let's capture it now, but I need to get 1.3.0 out"). A builder check ran on 2026-12-02, and Jeff's answers to it are under Decisions; his open questions were settled at the 1.4.0 sizing, 2026-12-11, and the wire shape at the seam session (§ Seam session, below). The tasks ride the project branch `feature/scripter-repair-wizard` (PLAN.md § Scripter repair wizard).
 
 ## Intent
 
@@ -14,7 +14,7 @@ When a script is opened in the scripter and any of its channels is:
 
 1. **Disabled:** a GPIO channel or a Maestro channel whose `enabled` is off. The module still exists.
 2. **Missing:** the channel's module (UART: generic serial, HCR, Kangaroo, Maestro; or I2C) was deleted, so its channel row is gone.
-3. **Type changed:** a Maestro channel switched between servo and digital since the script used it. It is treated like a channel whose module was deleted (Jeff, 2026-12-05; it read "like a disabled channel", 2026-12-02): the wizard lets you reassign or remove it, the events stay as written, and nothing converts them.
+3. **Type changed:** a Maestro channel switched between servo and digital since the script used it. It is treated like a channel whose module was deleted (Jeff, 2026-12-05; it read "like a disabled channel", 2026-12-02): the wizard lets you reassign or remove it, the events stay as written, and ~~nothing converts them.~~ → nothing converts them to the channel's new type; a reassign converts them only as a swap would, ESP GPIO ↔ Maestro digital (the project review, 2026-12-14).
 
 It runs before the timeline is shown, one broken channel at a time.
 
@@ -41,9 +41,9 @@ Text sketch (look to be settled with the build):
 
 - The wizard and its three choices, as above.
 - The three triggers above, with a servo↔digital switch handled like a deleted module's channel (Jeff, 2026-12-05; it was "like a disabled channel", option "a"; "convert to the new type" was rejected because servo positions don't map onto on/off without losing detail).
-- **Reassign targets are the list Swap offers today:** any free channel of the same script channel type, at any location. Plain GPIO and Maestro digital channels count as the same kind.
+- **~~Reassign targets are the list Swap offers today~~ → Reassign targets are the Add dialog's free list (T-035; the project review, 2026-12-14):** any free channel of the same script channel type, at any location. Plain GPIO and Maestro digital channels count as the same kind.
 - **After T-025:** T-025 converts random spans when swapping between GPIO and Maestro digital channels, so reassignment needs no special case for channels holding spans.
-- **A 1.4.0 feature**, after the 1.3.0 release.
+- ~~**A 1.4.0 feature**, after the 1.3.0 release.~~ → It ships in the 1.3.0 server release (Jeff, 2026-12-14).
 - **A deleted channel is named by a saved label, with a fallback** (option "b with a fallback"). Once a module is deleted, its channel rows are gone, and the script itself only knows the type and the events. A script that used five servos on a deleted Maestro would otherwise show five near-identical steps, and picking the wrong target sends real moves to the wrong servo.
   - **Label:** each script channel stores the channel name, location and module name, written whenever the script is saved (a migration adds the column or columns). A missing channel's step reads like "Right Pan · body · Maestro ch 1".
   - **Fallback, where there is no label:** show what's left. That is the type, the event count, the Maestro channel number from the events, and a read-only preview of the event times.
