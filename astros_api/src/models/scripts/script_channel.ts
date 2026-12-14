@@ -11,8 +11,10 @@ export interface ScriptChannel {
   parentModuleId: string;
   moduleChannelId: string;
   moduleChannelType: string;
-  // the placeholder (empty ids, ModuleType none, not enabled) when
-  // channelState is Missing: classify a channel by channelState, never by this
+  // On a loaded script, a MissingChannel (empty ids, ModuleType none, not
+  // enabled) when channelState is Missing, which scriptChannelState also reads
+  // as Missing; in a save request it is plain JSON, which reads as Ok.
+  // Classify a channel by channelState, which already holds the answer.
   moduleChannel: ModuleChannelType;
   maxDuration: number;
   events: Record<string, ScriptEvent>;

@@ -6,7 +6,7 @@ export type { LocationCollection } from './location_collection.js';
 export type { ControlModuleStatus } from './control_module/control_module_status.js';
 export { BaseModule } from './control_module/base_module.js';
 export type { ModuleClassType } from './control_module/base_module.js';
-export { BaseChannel } from './control_module/base_channel.js';
+export { BaseChannel, MissingChannel } from './control_module/base_channel.js';
 export type { ModuleChannelType } from './control_module/base_channel.js';
 export { I2cChannel } from './control_module/i2c/i2c_channel.js';
 export { I2cModule, getI2cScriptResources } from './control_module/i2c/i2c_module.js';

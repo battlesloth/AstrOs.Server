@@ -6,7 +6,6 @@ import { SkippedSpan } from './span_skip_reason.js';
 import { ScriptRepository } from '../dal/repositories/script_repository.js';
 import { logger } from '../logger.js';
 import {
-  BaseChannel,
   GenericSerialEvent,
   GpioChannel,
   GpioEvent,
@@ -22,6 +21,7 @@ import {
   KangarooEvent,
   MaestroChannel,
   MaestroEvent,
+  MissingChannel,
   ModuleChannelTypes,
   ModuleClassType,
   ModuleSubType,
@@ -1309,14 +1309,14 @@ describe('GPIO and random span conversion', () => {
     ] as const;
 
     // A Maestro servo lane broken as getScriptAllowingMissing (T-034) loads it:
-    // a missing one gets the placeholder moduleChannel, a type-changed one its
+    // a missing one gets a MissingChannel as its moduleChannel, a type-changed one its
     // channel as stored now (digital). Add the events first: they keep the
     // types they were saved with.
     function needsRepair(ch: ScriptChannel, state: ScriptChannelState): ScriptChannel {
       if (state === ScriptChannelState.Missing) {
         return {
           ...ch,
-          moduleChannel: new BaseChannel('', '', '', ModuleType.none, ModuleSubType.none, false),
+          moduleChannel: new MissingChannel(),
           channelState: state,
         };
       }

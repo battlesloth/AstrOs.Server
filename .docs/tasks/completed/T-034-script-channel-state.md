@@ -27,7 +27,7 @@
 
   Vue mirrors it in `astros_vue/src/enums/scripts/scriptChannelState.ts`, with a drift spec that reads the API source (T-026's pattern for `ScriptUploadProblem`).
 - **`scriptChannelState(channelType: ScriptChannelType, moduleChannel: BaseChannel | undefined): ScriptChannelState`**, a pure function in `astros_api/src/scripting/script_channel_state.ts`. The first rule that matches wins:
-  1. `moduleChannel` is undefined (the channel row is gone) → `Missing`.
+  1. ~~`moduleChannel` is undefined (the channel row is gone) → `Missing`.~~ Amended (Jeff, 2026-12-14, at the project review: a caller judging a loaded lane got `Ok`): `moduleChannel` is undefined or a `MissingChannel` (the channel row is gone, or its type is one the server doesn't load) → `Missing`.
   2. A `MaestroChannel` whose `isServo` disagrees with `channelType` (`SERVO` means servo; `GPIO` means digital) → `TypeChanged`. A channel that is also disabled is `TypeChanged`: re-enabling it wouldn't fix the script.
   3. A `GpioChannel` or `MaestroChannel` whose `enabled` is false → `Disabled`.
   4. Otherwise → `Ok`. A UART or I2C channel is never `Disabled`.
@@ -35,7 +35,7 @@
 - **`ScriptRepository.getScript(id)`:** it still throws `NoResultError` for a missing channel row (Run, Copy and, until T-037, the converter). It now sets `channelState` on every channel it returns.
 - **`ScriptRepository.getScriptAllowingMissing(id): Promise<Script>`** is the same load, except that a channel whose row is gone is returned rather than thrown:
   - `channelState: 'missing'` and T-033's stored label (or null).
-  - `moduleChannel`: the placeholder `readScriptChannels` already builds (`new BaseChannel('', '', '', ModuleType.none, ModuleSubType.none, false)`).
+  - `moduleChannel`: the placeholder `readScriptChannels` already builds ~~(`new BaseChannel('', '', '', ModuleType.none, ModuleSubType.none, false)`)~~ → `new MissingChannel()`, a `BaseChannel` subclass with no field of its own, so its JSON is unchanged (Jeff, 2026-12-14, at the project review: a caller judging a loaded lane got `Ok`).
   - Its events as stored. A span is judged by its own sub-type: `supportsRandomSpan` still applies, but it isn't compared with the channel's sub-type, which is unknown.
   - Only `NoResultError` is tolerated. Any other read failure still throws.
 - **`GET /api/scripts?id=`** (`scripts_controller.ts` `getScript`) answers from `getScriptAllowingMissing`. Its only caller is the scripter's `loadScripterData`.

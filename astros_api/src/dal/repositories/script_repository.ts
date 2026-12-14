@@ -5,8 +5,8 @@ import {
   UploadStatus,
   DeploymentStatus,
   BaseChannel,
+  MissingChannel,
   ModuleChannelTypes,
-  ModuleType,
   ModuleSubType,
   moduleSubTypeToScriptEventTypes,
   supportsRandomSpan,
@@ -318,7 +318,7 @@ export class ScriptRepository {
    * getScript for the scripter's load (GET /api/scripts?id=) and the upload's
    * converter, which refuses a channel that needs repair (T-037): a script
    * channel whose channel row is gone is returned rather than thrown, with
-   * channelState Missing, the placeholder moduleChannel, its stored label (or
+   * channelState Missing, a MissingChannel as its moduleChannel, its stored label (or
    * null) and its events as stored: a span is kept whatever its sub-type,
    * unless that sub-type has no span payload. A channel of a type the server
    * doesn't load (the load can't tell whether its row is gone) loads as
@@ -596,14 +596,12 @@ export class ScriptRepository {
         parentModuleId: ch.parent_module_id,
         moduleChannelId: ch.module_channel_id,
         moduleChannelType: ch.module_channel_type,
-        moduleChannel: moduleChannel ?? missingChannelPlaceholder(),
+        moduleChannel: moduleChannel ?? new MissingChannel(),
         maxDuration: 0,
         events: {},
         label:
           (await readScriptChannelLabel(this.db, ch.module_channel_type, ch.module_channel_id)) ??
           labelFromColumns(ch),
-        // the reader's result, never channel.moduleChannel: the Missing
-        // placeholder would read as Ok
         channelState: scriptChannelState(ch.channel_type, moduleChannel),
       };
 
@@ -945,12 +943,6 @@ const CHANNEL_READERS: ReadonlyMap<
   [ModuleChannelTypes.UartChannel, readUartChannel],
   [ModuleChannelTypes.I2cChannel, readI2cChannel],
 ]);
-
-// The moduleChannel of a script channel the load couldn't read (channelState
-// Missing). A fresh one each time: BaseChannel is mutable.
-function missingChannelPlaceholder(): BaseChannel {
-  return new BaseChannel('', '', '', ModuleType.none, ModuleSubType.none, false);
-}
 
 // The scripter's timeline length (TIMELINE_DURATION_SECONDS in
 // astros_vue/src/composables/timelineConstants.ts): a span must lie inside it.

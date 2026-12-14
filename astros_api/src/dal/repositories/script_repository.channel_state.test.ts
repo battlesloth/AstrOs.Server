@@ -8,6 +8,7 @@ import {
   GpioChannel,
   MaestroChannel,
   MaestroEvent,
+  MissingChannel,
   ModuleChannelTypes,
   ModuleSubType,
   ModuleType,
@@ -18,6 +19,7 @@ import {
   ScriptChannelType,
   ScriptEvent,
 } from '../../models/index.js';
+import { scriptChannelState } from '../../scripting/script_channel_state.js';
 import { logger } from 'src/logger.js';
 import * as uartRepository from './module_repositories/uart_repository.js';
 
@@ -280,9 +282,22 @@ describe('ScriptRepository: script channel state', () => {
         locationName: 'dome',
         moduleName: 'Dome Maestro',
       });
-      expect(servo?.moduleChannel).toStrictEqual(
-        new BaseChannel('', '', '', ModuleType.none, ModuleSubType.none, false),
+      expect(servo?.moduleChannel).toStrictEqual(new MissingChannel());
+      // A caller that judges the loaded lane, not the reader's result, gets
+      // the same answer.
+      expect(servo && scriptChannelState(servo.channelType, servo.moduleChannel)).toBe(
+        ScriptChannelState.Missing,
       );
+      // It serializes exactly as a BaseChannel: a field of its own would
+      // reach Vue's moduleChannel.
+      expect(JSON.parse(JSON.stringify(servo?.moduleChannel))).toStrictEqual({
+        id: '',
+        parentId: '',
+        channelName: '',
+        enabled: false,
+        moduleType: ModuleType.none,
+        moduleSubType: ModuleSubType.none,
+      });
       // The span is kept although its channel's sub-type is unknown.
       expect(servo?.events).toEqual({
         'e-point': maestroEvent('e-point', 1, null, SERVO_POINT),
@@ -365,6 +380,12 @@ describe('ScriptRepository: script channel state', () => {
       expect(scripter).toStrictEqual(strict);
       const servo = scripter.scriptChannels.find((ch) => ch.id === 'sc-servo');
       expect(servo?.channelState).toBe(ScriptChannelState.Missing);
+      // the strict load's placeholder too: a refusal at Run may judge it
+      const strictServo = strict.scriptChannels.find((ch) => ch.id === 'sc-servo');
+      expect(strictServo?.moduleChannel).toBeInstanceOf(MissingChannel);
+      expect(
+        strictServo && scriptChannelState(strictServo.channelType, strictServo.moduleChannel),
+      ).toBe(ScriptChannelState.Missing);
       expect(Object.keys(servo?.events ?? {})).toEqual(['e-point']);
       const futureChannel = expect.objectContaining({
         scriptId: 's-1',

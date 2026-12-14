@@ -6,6 +6,7 @@ import {
   I2cChannel,
   KangarooX2Channel,
   MaestroChannel,
+  MissingChannel,
   ScriptChannelState,
   ScriptChannelType,
   UartChannel,
@@ -33,13 +34,27 @@ function gpio(enabled: boolean): GpioChannel {
 }
 
 describe('scriptChannelState', () => {
-  describe('rule 1: a channel whose row is gone is missing', () => {
+  describe('rule 1: a channel that could not be read is missing', () => {
     it.each([
       ['SERVO', ScriptChannelType.SERVO],
       ['GPIO', ScriptChannelType.GPIO],
       ['GENERIC_UART', ScriptChannelType.GENERIC_UART],
     ])('channel type %s', (_name, channelType) => {
       expect(scriptChannelState(channelType, undefined)).toBe(ScriptChannelState.Missing);
+    });
+
+    // The placeholder a load puts on a lane whose channel it couldn't read, so
+    // a caller that judges the loaded lane gets the load's answer.
+    it.each([
+      ['SERVO', ScriptChannelType.SERVO],
+      ['GPIO', ScriptChannelType.GPIO],
+      ['KANGAROO', ScriptChannelType.KANGAROO],
+      ['GENERIC_UART', ScriptChannelType.GENERIC_UART],
+      ['GENERIC_I2C', ScriptChannelType.GENERIC_I2C],
+    ])('the MissingChannel placeholder, channel type %s', (_name, channelType) => {
+      expect(scriptChannelState(channelType, new MissingChannel())).toBe(
+        ScriptChannelState.Missing,
+      );
     });
   });
 
@@ -132,8 +147,7 @@ describe('scriptChannelState', () => {
       expect(scriptChannelState(ScriptChannelType.KANGAROO, kangaroo)).toBe(ScriptChannelState.Ok);
     });
 
-    // readScriptChannels' placeholder is a BaseChannel; only undefined means
-    // missing.
+    // No reader returns one; only undefined and the placeholder mean missing.
     it('a plain BaseChannel is ok', () => {
       const base = new BaseChannel('', '', '', 0, ModuleSubType.none, false);
       expect(scriptChannelState(ScriptChannelType.NONE, base)).toBe(ScriptChannelState.Ok);
