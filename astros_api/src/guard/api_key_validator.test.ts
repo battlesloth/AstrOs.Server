@@ -4,6 +4,8 @@ import { Database } from '../dal/types.js';
 import { createKyselyConnection, migrateToLatest } from '../dal/database.js';
 import { SettingsRepository } from '../dal/repositories/settings_repository.js';
 import { ApiKeyValidator } from './api_key_validator.js';
+// The validator's own specifier: src/… would be a separate module instance.
+import { logger } from '../logger.js';
 
 function mockRes() {
   const res: any = {};
@@ -22,6 +24,7 @@ describe('ApiKeyValidator', () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await db.destroy();
   });
 
@@ -70,8 +73,32 @@ describe('ApiKeyValidator', () => {
     expect(next).not.toHaveBeenCalled();
   });
 
-  it('should return 500 when apikey setting does not exist', async () => {
-    // No apikey saved — getSetting will throw
+  // An unset or empty stored key authenticates nothing (T-031): before, an
+  // empty key matched an empty x-token.
+  it.each([
+    ['no key is stored', 'anything', null],
+    ['no key is stored', '', null],
+    ['the stored key is empty', '', ''],
+    ['the stored key is empty', 'anything', ''],
+  ])('should return 401 when %s (x-token %j)', async (_label, header, stored) => {
+    if (stored !== null) {
+      await new SettingsRepository(db).saveSetting('apikey', stored);
+    }
+    const validator = ApiKeyValidator(db);
+    const req: any = { headers: { 'x-token': header } };
+    const res = mockRes();
+    const next = vi.fn();
+
+    await validator(req, res, next);
+
+    expect(res.sendStatus).toHaveBeenCalledWith(401);
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it('should return 500 and log the cause when the settings lookup fails', async () => {
+    const failure = new Error('disk I/O error');
+    const spy = vi.spyOn(SettingsRepository.prototype, 'getSetting').mockRejectedValueOnce(failure);
+    const errorLog = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
     const validator = ApiKeyValidator(db);
     const req: any = { headers: { 'x-token': 'anything' } };
     const res = mockRes();
@@ -79,8 +106,13 @@ describe('ApiKeyValidator', () => {
 
     await validator(req, res, next);
 
+    expect(spy).toHaveBeenCalled();
     expect(res.sendStatus).toHaveBeenCalledWith(500);
     expect(next).not.toHaveBeenCalled();
+    expect(errorLog).toHaveBeenCalledWith(
+      { err: failure },
+      'Error retrieving API key from settings',
+    );
   });
 
   it('should cache the apikey between requests', async () => {
@@ -103,14 +135,43 @@ describe('ApiKeyValidator', () => {
     spy.mockRestore();
   });
 
-  it('should retry DB lookup after a fetch failure clears the cache', async () => {
-    // No apikey initially — first call will fail and reset cache
+  it('should not cache a failed lookup', async () => {
+    await new SettingsRepository(db).saveSetting('apikey', 'secret-token-123');
+    const spy = vi
+      .spyOn(SettingsRepository.prototype, 'getSetting')
+      .mockRejectedValueOnce(new Error('disk I/O error'));
     const validator = ApiKeyValidator(db);
     const req: any = { headers: { 'x-token': 'secret-token-123' } };
 
-    await validator(req, mockRes(), vi.fn()); // fails, cache cleared
+    const first = mockRes();
+    await validator(req, first, vi.fn());
+    expect(first.sendStatus).toHaveBeenCalledWith(500);
+    spy.mockRestore();
 
-    // Now save the key and verify the next call refetches
+    const res = mockRes();
+    const next = vi.fn();
+    await validator(req, res, next);
+
+    expect(next).toHaveBeenCalled();
+    expect(res.sendStatus).not.toHaveBeenCalled();
+  });
+
+  // Neither is cached as a key: a key saved later works on the next request,
+  // not after the cache TTL.
+  it.each([
+    ['none stored', null],
+    ['an empty key stored', ''],
+  ])('should look the key up again after finding %s', async (_label, stored) => {
+    if (stored !== null) {
+      await new SettingsRepository(db).saveSetting('apikey', stored);
+    }
+    const validator = ApiKeyValidator(db);
+    const req: any = { headers: { 'x-token': 'secret-token-123' } };
+
+    const first = mockRes();
+    await validator(req, first, vi.fn());
+    expect(first.sendStatus).toHaveBeenCalledWith(401);
+
     const settings = new SettingsRepository(db);
     await settings.saveSetting('apikey', 'secret-token-123');
 
@@ -120,5 +181,27 @@ describe('ApiKeyValidator', () => {
 
     expect(next).toHaveBeenCalled();
     expect(res.sendStatus).not.toHaveBeenCalled();
+  });
+
+  // A deleted key stops working once the cache expires.
+  it('should stop accepting a deleted key once the cache expires', async () => {
+    await new SettingsRepository(db).saveSetting('apikey', 'secret-token-123');
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    const validator = ApiKeyValidator(db);
+    const req: any = { headers: { 'x-token': 'secret-token-123' } };
+
+    const first = vi.fn();
+    await validator(req, mockRes(), first);
+    expect(first).toHaveBeenCalled();
+
+    await db.deleteFrom('settings').where('key', '=', 'apikey').execute();
+    clock.mockReturnValue(1_000_000 + 60_000);
+
+    const res = mockRes();
+    const next = vi.fn();
+    await validator(req, res, next);
+
+    expect(res.sendStatus).toHaveBeenCalledWith(401);
+    expect(next).not.toHaveBeenCalled();
   });
 });

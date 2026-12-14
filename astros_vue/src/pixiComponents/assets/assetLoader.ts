@@ -13,6 +13,7 @@ import pointer from '@/pixiComponents/assets/pointer.svg';
 import none from '@/pixiComponents/assets/none.svg';
 import servo from '@/pixiComponents/assets/servo.svg';
 import servo_arm from '@/pixiComponents/assets/servo_arm.svg';
+import random from '@/pixiComponents/assets/random.svg';
 
 // PixiJS `Assets` is a global singleton — its bundle/resolver registry
 // persists across Application instances and across Vue route navigations.
@@ -37,6 +38,7 @@ export async function loadAssets() {
       { alias: 'none', src: none },
       { alias: 'servo', src: servo },
       { alias: 'servo_arm', src: servo_arm },
+      { alias: 'random', src: random },
     ]);
     bundleRegistered = true;
   }

@@ -12,7 +12,9 @@ const props = withDefaults(defineProps<Props>(), {
   skipControllerLoading: false,
 });
 
-const emit = defineEmits(['loaded']);
+// `loaded` carries whether the locations loaded: false when the user
+// continues past a failed location load.
+const emit = defineEmits<{ loaded: [locationsLoaded: boolean] }>();
 
 const locationStore = useLocationStore();
 const controllerStore = useControllerStore();
@@ -78,7 +80,7 @@ function onLoadComplete() {
   if (!loadError.value && !controllerStore.syncError) {
     message.value = 'modals.loading.complete';
     setTimeout(() => {
-      emit('loaded');
+      emit('loaded', true);
     }, 500);
   } else {
     loadError.value = true;
@@ -114,7 +116,7 @@ function onLoadComplete() {
         <button
           data-testid="loading-modal-close"
           class="btn btn-primary"
-          @click="emit('loaded')"
+          @click="emit('loaded', locationsLoaded)"
         >
           {{ $t('modals.loading.continue') }}
         </button>

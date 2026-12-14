@@ -6,7 +6,11 @@ import { v4 as uuid } from 'uuid';
 import type { PlaylistTrack } from '@/models/playlists/playlistTrack';
 import { createPinia } from 'pinia';
 import { usePlaylistsStore } from '@/stores/playlists';
-import { createMockPlaylists, createMockScripts } from '@/mocks/handlers/playlistsMockData';
+import {
+  createMockPlaylists,
+  createMockScripts,
+  scriptIds,
+} from '@/mocks/handlers/playlistsMockData';
 
 // Helper function to create mock playlist track
 function createPlaylistTrack(
@@ -56,5 +60,12 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
   args: {
     track: createPlaylistTrack('Open Dome'),
+  },
+};
+
+// T-038: the track's script (the mock "Script 2") needs repair.
+export const ScriptNeedsRepair: Story = {
+  args: {
+    track: { ...createPlaylistTrack('Script 2'), trackId: scriptIds[1]! },
   },
 };

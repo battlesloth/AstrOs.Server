@@ -47,3 +47,16 @@ export const WarningMessage: Story = {
     message: 'Warning: This action cannot be undone. Please proceed with caution.',
   },
 };
+
+/**
+ * Lines listed under the message, e.g. the channels a refused save names
+ */
+export const WithDetails: Story = {
+  args: {
+    message: 'Nothing was saved. These release times were refused:',
+    details: [
+      'Body Module, Maestro A, channel 1 (Right Pan): must be from 1.0 to 120.0 s',
+      'Dome Module, Dome Maestro, channel 4: must be a whole number of milliseconds',
+    ],
+  },
+};

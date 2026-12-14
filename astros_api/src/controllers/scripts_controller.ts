@@ -2,6 +2,7 @@ import { Kysely } from 'kysely';
 import { Database } from 'src/dal/types.js';
 import { ScriptRepository } from 'src/dal/repositories/script_repository.js';
 import { logger } from 'src/logger.js';
+import { ScriptValidationError } from 'src/models/index.js';
 import { Router } from 'express';
 
 const getRoute = '/scripts/';
@@ -55,10 +56,12 @@ async function getAllScriptNames(db: Kysely<Database>, req: any, res: any, next:
     const repo = new ScriptRepository(db);
 
     const scripts = await repo.getScripts();
+    // needsRepair: the playlist editor marks a Script track whose script needs repair
     const scriptNames = scripts.map((s) => ({
       id: s.id,
       scriptName: s.scriptName,
       description: s.description,
+      needsRepair: s.needsRepair,
     }));
 
     res.status(200);
@@ -77,7 +80,9 @@ async function getScript(db: Kysely<Database>, req: any, res: any, next: any) {
   try {
     const repo = new ScriptRepository(db);
 
-    const scripts = await repo.getScript(req.query.id);
+    // Only the scripter calls this route: a channel whose module was deleted
+    // comes back as missing, so the repair wizard can open the script.
+    const scripts = await repo.getScriptAllowingMissing(req.query.id);
 
     res.status(200);
     res.json(scripts);
@@ -91,7 +96,7 @@ async function getScript(db: Kysely<Database>, req: any, res: any, next: any) {
   }
 }
 
-async function saveScript(db: Kysely<Database>, req: any, res: any, next: any) {
+export async function saveScript(db: Kysely<Database>, req: any, res: any, next: any) {
   try {
     const repo = new ScriptRepository(db);
 
@@ -105,7 +110,19 @@ async function saveScript(db: Kysely<Database>, req: any, res: any, next: any) {
       });
     }
   } catch (error) {
-    logger.error(error);
+    // Only this route maps a refusal to 400; /scripts/copy answers 500 for any
+    // failure.
+    if (error instanceof ScriptValidationError) {
+      // The id as a field, not in the text: converting it can throw, and a
+      // throw here rejects the handler, which Express 4 leaves unhandled.
+      logger.warn({ scriptId: req.body?.id }, `saveScript: refused script: ${error.message}`);
+
+      res.status(400);
+      res.json({ message: error.message });
+      return;
+    }
+
+    logger.error({ err: error, scriptId: req.body?.id }, 'saveScript: save failed');
 
     res.status(500);
     res.json({
@@ -132,16 +149,18 @@ export async function deleteScript(db: Kysely<Database>, req: any, res: any, nex
   }
 }
 
-async function copyScript(db: Kysely<Database>, req: any, res: any, next: any) {
+export async function copyScript(db: Kysely<Database>, req: any, res: any, next: any) {
   try {
     const repo = new ScriptRepository(db);
 
-    const scripts = await repo.copyScript(req.query.id);
+    const copy = await repo.copyScript(req.body.id);
 
     res.status(200);
-    res.json(scripts);
+    res.json(copy);
   } catch (error) {
-    logger.error(error);
+    // The id travels in the body, so no access-log line carries it. As in
+    // saveScript, it is a field, not text: converting it can throw.
+    logger.error({ err: error, scriptId: req.body?.id }, 'copyScript: copy failed');
 
     res.status(500);
     res.json({

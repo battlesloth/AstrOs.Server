@@ -145,6 +145,10 @@ export class MessageGenerator {
           configs.push(ch.homePos);
           configs.push(':');
           configs.push(ch.inverted ? '1' : '0');
+          configs.push(':');
+          // 8th field (protocol.md § D): firmware 1.3.0+ only. The config sync
+          // gate (config_sync_gate.ts) keeps it from older controllers.
+          configs.push(ch.releaseMs);
           configs.push('|');
         }
 

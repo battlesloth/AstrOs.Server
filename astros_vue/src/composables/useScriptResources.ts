@@ -7,7 +7,7 @@ import type {
   ControllerLocation,
   LocationCollection,
 } from '@/models';
-import { Location, ScriptChannelTypes, ScriptChannelType } from '@/enums';
+import { Location, ScriptChannelTypes, ScriptChannelType, ScriptChannelState } from '@/enums';
 import { useModuleScriptResources } from './useModuleScriptResources';
 
 export function useScriptResources() {
@@ -144,6 +144,7 @@ export function useScriptResources() {
     availableOnly: boolean,
   ): ChannelDetails[] {
     const details = new Array<ChannelDetails>();
+    const locationNames = new Map([...locations.value.values()].map((l) => [l.id, l.name]));
     for (const channel of channelMap.values()) {
       if (availableOnly && !channel.available) {
         continue;
@@ -152,6 +153,7 @@ export function useScriptResources() {
         id: channel.channelId,
         name: channel.name,
         locationId: channel.locationId,
+        locationName: locationNames.get(channel.locationId) ?? '',
         available: channel.available,
         scriptChannelType: channel.scriptChannelType,
       });
@@ -181,38 +183,35 @@ export function useScriptResources() {
     }
   }
 
+  // False, with a warning, for a resource the list doesn't have under that
+  // type; never a throw. applyScript skips broken channels, so on a load a
+  // miss is a healthy lane whose channel changed between the scripter's two
+  // reads (the locations, then the script), turned on or switched
+  // servo↔digital, or a lane the lists can't hold (a hand edit).
   function setChannelAvailability(
     resourceId: string,
     scriptChannelType: ScriptChannelType,
     available: boolean,
-  ) {
-    console.log(
-      `Setting availability of channel ${resourceId} of type ${ScriptChannelType[scriptChannelType]} to ${available}`,
-    );
-    switch (scriptChannelType) {
-      case ScriptChannelType.GENERIC_I2C:
-        genericI2cChannels.value.get(resourceId)!.available = available;
-        break;
-      case ScriptChannelType.GENERIC_UART:
-        genericSerialChannels.value.get(resourceId)!.available = available;
-        break;
-      case ScriptChannelType.SERVO:
-        servoChannels.value.get(resourceId)!.available = available;
-        break;
-      case ScriptChannelType.GPIO:
-        gpioChannels.value.get(resourceId)!.available = available;
-        break;
-      case ScriptChannelType.KANGAROO:
-        kangarooChannels.value.get(resourceId)!.available = available;
-        break;
-      case ScriptChannelType.AUDIO:
-        audioChannels.value.get(resourceId)!.available = available;
-        break;
+  ): boolean {
+    const resource = getScriptChannelResource(resourceId, scriptChannelType);
+    if (!resource) {
+      console.warn(
+        `setChannelAvailability: no ${ScriptChannelType[scriptChannelType]} resource '${resourceId}'; left as the list has it`,
+      );
+      return false;
     }
+    resource.available = available;
+    return true;
   }
 
+  // Marks the resources the script's healthy channels hold. A broken channel
+  // (channelState not ok) holds none: its own channel stays as the list has it
+  // when listed anyway, under the other type after a servo↔digital switch, or
+  // under its own when the channel changed between the scripter's two reads
+  // (the locations, then the script).
   function applyScript(script: Script) {
     for (const ch of script.scriptChannels) {
+      if (ch.channelState !== ScriptChannelState.Ok) continue;
       setChannelAvailability(ch.moduleChannelId, ch.channelType, false);
     }
   }

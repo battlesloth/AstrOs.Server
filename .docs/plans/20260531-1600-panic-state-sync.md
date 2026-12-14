@@ -331,6 +331,6 @@ onFire: () => {
 
 ## Notes / risks
 - **Enum sync:** the `17` value must match on both sides (backend `TransmissionType`, frontend `WebsocketMessageType`) — a mismatch silently routes the frame to the wrong handler. Pin both in Task 1.
-- **Safety:** verify `panicStop`/`panicClear` are NOT blocked by the read-only `writeGuard` (they currently use `authHandler` only — confirm no global write-guard middleware wraps them).
+- **Safety:** verify `panicStop`/`panicClear` are NOT blocked by the read-only `writeGuard` (they currently use `authHandler` only — confirm no global write-guard middleware wraps them). (The "`authHandler` only" part is superseded 2026-12-05 by T-031: both now take a JWT or the API key.)
 - **`clearPanicStop` notify:** notify unconditionally (idempotent); a redundant `false→false` broadcast is harmless.
 - **Branch:** `feature/panic-state` (off merged `develop`). Commit this plan first.

@@ -12,6 +12,7 @@ const additionalScripts: Script[] = [
     playlistCount: 0,
     deploymentStatus: {},
     scriptChannels: [],
+    needsRepair: false,
   },
   {
     id: '7',
@@ -22,6 +23,7 @@ const additionalScripts: Script[] = [
     playlistCount: 0,
     deploymentStatus: {},
     scriptChannels: [],
+    needsRepair: false,
   },
   {
     id: '8',
@@ -32,6 +34,7 @@ const additionalScripts: Script[] = [
     playlistCount: 0,
     deploymentStatus: {},
     scriptChannels: [],
+    needsRepair: false,
   },
   {
     id: '9',
@@ -42,6 +45,7 @@ const additionalScripts: Script[] = [
     playlistCount: 0,
     deploymentStatus: {},
     scriptChannels: [],
+    needsRepair: false,
   },
 ];
 

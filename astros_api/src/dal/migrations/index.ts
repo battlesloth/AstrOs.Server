@@ -7,3 +7,7 @@ export { migration_5 } from './migration_5.js';
 export { migration_6 } from './migration_6.js';
 export { migration_7 } from './migration_7.js';
 export { migration_8 } from './migration_8.js';
+export { migration_9 } from './migration_9.js';
+export { migration_m010 } from './m010_add_maestro_release_ms.js';
+export { migration_m011 } from './m011_random_span_speed_range.js';
+export { migration_m012 } from './m012_script_channel_labels.js';

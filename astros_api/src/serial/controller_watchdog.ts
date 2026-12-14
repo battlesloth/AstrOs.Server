@@ -1,6 +1,10 @@
 import { TransmissionType, type LocationName, type StatusResponse } from 'src/models/index.js';
 
-/** How long a controller may be silent (no POLL_ACK) before it is marked DOWN. */
+/**
+ * How long a controller may be silent (no POLL_ACK) before it is marked DOWN.
+ * Also the config sync gate's window: Sync trusts a firmware version only if
+ * its POLL_ACK is this recent (T-014), so retuning this loosens or tightens it.
+ */
 export const STATUS_STALE_TIMEOUT_MS = 10_000;
 /** How often the staleness sweep runs. */
 export const STATUS_SWEEP_INTERVAL_MS = 2_000;

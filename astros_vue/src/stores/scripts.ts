@@ -1,8 +1,27 @@
 import apiService from '@/api/apiService';
 import { SCRIPTS, SCRIPTS_ALL, SCRIPTS_COPY, SCRIPTS_RUN, SCRIPTS_UPLOAD } from '@/api/endpoints';
-import type { Script, ScriptStatus } from '@/models';
+import type { Script, ScriptStatus, SkippedSpan, UploadProblem } from '@/models';
+import { SCRIPT_NOT_CONVERTED_MESSAGE } from '@/enums/scriptUploadProblem';
+import { isAxiosError } from 'axios';
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
+
+/**
+ * The problems of a refused upload (`422 { message: 'script_not_converted',
+ * problems }`, T-026), skipping entries that aren't objects. Empty for any
+ * other failure, and for a refusal with no readable entry, which then counts
+ * as any other failure.
+ */
+function refusedUploadProblems(error: unknown): UploadProblem[] {
+  if (!isAxiosError(error) || error.response?.status !== 422) return [];
+  const body: unknown = error.response.data;
+  if (typeof body !== 'object' || body === null) return [];
+  const { message, problems } = body as Record<string, unknown>;
+  if (message !== SCRIPT_NOT_CONVERTED_MESSAGE || !Array.isArray(problems)) return [];
+  return problems.filter(
+    (entry): entry is UploadProblem => typeof entry === 'object' && entry !== null,
+  );
+}
 
 export const useScriptsStore = defineStore('scripts', () => {
   const scripts = ref<Script[]>([]);
@@ -38,7 +57,7 @@ export const useScriptsStore = defineStore('scripts', () => {
 
   async function copyScript(scriptId: string) {
     try {
-      const response = (await apiService.get(SCRIPTS_COPY, { id: scriptId })) as Script;
+      const response = (await apiService.post(SCRIPTS_COPY, { id: scriptId })) as Script;
       scripts.value.push(response);
       return { success: true, data: response };
     } catch (error) {
@@ -58,13 +77,25 @@ export const useScriptsStore = defineStore('scripts', () => {
     }
   }
 
-  async function uploadScript(scriptId: string) {
+  async function uploadScript(
+    scriptId: string,
+  ): Promise<
+    | { success: true; skipped: SkippedSpan[] }
+    | { success: false; error: string; problems: UploadProblem[] }
+  > {
     try {
-      await apiService.get(SCRIPTS_UPLOAD, { id: scriptId });
-      return { success: true };
+      const reply = await apiService.get(SCRIPTS_UPLOAD, { id: scriptId });
+      // Random spans the server sent as buffers (T-010). A server from before
+      // T-010 sends no list, which means none were reported.
+      const skipped: SkippedSpan[] = Array.isArray(reply?.skipped) ? reply.skipped : [];
+      return { success: true, skipped };
     } catch (error) {
       console.error('Failed to upload script:', error);
-      return { success: false, error: error instanceof Error ? error.message : String(error) };
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : String(error),
+        problems: refusedUploadProblems(error),
+      };
     }
   }
 
