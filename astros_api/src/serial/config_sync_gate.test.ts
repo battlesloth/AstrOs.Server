@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { freshFirmwareVersions, partitionConfigSync } from './config_sync_gate.js';
+import {
+  belowMinimumControllers,
+  freshFirmwareVersions,
+  partitionConfigSync,
+} from './config_sync_gate.js';
 import { createControllerLocation } from 'src/models/control_module/controller_location.js';
 import { MASTER_POLL_ADDRESS } from 'src/firmware/post_deploy_heartbeat.js';
 
@@ -100,6 +104,78 @@ describe('partitionConfigSync', () => {
         },
       ],
     });
+  });
+});
+
+// The run/command gate (T-040): only a known version below the minimum, or
+// one that doesn't parse, refuses.
+describe('belowMinimumControllers', () => {
+  it('refuses a controller below the minimum, with its version, and passes one at it', () => {
+    const versions = new Map([
+      [MASTER_POLL_ADDRESS, '1.3.0'],
+      ['AA:BB:CC:DD:EE:01', '1.2.2'],
+    ]);
+
+    expect(belowMinimumControllers([body, dome], versions, '1.3.0')).toStrictEqual([
+      {
+        location: 'dome',
+        controllerName: 'dome-ctl',
+        minimum: '1.3.0',
+        reason: 'firmware_below_minimum',
+        firmwareVersion: '1.2.2',
+      },
+    ]);
+  });
+
+  // RC and dev builds of the minimum meet it (meetsMinimum), or the RC bench
+  // itself would be refused.
+  it.each(['1.3.0-dev.5', '1.3.0-RC.2', '1.3.1', '1.10.0'])('passes firmware %s', (version) => {
+    const versions = new Map([['AA:BB:CC:DD:EE:01', version]]);
+
+    expect(belowMinimumControllers([dome], versions, '1.3.0')).toEqual([]);
+  });
+
+  it('passes a controller above the minimum', () => {
+    const versions = new Map([['AA:BB:CC:DD:EE:01', '1.4.0']]);
+
+    expect(belowMinimumControllers([dome], versions, '1.3.0')).toEqual([]);
+  });
+
+  // Unlike config sync: a controller with no fresh version isn't refused, or
+  // every run would stop while any board is unplugged.
+  it('does not refuse a controller with no version', () => {
+    expect(belowMinimumControllers([body, dome, core], new Map(), '1.3.0')).toEqual([]);
+  });
+
+  it('skips a location with no controller address', () => {
+    const empty = location('core', '', '');
+    const versions = new Map([['', '1.0.0']]);
+
+    expect(belowMinimumControllers([empty], versions, '1.3.0')).toEqual([]);
+  });
+
+  // meetsMinimum fails closed, as for config sync.
+  it('refuses a controller whose version does not parse', () => {
+    const versions = new Map([['AA:BB:CC:DD:EE:01', 'garbage']]);
+
+    expect(belowMinimumControllers([dome], versions, '1.3.0')).toEqual([
+      expect.objectContaining({ location: 'dome', firmwareVersion: 'garbage' }),
+    ]);
+  });
+
+  it('keeps the locations in their given order, and reports the minimum passed', () => {
+    const versions = new Map([
+      [MASTER_POLL_ADDRESS, '1.2.0'],
+      ['AA:BB:CC:DD:EE:01', '1.2.2'],
+      ['AA:BB:CC:DD:EE:02', '1.1.0'],
+    ]);
+
+    const refused = belowMinimumControllers([core, body, dome], versions, '1.2.1');
+
+    expect(refused.map((r) => [r.location, r.minimum])).toEqual([
+      ['core', '1.2.1'],
+      ['body', '1.2.1'],
+    ]);
   });
 });
 

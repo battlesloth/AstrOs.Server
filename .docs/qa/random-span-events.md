@@ -192,7 +192,7 @@ T-009: `PUT /api/scripts/` refuses a bad span with `400 {"message": <reason>}` a
 ```bash
 TOKEN=$(curl -s -X POST http://localhost:3000/api/login \
   -H 'Content-Type: application/json' \
-  -d '{"username":"<op>","password":"<pw>"}' | jq -r .token)
+  -d '{"username":"admin","password":"<pw>"}' | jq -r .token)
 ID=<T-008 QA script id>
 get() { curl -s -H "Authorization: Bearer $TOKEN" "localhost:3000/api/scripts/?id=$ID" | jq -S .; }
 put() { curl -s -i -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' --data @"$1" localhost:3000/api/scripts/; }

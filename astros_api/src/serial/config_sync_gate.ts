@@ -1,9 +1,11 @@
 import type { ControllerLocation } from 'src/models/control_module/controller_location.js';
 import { meetsMinimum } from 'src/utility/semver.js';
 
-// Why config sync skipped a controller. The values are the wire codes in the
-// Sync reply (pinned, lowercase); the Vue side mirrors them in
-// astros_vue/src/enums/configSyncSkipReason.ts and maps each to a message.
+// Why config sync skipped a controller, or a run or command refused one
+// (T-040, FirmwareBelowMinimum only). The values are the wire codes in the
+// Sync reply and the 409's `refused` entries (pinned, lowercase); the Vue side
+// mirrors them in astros_vue/src/enums/configSyncSkipReason.ts and maps each
+// to a message.
 export enum ConfigSyncSkipReason {
   FirmwareBelowMinimum = 'firmware_below_minimum',
   FirmwareVersionUnknown = 'firmware_version_unknown',
@@ -16,7 +18,8 @@ interface SkippedControllerBase {
   minimum: string;
 }
 
-// A controller the config sync left out, as the Sync reply reports it.
+// A controller the config sync left out, as the Sync reply reports it; also
+// a `refused` entry in a run or command's 409 (T-040).
 // `firmwareVersion` is there exactly when the version is known and too old;
 // an unparseable version also lands here (meetsMinimum fails closed).
 export type SkippedController =
@@ -69,6 +72,66 @@ export function partitionConfigSync(
   return { toSync, skipped };
 }
 
+// The only SkippedController a run or command refuses (T-040): the version
+// is known and below the minimum.
+export type FirmwareBelowMinimumSkip = Extract<
+  SkippedController,
+  { reason: ConfigSyncSkipReason.FirmwareBelowMinimum }
+>;
+
+/**
+ * The run and command gate's rule (T-040): returns `firmwareVersion` when it
+ * is known and below `minimum`, otherwise undefined. A missing version is not
+ * below it; an unparseable one is (meetsMinimum fails closed).
+ */
+export function belowMinimumVersion(
+  firmwareVersion: string | undefined,
+  minimum: string,
+): string | undefined {
+  return firmwareVersion !== undefined && !meetsMinimum(firmwareVersion, minimum)
+    ? firmwareVersion
+    : undefined;
+}
+
+/**
+ * The controllers a run or a command must not reach (T-040): those whose
+ * version is known and below `minimum`. Firmware 1.2.x can't read the 8-field
+ * Maestro config a 1.3.0 server synced to it, so every Maestro command drives
+ * its channel to 500 µs. Unlike partitionConfigSync, a controller with no
+ * version is not refused, or every run would stop while any board is
+ * unplugged: an offline board's messages go nowhere. That also lets through
+ * an online board on firmware older than 1.2.0, which reports no version.
+ * A version below the minimum outlives a POLL_NAK or a lost serial link
+ * (ApiServer.forgetFirmwareUnlessBelowMinimum), since the board may still be reachable.
+ * `versions` is freshFirmwareVersions' map, as for config sync. A location
+ * with no controller address is skipped.
+ */
+export function belowMinimumControllers(
+  locations: ControllerLocation[],
+  versions: ReadonlyMap<string, string>,
+  minimum: string,
+): FirmwareBelowMinimumSkip[] {
+  const refused: FirmwareBelowMinimumSkip[] = [];
+  for (const location of locations) {
+    const address = location.controller.address;
+    if (address === '') {
+      continue;
+    }
+    const firmwareVersion = belowMinimumVersion(versions.get(address), minimum);
+    if (firmwareVersion === undefined) {
+      continue;
+    }
+    refused.push({
+      location: location.locationName,
+      controllerName: location.controller.name,
+      minimum,
+      reason: ConfigSyncSkipReason.FirmwareBelowMinimum,
+      firmwareVersion,
+    });
+  }
+  return refused;
+}
+
 // A firmware version from a POLL_ACK, and when the server received it
 // (Date.now(), ms).
 export interface ReportedFirmware {
@@ -82,8 +145,10 @@ export interface ReportedFirmware {
  * it is not. A master that stops polling (discovery mode, or a hang) sends no
  * POLL_NAK, and the watchdog never tracks a controller with no location, so
  * age is the one signal that covers every controller. A version stamped after
- * `now` (the wall clock stepped back) is stale too: the gate fails closed, and
- * the next POLL_ACK (about 4 s) re-stamps it.
+ * `now` (the wall clock stepped back) is stale too, and the next POLL_ACK
+ * (about 4 s) re-stamps it. A stale version counts as unknown, so the two
+ * gates fail in opposite directions: config sync refuses the controller, the
+ * run and command gate (T-040) lets it through.
  */
 export function freshFirmwareVersions(
   reports: ReadonlyMap<string, ReportedFirmware>,
