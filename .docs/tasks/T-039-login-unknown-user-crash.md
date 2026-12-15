@@ -95,3 +95,8 @@ Found by the 1.3.0-RC.1 release regression on 2026-12-14 (issue 17 in the local 
     - un-awaited async callbacks and `no-misused-promises`.
   - Checks: full suite 98 files, 1726 tests; build (lint: 0 errors) and the prettier CI check clean.
   - Declined: an end-to-end read-only-mode login test. `passport.use` is process-global, so a second server in the file would rebind the strategy to its own database; the mock and QA case 6 cover the path.
+- [x] QA walk with Jeff (2026-12-14), `auth-login.md` cases 1–6, all pass. The branch's built API ran on the host on a copy of the RC.1 bench DB (`astros-rc` stopped for the walk), with the Vue dev server.
+  - Cases 1–3 by Jeff: login, wrong password, and the unknown-username `curl` (401 `User not found`, one `UserRepository.getByUsername` ERROR line, the same API PID after, no WebSocket drop in the signed-in tab).
+  - Cases 4–5 by Claude: `{"password":123}` → 401 `Password is wrong`; `{"username":true}` → 401 `User not found`; no password → 401 `Missing credentials`; the same PID throughout.
+  - Case 6 by Claude (`STARTUP_OPEN_FAILED`): two logins → `{} [500]`, each logging `Login failed with an error` with `err.message` `no such table: users`; the process kept serving.
+  - The container half of the bench repro stays with the RC.2 regression (unchecked above).
