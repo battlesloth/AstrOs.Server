@@ -150,11 +150,11 @@ Restore: hold the master's button for 3–10 s again (not longer) to leave disco
 Use the bench's padawan (core, controller **Ashoka**). The bench DB's `RC reg spans core` script has a core Maestro row, **RC Core Servo 1** (on the RC Core Maestro module), `RC ch1 single move` has only a body Maestro row, **Right Pan**, and the `Seq AB` playlist plays two body scripts. Keep the browser's DevTools Network tab open, plus the API log, the master's serial console and the padawan's. Set `API` for the curl steps: `http://localhost:3000/api` in dev, `http://<host>:8080/api` on the container.
 
 1. Stop anything playing first: a looping playlist that's already queued keeps sending runs after the downgrade (`PLAN.md` Backlog, "A queued run isn't re-checked"). On `/mobile` hold **Stop All**, then hold **Clear Panic**. Then, on the Firmware page, pick the v1.2.2 release, turn on **Allow downgrades**, tick the padawan, click **Flash firmware**, tick the downgrade acknowledgement in the confirm dialog, and click **Push firmware**. Wait for one poll cycle: core shows the red warning on the Modules page (case 3). Don't sync.
-2. In the scripter, open `RC reg spans core`, click the play icon (the channel's Test) on its **RC Core Servo 1** row, set a position in the dialog, and click its **Test**.
+2. In the scripter, open `RC reg spans core`. In the **RC Core Servo 1** row's header, at the left of the timeline, click the play icon: the middle of its three icons, between the bin and the swap icon. Set a position in the dialog that opens, and click the dialog's **Test**. Not the **Test** button beside **Save** at the top right: that saves the script and runs all of it, which the gate refuses as a run (step 4).
    - **Pass:** `POST /api/directcommand` answers **409**, with `error: "firmware_below_minimum"` and a `refused` entry for Ashoka (`location: "core"`, `firmwareVersion: "1.2.2"`, `minimum: "1.3.0"`).
    - **Pass:** the API log has `firmware gate: refusing direct command for core (Ashoka): firmware 1.2.2, minimum 1.3.0`.
    - **Pass:** the padawan's console shows no `Queueing servo command` or `Setting servo` line, and the channel doesn't move.
-3. Do the same in `RC ch1 single move` on its **Right Pan** row. **Pass:** `200`, and the channel moves.
+3. Do the same in `RC ch1 single move` with its **Right Pan** row's play icon. **Pass:** `POST /api/directcommand` answers `200`: the gate lets a body channel through. Until the `PLAN.md` Backlog item "The scripter's channel Test never moves a Maestro channel" is fixed, the channel doesn't move and the master logs `Invalid channel -1`; once it is, the channel moves.
 4. On the Scripts page, **Run** `RC ch1 single move`, then **Upload** it. It has no core lane, but a run or upload messages every controller.
    - **Pass:** `GET /api/scripts/run` and `GET /api/scripts/upload` each answer **409** with the same `refused` entry.
    - **Pass:** nothing plays on either board, and the master's console shows no `DEPLOY_SCRIPT` or run received.
@@ -185,7 +185,8 @@ Use the bench's padawan (core, controller **Ashoka**). The bench DB's `RC reg sp
 1. Flash the padawan back to the release under test (1.3.0 or the RC) and wait for core's green check. Leave the server running, and don't sync: the config 1.3.0 reads is still on the board.
 2. Repeat case 15 steps 2 and 4–7. **Pass:**
    - each HTTP request answers `200`;
-   - the Test moves core's channel, `RC ch1 single move` and `Seq AB` play on body, and the remote-control run of `RC reg spans core` plays on the padawan;
+   - `RC ch1 single move` and `Seq AB` play on body, and the remote-control run of `RC reg spans core` plays on the padawan;
+   - the channel Test's `200` reaches the padawan as a `RUN_COMMAND`; core's channel moves only once the `PLAN.md` Backlog item "The scripter's channel Test never moves a Maestro channel" is fixed;
    - the servo test moves core's servo.
 3. **Fail:** any `409`, which would mean the server kept the old version.
 
