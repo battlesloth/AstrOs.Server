@@ -1540,6 +1540,7 @@ describe('firmware store', () => {
 
         expect(store.phase).toBe('done');
         expect(store.failedControllers).toEqual([]);
+        expect(store.flashError).toBeNull();
       });
 
       it('preserves FAILED entries from pendingByMac in failedControllers (parallel to applyJobFailed)', () => {
@@ -1570,6 +1571,115 @@ describe('firmware store', () => {
           warnSpy.mockRestore();
         }
       });
+    });
+
+    describe('failure reason scan (the first known reason, else the first raw one)', () => {
+      // A job flashing the master only, so job-done has nothing to normalize.
+      const masterOnlyJob = () =>
+        sampleJobState({ controllers: [{ controllerId: BODY_MAC, stage: 'QUEUED' }] });
+
+      it('surfaces an unknown FAILED error as internal_server_error with the raw error as detail', () => {
+        // Phase-C S2: the master's esp_ota_end fails, and the server sends
+        // FAILED error="ESP_FAIL", then flashJobDone. ESP_FAIL isn't a
+        // FlashErrorReason; without the fallback the reason shows nowhere.
+        const store = useFirmwareStore();
+        seedSampleFleet();
+        store.applyJobStarted(masterOnlyJob());
+        store.applyControllerResult({
+          jobId: 'job-1',
+          controller: { controllerId: BODY_MAC, stage: 'FAILED', error: 'ESP_FAIL' },
+        });
+
+        store.applyJobDone({ jobId: 'job-1', endedAt: '2026-12-14T10:05:00Z' });
+
+        expect(store.phase).toBe('failed');
+        expect(store.flashError).toEqual({ reason: 'internal_server_error', detail: 'ESP_FAIL' });
+      });
+
+      it('prefers a known reason over an earlier unknown one', () => {
+        const store = useFirmwareStore();
+        seedSampleFleet();
+        store.applyJobStarted(sampleJobState());
+        store.applyControllerResult({
+          jobId: 'job-1',
+          controller: { controllerId: BODY_MAC, stage: 'FAILED', error: 'ESP_FAIL' },
+        });
+        store.applyControllerResult({
+          jobId: 'job-1',
+          controller: { controllerId: CORE_MAC, stage: 'FAILED', error: 'post_reboot_timeout' },
+        });
+        // Body's unknown reason comes first in the scan order.
+        expect([...store.controllerStates.keys()]).toEqual(['body', 'core']);
+
+        store.applyJobDone({ jobId: 'job-1', endedAt: '2026-12-14T10:05:00Z' });
+
+        expect(store.flashError).toEqual({ reason: 'post_reboot_timeout' });
+      });
+
+      it('takes the first of two unknown errors', () => {
+        const store = useFirmwareStore();
+        seedSampleFleet();
+        store.applyJobStarted(sampleJobState());
+        store.applyControllerResult({
+          jobId: 'job-1',
+          controller: { controllerId: BODY_MAC, stage: 'FAILED', error: 'ESP_FAIL' },
+        });
+        store.applyControllerResult({
+          jobId: 'job-1',
+          controller: { controllerId: CORE_MAC, stage: 'FAILED', error: 'ESP_ERR_TIMEOUT' },
+        });
+        expect([...store.controllerStates.keys()]).toEqual(['body', 'core']);
+
+        store.applyJobDone({ jobId: 'job-1', endedAt: '2026-12-14T10:05:00Z' });
+
+        expect(store.flashError).toEqual({ reason: 'internal_server_error', detail: 'ESP_FAIL' });
+      });
+
+      it.each(['', '   '])('skips a FAILED entry whose error is blank (%j)', (blank) => {
+        const store = useFirmwareStore();
+        seedSampleFleet();
+        store.applyJobStarted(sampleJobState());
+        store.applyControllerResult({
+          jobId: 'job-1',
+          controller: { controllerId: BODY_MAC, stage: 'FAILED', error: blank },
+        });
+        store.applyControllerResult({
+          jobId: 'job-1',
+          controller: { controllerId: CORE_MAC, stage: 'FAILED', error: 'ESP_FAIL' },
+        });
+
+        store.applyJobDone({ jobId: 'job-1', endedAt: '2026-12-14T10:05:00Z' });
+
+        expect(store.flashError).toEqual({ reason: 'internal_server_error', detail: 'ESP_FAIL' });
+      });
+
+      // One unknown reason (the fallback's path) and one known reason.
+      it.each(['ESP_FAIL', 'post_reboot_timeout'])(
+        'leaves an existing flashError alone when a FAILED row carries %s',
+        (error) => {
+          // e.g. useWebsocket's catch for a malformed mid-stream frame set it
+          // first; the job-done scan must not replace it.
+          const store = useFirmwareStore();
+          seedSampleFleet();
+          store.applyJobStarted(masterOnlyJob());
+          store.setFlashError({
+            reason: 'protocol_violation',
+            detail: 'Malformed flashControllerUpdate from server',
+          });
+          store.applyControllerResult({
+            jobId: 'job-1',
+            controller: { controllerId: BODY_MAC, stage: 'FAILED', error },
+          });
+
+          store.applyJobDone({ jobId: 'job-1', endedAt: '2026-12-14T10:05:00Z' });
+
+          expect(store.phase).toBe('failed');
+          expect(store.flashError).toEqual({
+            reason: 'protocol_violation',
+            detail: 'Malformed flashControllerUpdate from server',
+          });
+        },
+      );
     });
   });
 
@@ -2448,10 +2558,10 @@ describe('firmware store', () => {
     it('surfaces post_reboot_timeout in flashError when a failed controller carries that reason', () => {
       // Regression pin: completePendingResolution('timed_out') emits flashJobDone
       // (not flashJobFailed) with per-controller FAILED rows carrying
-      // error='post_reboot_timeout'. Without this fix, applyJobDone never called
-      // setFlashError so the banner copy at firmware_view.flash_errors.post_reboot_timeout
-      // was unreachable. The fix scans failed controllers' error strings for
-      // KNOWN_FLASH_ERROR_REASONS matches and surfaces the first as flashError.
+      // error='post_reboot_timeout'. applyJobDone's scan surfaces the first
+      // KNOWN_FLASH_ERROR_REASONS match as flashError (else the first raw error;
+      // see "failure reason scan"), and since T-044 FirmwareView's error region
+      // shows it with firmware_view.flash_errors.post_reboot_timeout's copy.
       const store = useFirmwareStore();
       seedSampleFleet();
 

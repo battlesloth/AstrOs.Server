@@ -55,10 +55,10 @@ Manual bench plan for the Finalizing state and 90 s `finalizeTimer` introduced b
 5. Put the master back on the release over USB.
 
 **Expected:**
-- The master console logs `handleLocalFlashReq: esp_ota_end failed: ESP_FAIL`, and the server sends `flashControllerResult` FAILED `error: "ESP_FAIL"` at DEPLOY_DONE.
-- Master row pill renders immediately as **red "Failed"** with the reason from the DEPLOY_DONE payload (e.g., "ESP_FAIL").
-- NO Finalizing: `GET /api/firmware/flash` never shows `FINALIZING`. The result bar reads "Body failed during Flash".
-- The job-wide failure banner shows the reason and marks the job terminal.
+- The master console logs `handleLocalFlashReq: esp_ota_end failed: ESP_FAIL`, and the server sends `flashControllerResult` FAILED `error: "ESP_FAIL"` at DEPLOY_DONE, then `flashJobDone`.
+- The master row's pill turns **red "Failed"** at once. The pill shows only "Failed", not the reason.
+- NO Finalizing: `GET /api/firmware/flash` never shows `FINALIZING`. The result bar reads "⚠ Body failed during Flash".
+- The page's error region (red, above the topology and the controllers panel) reads "Flash failed: ESP_FAIL", with a Dismiss button. `ESP_FAIL` has no copy of its own, so the region shows it raw.
 - `lockStateChanged { locked: false }` arrives 15 s after `flashJobDone` (the rebootTimer window, unchanged from Phase B).
 - `GET /api/firmware/flash` returns `null` after lock release.
 
@@ -74,7 +74,7 @@ Manual bench plan for the Finalizing state and 90 s `finalizeTimer` introduced b
 **Expected:**
 - Step 3: The master row shows "Updating" with the Reboot stage (see the note above); `GET /api/firmware/flash` shows `FINALIZING`.
 - Step 4: The console shows the crash image's `abort() was called`, then the bootloader loading the other OTA slot (`Loaded app from partition at offset …`) on the old version, and `Master OTA rollback cancelled — running image is now valid`. The API logs `flash heartbeat: master POLL_ACK firmwareVersion=<old> does not match expected <new> … ignoring` every ~4 s; mismatched heartbeats don't resolve the window.
-- Step 5: At 90 s after the master entered Finalizing, the API logs `finalizeTimer expired after 90000ms`, and the master row flips to **red "Failed"** with error `post_reboot_timeout`. Operator banner reads: "Master controller did not report a matching firmware version within 90 seconds. The flash may have failed; verify the controller and retry."
+- Step 5: At 90 s after the master entered Finalizing, the API logs `finalizeTimer expired after 90000ms`, and the server sends `flashControllerResult` FAILED `error: "post_reboot_timeout"`, then `flashJobDone`. The master row's pill flips to **red "Failed"** (the pill shows only "Failed"), and the result bar reads "⚠ Body failed during Reboot". The page's error region (red, above the topology and the controllers panel) reads "Flash failed: Master controller did not report a matching firmware version within 90 seconds. The flash may have failed; verify the controller and retry.", with a Dismiss button.
 - `flashJobDone` and `lockStateChanged { locked: false }` arrive. Master is still functional on the old image.
 - `GET /api/firmware/flash` returns `null`.
 
@@ -108,7 +108,7 @@ The Firmware page has no Cancel during a flash (`firmware-ota-flash-ui.md` § Kn
 
 **Expected:**
 - Step 3: The second tab shows the lock-conflict notice ("Firmware update in progress / Another operator started a firmware update at {since}") and no controller rows, as `firmware-ota-flash-ui.md` case 5 designs. A tab opened by the same user gets the same notice (§ Known limitations: `ownJobId` isn't persisted). The in-flight snapshot is in `GET /api/firmware/flash` and the late-join `flashJobStarted` frame, not on screen.
-- Step 4: When the job ends, the second tab's notice clears and both tabs show the same terminal state for the master (green "Done" for S1, red "Failed" for S3). The `flashControllerResult` broadcast reaches every client.
+- Step 4: When the job ends, the second tab's notice clears and both tabs show the same terminal state for the master (green "Done" for S1; red "Failed" for S3, with the page's error region showing the `post_reboot_timeout` message above the panel). The `flashControllerResult` broadcast reaches every client.
 - No stale-snapshot artifacts (the second tab must not show all controllers as "Queued").
 
 ### S6 — Test override observable in < 1 s

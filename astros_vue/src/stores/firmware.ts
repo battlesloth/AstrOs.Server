@@ -611,24 +611,32 @@ export const useFirmwareStore = defineStore('firmware', () => {
     if (failed.length > 0) {
       failedControllers.value = failed;
       phase.value = 'failed';
-      // completePendingResolution('timed_out') emits flashJobDone (not
-      // flashJobFailed) with per-controller FAILED rows carrying a recognized
-      // server-side error reason (e.g. 'post_reboot_timeout'). Without this
-      // scan, flashError stays null and the specific banner copy is unreachable.
-      // Scan the normalized controllerStates for the first FAILED entry whose
-      // error is in KNOWN_FLASH_ERROR_REASONS and surface it. The applyJobDone
-      // normalizer has already resolved controllerStates before this block runs,
-      // so the Map is the authoritative post-normalize view.
+      // flashJobDone carries no reason: the reason for each failure is on
+      // its FAILED row (e.g. 'post_reboot_timeout' from
+      // completePendingResolution('timed_out'), or a firmware error name
+      // such as 'ESP_FAIL' from a master's failed self-flash). Surface one
+      // reason in flashError, which FirmwareView's error region shows,
+      // scanning controllerStates' FAILED rows in order: the first whose
+      // error is in KNOWN_FLASH_ERROR_REASONS (its friendly copy), else the
+      // first non-blank error, raw, as `detail` under the
+      // `internal_server_error` reason (the reason applyJobFailed uses for
+      // an unknown one). FAILED entries still keyed by MAC (pendingByMac)
+      // aren't scanned. A flashError set earlier in the job is kept. The
+      // normalizer above has already run, so controllerStates is the
+      // post-normalize view.
       if (flashError.value === null) {
-        for (const state of controllerStates.value.values()) {
-          if (
-            state.stage === 'FAILED' &&
-            typeof state.error === 'string' &&
-            KNOWN_FLASH_ERROR_REASONS.has(state.error as FlashErrorReason)
-          ) {
-            setFlashError({ reason: state.error as FlashErrorReason });
-            break;
-          }
+        const errors = [...controllerStates.value.values()].flatMap((state) =>
+          state.stage === 'FAILED' && typeof state.error === 'string' && state.error.trim() !== ''
+            ? [state.error]
+            : [],
+        );
+        const known = errors.find((error) =>
+          KNOWN_FLASH_ERROR_REASONS.has(error as FlashErrorReason),
+        );
+        if (known !== undefined) {
+          setFlashError({ reason: known as FlashErrorReason });
+        } else if (errors.length > 0) {
+          setFlashError({ reason: 'internal_server_error', detail: errors[0] });
         }
       }
     } else {

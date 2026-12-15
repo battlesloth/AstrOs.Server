@@ -716,6 +716,11 @@ From the T-042 pre-push review (2026-12-14):
 - **pino-http logs the firmware route's pre-auth answers as `POST / …`.** The guard's 500, the 413 and (since T-042) the staging-write 500 are sent inside the path-scoped `/api/firmware/upload` mount, where `req.url` is `/`; `customErrorMessage` could use `req.originalUrl`. The serialized `req.url` field is still the full path.
 - **nginx's 64 MB limit covers all of `/api/`**, not just the two upload routes. It could move into `location =` blocks for `/api/firmware/upload` and `/api/audio/savefile`, leaving every other route at nginx's 1 MB default.
 
+From the T-044 review (2026-12-15):
+
+- **A FAILED controller still keyed by MAC never shows its reason.** `collectFailedControllers` (`stores/firmware.ts`) adds `pendingByMac`'s FAILED entries to `failedControllers`, so the result bar names the MAC. `applyJobDone`'s reason scan reads only `controllerStates`, and then `pendingByMac` is cleared, so that entry's `error` never reaches the error region. It's rare: a selected controller needs a MAC to flash, so it takes a refresh mid-flash before the location status arrives. The fix is to scan `pendingByMac`'s FAILED errors after `controllerStates`'s, in `collectFailedControllers`' order.
+- **The lock-release recovery replaces the job's reason.** When the lock releases while the page still shows flashing, `useWebsocket.handleLockStateChanged` calls `applyJobDone`, then sets `flashError` to `protocol_violation` unconditionally. That overwrites the reason the scan just set, known or raw. This predates T-044 for known reasons.
+
 Open local branches (pre-workflow threads, unmerged into `develop`):
 
 - `debug/serial-rx-frame-diag` — temp serial-RX + deploy-route diagnostics

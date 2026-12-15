@@ -52,19 +52,17 @@ const flashStreamSuspended = computed(
   () => phase.value === 'flashing' && wsHasEverConnected.value && !wsIsConnected.value,
 );
 
-// Mid-flash + pre-streamer-abort + failed-with-detail error region. The
-// panel's `flash_error_banner` is gated on phase==='select' (it surfaces
-// HTTP POST failures before the job lifecycle owns phase). This region
-// fires on three additional paths:
-//   - useWebsocket's mid-stream catch blocks (phase==='flashing')
-//   - applyJobFailed with empty failedControllers (pre-streamer abort —
-//     job failed before any controller transitioned to FAILED, so the
-//     panel's "⚠ — failed during the flash" result bar is uselessly vague)
-//   - applyJobFailed with non-empty failedControllers AND a detail string
-//     (the panel result bar shows the label + stage but never the detail,
-//     so a meaningful reason like "asset checksum mismatch on Core" would
-//     otherwise be dropped)
-// Without this region, flashError.detail would go to a ref no template reads.
+// The page's error region says why a flash failed (or warned); the
+// panel's result bar says only who failed and in which stage. The
+// panel's `flash_error_banner` owns phase==='select' (HTTP POST failures
+// before the job lifecycle owns phase); this region shows whenever
+// flashError is set in the flashing, failed or done phase. Its sources
+// include useWebsocket's mid-stream catch blocks, applyJobFailed (a
+// cancel, a transfer error, a pre-streamer abort) and applyJobDone's
+// scan of the FAILED rows (the first known reason, e.g.
+// post_reboot_timeout, else the first raw error as the detail, e.g.
+// "ESP_FAIL"). It shows the detail when there is one, else the reason's
+// firmware_view.flash_errors copy.
 const flashErrorDetail = computed(() => {
   if (flashError.value === null) return null;
   return flashError.value.detail ?? t(`firmware_view.flash_errors.${flashError.value.reason}`);
@@ -72,15 +70,9 @@ const flashErrorDetail = computed(() => {
 const showFlashErrorRegion = computed(() => {
   if (flashError.value === null) return false;
   if (phase.value === 'flashing') return true;
-  // In 'failed' phase, the panel's result bar carries label + stage but
-  // never surfaces `flashError.detail`. Show this region when either:
-  //   - no controllers were marked FAILED (pre-streamer abort: result bar
-  //     is uselessly vague without the detail), OR
-  //   - flashError has a non-null detail string (operator should see the
-  //     specific reason, not just "Core failed during Verify").
-  if (phase.value === 'failed') {
-    return failedControllers.value.length === 0 || flashError.value.detail != null;
-  }
+  // In 'failed' phase, show the reason whenever there is one: the result
+  // bar ("⚠ Body failed during Reboot") never says why.
+  if (phase.value === 'failed') return true;
   // phase='done' with a non-null flashError means a non-blocking warning
   // landed during/after a successful flash (cancel HTTP failed but flash
   // completed; lock-release recovery breadcrumb; malformed terminal-event

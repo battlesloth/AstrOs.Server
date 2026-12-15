@@ -117,7 +117,8 @@ export type FirmwareStageLabelKey = `firmware_view.stages.${FirmwareStage}.label
 
 /**
  * Unified mirror of every server-emitted error code that lands on a
- * flash-error envelope (HTTP body or WS `flashJobFailed`). Server side,
+ * flash-error envelope (HTTP body, WS `flashJobFailed`, or a FAILED
+ * row's `error` when `flashJobDone` ends the job). Server side,
  * the codes originate in three distinct authoring surfaces — keep both
  * sides updated together when adding to any of them:
  *
@@ -146,10 +147,10 @@ export type FirmwareStageLabelKey = `firmware_view.stages.${FirmwareStage}.label
  * (transport-layer failures) and `internal_server_error` (catch-all
  * fallback when the wire reason doesn't appear in this tuple).
  *
- * The HTTP envelope and the WS `flashJobFailed` event share this
- * surface — the same reason lands on either path and the operator sees
- * the same `firmware_view.flash_errors.*` copy regardless of which one
- * fired.
+ * The HTTP envelope, the WS `flashJobFailed` event and a FAILED row's
+ * `error` at `flashJobDone` share this surface — the same reason lands
+ * on any of these paths and the operator sees the same
+ * `firmware_view.flash_errors.*` copy regardless of which one fired.
  *
  * The tuple is the single source of truth: the `FlashErrorReason` union
  * is derived from it, and `KNOWN_FLASH_ERROR_REASONS` is the
@@ -181,9 +182,11 @@ export const FLASH_ERROR_REASONS = [
   'protocol_violation',
   'streamer_unknown_error',
   // Phase C: server-emitted when a Finalizing row's 90s safety timer
-  // fires before the master's post-reboot heartbeat arrives. The
-  // operator's per-row error renders the firmware_view.flash_errors.
-  // post_reboot_timeout copy.
+  // fires before the master's post-reboot heartbeat arrives. It arrives
+  // on the master's FAILED row, before flashJobDone; applyJobDone puts
+  // it in flashError, and the page's error region renders the
+  // firmware_view.flash_errors.post_reboot_timeout copy (the row's pill
+  // says only "Failed").
   'post_reboot_timeout',
   // Server deploy-phase inactivity watchdog: no deploy events (FW_PROGRESS /
   // FW_DEPLOY_DONE) from the master for the configured window (default 90s)

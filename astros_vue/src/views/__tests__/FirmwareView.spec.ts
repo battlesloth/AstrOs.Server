@@ -34,6 +34,7 @@ vi.mock('@/composables/useWebsocket', () => ({
 import FirmwareView from '@/views/FirmwareView.vue';
 import { useFirmwareStore } from '@/stores/firmware';
 import { useJobLockStore } from '@/stores/jobLock';
+import { useControllerStore } from '@/stores/controller';
 import { Location } from '@/enums';
 
 function createTestI18n() {
@@ -366,9 +367,9 @@ describe('FirmwareView mid-flash error region', () => {
     expect(wrapper.find('[data-test="mid-flash-error"]').exists()).toBe(false);
   });
 
-  it('hides the region in failed phase when failedControllers has entries and flashError has no detail', async () => {
-    // When the panel's result bar carries the whole story (label + stage)
-    // and there's no additional detail, the region is redundant.
+  it("shows the reason's copy in failed phase when failedControllers has entries and flashError has no detail", async () => {
+    // The panel's result bar says who failed and in which stage, never why.
+    // A reason without a detail renders its firmware_view.flash_errors copy.
     const firmwareStore = useFirmwareStore();
     firmwareStore.setPhase('failed');
     firmwareStore.failedControllers = [{ id: Location.CORE, label: 'Core', stage: 'verify' }];
@@ -377,7 +378,64 @@ describe('FirmwareView mid-flash error region', () => {
     const wrapper = mountFirmwareView();
     await wrapper.vm.$nextTick();
 
-    expect(wrapper.find('[data-test="mid-flash-error"]').exists()).toBe(false);
+    const region = wrapper.find('[data-test="mid-flash-error"]');
+    expect(region.exists()).toBe(true);
+    expect(region.find('.firmware-view__flash-error-title').text()).toBe('Flash failed:');
+    expect(region.find('.firmware-view__flash-error-detail').text()).toBe(
+      'The server hit an unexpected error. Check the server logs and try again.',
+    );
+  });
+
+  // Drives the store's WS handlers in the server's order: the job starts,
+  // Body's flashControllerResult arrives FAILED with `error`, then
+  // flashJobDone (which carries no reason of its own).
+  function endJobWithBodyFailed(error: string) {
+    const bodyMac = '00:00:00:00:00:00';
+    useControllerStore().setControllerMac(Location.BODY, bodyMac);
+    const firmwareStore = useFirmwareStore();
+    firmwareStore.applyJobStarted({
+      jobId: 'job-1',
+      source: { kind: 'github', version: 'v1.3.0' },
+      controllers: [{ controllerId: bodyMac, stage: 'QUEUED' }],
+      startedAt: '2026-12-14T10:00:00Z',
+    });
+    firmwareStore.applyControllerResult({
+      jobId: 'job-1',
+      controller: { controllerId: bodyMac, stage: 'FAILED', error },
+    });
+    firmwareStore.applyJobDone({ jobId: 'job-1', endedAt: '2026-12-14T10:05:00Z' });
+  }
+
+  it('shows the post_reboot_timeout copy after a FAILED row when the job ends', async () => {
+    // Phase-C S3: the master never reports the new version, and the server
+    // ends the job with flashJobDone. The row says only "Failed".
+    const wrapper = mountFirmwareView();
+    endJobWithBodyFailed('post_reboot_timeout');
+    await flushPromises();
+
+    const firmwareStore = useFirmwareStore();
+    expect(firmwareStore.phase).toBe('failed');
+    expect(firmwareStore.failedControllers.map((c) => c.label)).toEqual(['Body']);
+    const region = wrapper.find('[data-test="mid-flash-error"]');
+    expect(region.exists()).toBe(true);
+    expect(region.find('.firmware-view__flash-error-title').text()).toBe('Flash failed:');
+    expect(region.find('.firmware-view__flash-error-detail').text()).toBe(
+      'Master controller did not report a matching firmware version within 90 seconds. ' +
+        'The flash may have failed; verify the controller and retry.',
+    );
+  });
+
+  it('shows an unknown reason raw after a FAILED row when the job ends', async () => {
+    // Phase-C S2: the master's self-flash fails with ESP_FAIL, which has no
+    // copy of its own; the region shows it as the detail.
+    const wrapper = mountFirmwareView();
+    endJobWithBodyFailed('ESP_FAIL');
+    await flushPromises();
+
+    const region = wrapper.find('[data-test="mid-flash-error"]');
+    expect(region.exists()).toBe(true);
+    expect(region.find('.firmware-view__flash-error-title').text()).toBe('Flash failed:');
+    expect(region.find('.firmware-view__flash-error-detail').text()).toBe('ESP_FAIL');
   });
 
   it('renders abortReason in the failed-phase flash-error region when present', async () => {
