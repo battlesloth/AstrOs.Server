@@ -11,13 +11,14 @@ import { assertPathSafe } from './path_safety.js';
 
 // Single-slot upload store. The user-supplied .bin lives at
 // `<rootDir>/uploads/upload-<uuid>.bin` with sha + meta sidecars; each
-// successful store() wipes any prior triple. Uploads are staged in
-// `<rootDir>/staging/` first, so store()'s rename into `uploads/` never
-// crosses a filesystem.
+// successful store() wipes any prior triple. Callers stage an upload in
+// `<rootDir>/staging/` (stagingDir) first, so store()'s rename into
+// `uploads/` stays on one filesystem. It fails with EXDEV only when a caller
+// staged outside stagingDir, or staging/ or uploads/ is mounted separately.
 
 const UPLOADS_SUBDIR = 'uploads';
-// A sibling of `uploads/`, never inside it, so wipePriorUploads() can't
-// see a concurrent request's staged file.
+// Never `uploads/` itself: sweepStagingAtBoot() deletes every file in
+// stagingDir, which would include the stored upload.
 const STAGING_SUBDIR = 'staging';
 const PARSE_BUFFER_LEN = ESP_APP_DESC_OFFSET + ESP_APP_DESC_SIZE;
 // CMake `project()` name embedded by ESP-IDF into esp_app_desc_t.project_name.
@@ -133,13 +134,16 @@ export class FirmwareUploadStore {
   }
 
   // Boot-time only: deletes every file in stagingDir. At boot no request
-  // will finish a file there: it's an upload a crashed or killed process
+  // will finish a file there. It's an upload a crashed or killed process
   // left mid-flight, or a temp file express-fileupload wrote for a request
-  // that never moved it (a 401, no `file` field). Never call it while
-  // requests are served: a concurrent upload's staged file lives there.
+  // that never moved it: one refused with 401, 423 or 503, a file sent
+  // under a field other than `file`, a request's extra file parts, or the
+  // partial copy a failed cross-filesystem `.mv()` can leave.
+  // Never call it while requests are served: a concurrent upload's staged
+  // file lives there.
   // Never rejects: a missing dir is nothing to sweep, and any other
   // failure is logged as a warning so it can't block boot.
-  async sweepStaging(): Promise<void> {
+  async sweepStagingAtBoot(): Promise<void> {
     let entries: string[];
     try {
       entries = await fsp.readdir(this.stagingDir);
@@ -280,8 +284,8 @@ export class FirmwareUploadStore {
       };
 
       await this.wipePriorUploads(p.uploadsDir);
-      // EXDEV here = caller's tempFileDir is on a different filesystem
-      // from <rootDir>/uploads/. Config error; propagate.
+      // EXDEV here = a caller staged outside stagingDir, or staging/ or
+      // uploads/ is mounted separately. Config error; propagate.
       await fsp.rename(tempPath, p.bin);
       await fsp.writeFile(p.sha, sha256);
       await fsp.writeFile(p.meta, JSON.stringify(meta, null, 2));

@@ -55,6 +55,12 @@ export type FirmwareUploadResponse = Omit<StoredUpload, 'path'>;
 // controller's handler runs, so the controller's own error mapping
 // never sees this code.
 //
+// `upload_io_failed` comes from the route handler (a failed `.mv()`) and
+// also before auth, from two middlewares in the same controller file:
+// `ensureFirmwareStagingDir` (staging/ can't be created) and
+// `firmwareStagingWriteErrorHandler` (the temp write into staging/
+// failed). Those two name the errno in `detail`, never a path.
+//
 // The tuple is `as const` so the type derivation captures the literal
 // union, but it isn't exported — the only consumer is the type derived
 // on the next line; the controller emits the codes as string literals

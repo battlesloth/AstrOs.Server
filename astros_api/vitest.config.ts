@@ -15,6 +15,9 @@ export default defineConfig({
       // Every ApiServer boot sweeps the firmware upload store's staging/
       // dir. Tests that boot without a firmwareCachePath would otherwise
       // sweep the developer's real ~/.config/astrosserver/firmware-cache.
+      // This one folder is shared by every test worker, so a boot here can
+      // sweep another worker's staged file: a test that uploads must pass
+      // its own firmwareCachePath.
       FIRMWARE_CACHE_PATH: path.join(os.tmpdir(), 'astros-api-vitest-firmware-cache'),
     },
   },

@@ -103,7 +103,9 @@ import { registerFirmwareReleasesRoutes } from './controllers/firmware_releases_
 import { registerFirmwareLockStateRoutes } from './controllers/firmware_lock_state_controller.js';
 import {
   FIRMWARE_UPLOAD_SIZE_LIMIT_BYTES,
+  endChainIfAnswered,
   ensureFirmwareStagingDir,
+  firmwareStagingWriteErrorHandler,
   firmwareUploadLimitHandler,
   registerFirmwareUploadRoutes,
 } from './controllers/firmware_upload_controller.js';
@@ -485,9 +487,13 @@ export class ApiServer {
       rootDir: this.configOverrides?.firmwareCachePath,
     });
     // This server isn't listening yet, so none of its uploads can be in
-    // flight: clear what a crashed or killed process left in staging/.
-    // Never rejects (a failure is a warning, not a blocked boot).
-    await this.firmwareUploadStore.sweepStaging();
+    // flight: clear what earlier runs left in staging/ (an upload a crashed
+    // or killed process left, temp files of refused requests; see
+    // sweepStagingAtBoot). Assumes one API process per data folder: a second
+    // process started on the same folder sweeps the live one's in-flight
+    // files before it fails to bind its port (EADDRINUSE). Never rejects (a
+    // failure is a warning, not a blocked boot).
+    await this.firmwareUploadStore.sweepStagingAtBoot();
 
     // Path-scoped `fileUpload` mounts so the firmware-route limits and
     // the firmware-themed `limitHandler` only apply to `/api/firmware/upload`.
@@ -502,8 +508,9 @@ export class ApiServer {
     // the bind mount). The audio route keeps tmpdir(): its `.mv()` falls
     // back to copy-and-delete across filesystems.
     //
-    // Both routes need `useTempFiles` so `.mv()` becomes a rename rather
-    // than a buffer-to-disk write. Both impose a 50 MB ceiling — the audio
+    // Both routes need `useTempFiles` so a 50 MB body streams to disk, not
+    // into RAM; `.mv()` then moves the temp file (a rename, or
+    // copy-and-delete across filesystems). Both impose a 50 MB ceiling — the audio
     // route uses express-fileupload's default `responseOnLimit` (plain
     // text "File size limit has been reached") rather than the
     // firmware-typed JSON handler.
@@ -512,13 +519,21 @@ export class ApiServer {
     // leaves an order of magnitude of headroom while preventing an
     // authenticated operator from buffering a multi-GB POST. Audio
     // assets historically fit comfortably under the same ceiling.
-    // `abortOnLimit` rejects oversize uploads with 413 (its
-    // `closeConnection` is a no-op once `limitHandler` has sent the
-    // response body) and runs the lib's tmp-file cleanup either way.
+    // `abortOnLimit` rejects a file over the limit with 413. Once
+    // `limitHandler` has sent the body, its `closeConnection` skips only
+    // its own 413 write: it still unpipes and drains the request. Its
+    // cleanup removes only the oversized file's temp file. The limit is
+    // per file, and these mounts run before auth.
     //
-    // ensureFirmwareStagingDir goes before the firmware fileUpload mount:
-    // the lib's own mkdir of a missing tempFileDir is synchronous and
-    // unguarded, and a throw there exits the process.
+    // Around the firmware fileUpload mount:
+    //   - ensureFirmwareStagingDir goes before it: the lib's own mkdir of a
+    //     missing tempFileDir is synchronous and unguarded, and a throw
+    //     there exits the process.
+    //   - firmwareStagingWriteErrorHandler goes directly after it: a failed
+    //     temp write into staging/ answers upload_io_failed (the errno, no
+    //     path) instead of the generic handler's message with the path.
+    //   - endChainIfAnswered follows: after next(err) the lib calls next()
+    //     again, which must not reach the route handler.
     this.app.use('/api/firmware/upload', ensureFirmwareStagingDir(this.firmwareUploadStore));
     this.app.use(
       '/api/firmware/upload',
@@ -530,6 +545,11 @@ export class ApiServer {
         limitHandler: firmwareUploadLimitHandler,
       }),
     );
+    this.app.use(
+      '/api/firmware/upload',
+      firmwareStagingWriteErrorHandler(this.firmwareUploadStore),
+    );
+    this.app.use('/api/firmware/upload', endChainIfAnswered);
     this.app.use(
       '/api/audio/savefile',
       fileUpload({
@@ -600,8 +620,8 @@ export class ApiServer {
     // belong here so they stay registered when serial is skipped (test envs,
     // future no-hardware boot modes). The flash route still lives in
     // setupSerialPort() because flashOrchestrator needs the serial Worker.
-    //   - lock-state: depends on this.jobLock (field-init, line 193)
-    //   - releases:   depends on this.githubReleaseService (configApi, line 453)
+    //   - lock-state: depends on this.jobLock (a field initializer)
+    //   - releases:   depends on this.githubReleaseService (built in configApi)
     registerFirmwareLockStateRoutes(this.router, this.jobLock);
     registerFirmwareReleasesRoutes(this.router, this.authHandler, this.githubReleaseService);
     registerFirmwareUploadRoutes(this.router, this.authHandler, this.firmwareUploadStore);

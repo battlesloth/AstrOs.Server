@@ -5,7 +5,7 @@ Verifies the new POST `/api/firmware/upload` endpoint + UI handler. Before this 
 ## Preconditions
 
 - AstrOs.Server running the build under test (the Vue dev server, browser at `http://localhost:5173`, or the release container on `:8080`).
-- Run the plan once against the container image (`:8080`), not only the dev server. nginx's request-size limit and the bind-mounted data dir exist only there; both broke uploads in 1.3.0-RC.1 (regression issues 5 and 6). Run the image under podman with the data dir bind-mounted as `deployment/docker-compose.yml` does (`-v <data dir>:/root/.config/astrosserver`), with nginx's port 80 published as 8080 and the API's 3000 published as 3000. Run it without `--rm`, so case 11 can restart the same container. Cases 8–11 have the container steps.
+- Run the plan once against the container image (`:8080`), not only the dev server. nginx's request-size limit and the bind-mounted data dir exist only there; both broke uploads in 1.3.0-RC.1 (regression issues 5 and 6). Run the image under podman with the ports, serial device and data dir `deployment/docker-compose.yml` maps: `podman run -d --name <container> -p 8080:80 -p 3000:3000 -p 5000:5000 --device /dev/ttyUSB0:/dev/ttyS0 -v <data dir>:/root/.config/astrosserver <image>`. That publishes nginx as 8080, the API as 3000 and the WebSocket as 5000 (the Vue app opens `ws://<host>:5000/ws`), gives the API the master ESP as `/dev/ttyS0`, and bind-mounts the data dir. Leave out `--rm`, so case 11 can restart the same container. Cases 8–11 have the container steps.
 - For the `curl` steps, a token from the server under test: `TOKEN=$(curl -s -X POST http://localhost:8080/api/login -H 'Content-Type: application/json' -d '{"username":"admin","password":"<password>"}' | jq -r .token)`.
 - Operator logged in and on `/firmware`.
 - A valid AstrOs.ESP firmware `.bin` available on disk (e.g., `.pio/build/lolin_d32_pro/firmware.bin` from a recent `pio run`).
@@ -84,7 +84,7 @@ The existing `/audio/savefile` route (`file_controller.ts`) has its own path-sco
 
 1. `head -c 2000000 /dev/urandom > /tmp/big-audio.mp3`
 2. `curl -s -w '\n%{http_code}\n' -H "Authorization: Bearer $TOKEN" -F 'file=@/tmp/big-audio.mp3;type=audio/mpeg' http://localhost:8080/api/audio/savefile`
-3. **Pass:** the answer is the API's, not nginx's. Until Backlog issue 8 is fixed (`<data>/files/` is never created), that is `Internal server error` then `500`, and the API log shows the `ENOENT`. A successful save waits on issue 8.
+3. **Pass:** the answer is the API's, not nginx's. Until regression issue 8 is fixed (`<data>/files/` is never created), that is `Internal server error` then `500`, and the API log shows the `ENOENT`. A successful save waits on issue 8.
 4. **Fail:** `413` with nginx's HTML page (`413 Request Entity Too Large`): nginx refused the body before the API saw it (regression issue 5).
 
 ### 9. Oversize file rejected with actionable copy (>50 MB)
@@ -122,7 +122,7 @@ Needs: the container precondition above, run without `--rm`; case 10's `app.bin`
 1. On the host, note what the upload slot holds: `ls -l <data dir>/firmware-cache/uploads`
 2. Start a throttled upload straight to the API, past nginx (which would buffer the whole body before passing it on): `curl --limit-rate 50k -H "Authorization: Bearer $TOKEN" -F 'file=@<path to app.bin>' http://localhost:3000/api/firmware/upload &`
 3. After a few seconds (at 50 KB/s a 1.29 MB file takes about 25 s), kill the container from the host: `podman kill <container>` (SIGKILL is the default).
-4. On the host: `ls -A <data dir>/firmware-cache/staging`. **Pass:** it holds a `tmp-*` file, the partial upload, so the next start has something to sweep. If it holds nothing, the upload had finished or not started: repeat from step 2.
+4. On the host: `ls -A <data dir>/firmware-cache/staging`. **Pass:** it holds a `tmp-*` file, the partial upload, so the next start has something to sweep. If it holds nothing, the upload had finished or not started: `podman start` the container, wait for the 401 as in step 5, and repeat from step 1.
 5. `podman start <container>`, then wait until `curl -s -o /dev/null -w '%{http_code}\n' http://localhost:3000/api/check-session` prints `401` (about 12 s for the arm64 image under emulation).
 6. **Pass:** `ls -A <data dir>/firmware-cache/staging` prints nothing; `ls -l <data dir>/firmware-cache/uploads` matches step 1; and `podman logs <container> 2>&1 | grep 'staging sweep'` shows `firmware upload staging sweep: removed leftover files` with `"removed":1`.
 7. **Fail:** the `tmp-*` file is still in `staging/` after the restart, or `uploads/` changed.

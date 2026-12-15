@@ -1006,12 +1006,12 @@ describe('FirmwareUploadStore — stagingDir', () => {
   });
 });
 
-describe('FirmwareUploadStore.sweepStaging()', () => {
+describe('FirmwareUploadStore.sweepStagingAtBoot()', () => {
   it('removes every file left in stagingDir and leaves the upload slot unchanged', async () => {
     const stored = await store.store(writeTempBin(tempDir, makeFirmwareBytes()), 'app.bin');
     fs.mkdirSync(store.stagingDir, { recursive: true });
     // What a killed process leaves: express-fileupload's temp write, and
-    // the controller's staged copy.
+    // the controller's staged file.
     writeTempBin(store.stagingDir, Buffer.alloc(64), 'tmp-1-4242');
     writeTempBin(
       store.stagingDir,
@@ -1019,7 +1019,7 @@ describe('FirmwareUploadStore.sweepStaging()', () => {
       'astros-firmware-upload-2d2d2d2d-2d2d-4d2d-8d2d-2d2d2d2d2d2d.bin',
     );
 
-    await store.sweepStaging();
+    await store.sweepStagingAtBoot();
 
     expect(fs.readdirSync(store.stagingDir)).toEqual([]);
     expect(await store.latest()).toEqual(stored);
@@ -1031,7 +1031,7 @@ describe('FirmwareUploadStore.sweepStaging()', () => {
     writeTempBin(store.stagingDir, Buffer.alloc(8), 'tmp-2-6666');
     const info = vi.spyOn(logger, 'info').mockImplementation(() => undefined);
 
-    await store.sweepStaging();
+    await store.sweepStagingAtBoot();
 
     expect(info).toHaveBeenCalledTimes(1);
     expect(info.mock.calls[0][0]).toEqual({ stagingDir: store.stagingDir, removed: 2 });
@@ -1041,7 +1041,7 @@ describe('FirmwareUploadStore.sweepStaging()', () => {
     fs.mkdirSync(store.stagingDir, { recursive: true });
     const info = vi.spyOn(logger, 'info').mockImplementation(() => undefined);
 
-    await store.sweepStaging();
+    await store.sweepStagingAtBoot();
 
     expect(info).not.toHaveBeenCalled();
   });
@@ -1050,7 +1050,7 @@ describe('FirmwareUploadStore.sweepStaging()', () => {
     const info = vi.spyOn(logger, 'info').mockImplementation(() => undefined);
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-    await expect(store.sweepStaging()).resolves.toBeUndefined();
+    await expect(store.sweepStagingAtBoot()).resolves.toBeUndefined();
 
     expect(warn).not.toHaveBeenCalled();
     expect(info).not.toHaveBeenCalled();
@@ -1064,7 +1064,7 @@ describe('FirmwareUploadStore.sweepStaging()', () => {
       Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' }),
     );
 
-    await expect(store.sweepStaging()).resolves.toBeUndefined();
+    await expect(store.sweepStagingAtBoot()).resolves.toBeUndefined();
 
     expect(warn).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(warn.mock.calls[0])).toContain('EACCES');
@@ -1076,6 +1076,12 @@ describe('FirmwareUploadStore.sweepStaging()', () => {
     const gone = writeTempBin(store.stagingDir, Buffer.alloc(8), 'tmp-2-2222');
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     const info = vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+    // The failing file first, so a sweep that stops at the first failure
+    // never reaches the other one (readdir's own order is the filesystem's).
+    vi.spyOn(fsp, 'readdir').mockResolvedValueOnce([
+      path.basename(stuck),
+      path.basename(gone),
+    ] as never);
     const realUnlink = fsp.unlink.bind(fsp);
     vi.spyOn(fsp, 'unlink').mockImplementation((async (
       target: Parameters<typeof fsp.unlink>[0],
@@ -1086,7 +1092,7 @@ describe('FirmwareUploadStore.sweepStaging()', () => {
       return realUnlink(target);
     }) as typeof fsp.unlink);
 
-    await expect(store.sweepStaging()).resolves.toBeUndefined();
+    await expect(store.sweepStagingAtBoot()).resolves.toBeUndefined();
 
     expect(fs.existsSync(gone)).toBe(false);
     expect(fs.existsSync(stuck)).toBe(true);
@@ -1094,6 +1100,38 @@ describe('FirmwareUploadStore.sweepStaging()', () => {
     expect(JSON.stringify(warn.mock.calls[0])).toContain('tmp-1-1111');
     expect(info).toHaveBeenCalledTimes(1);
     expect(info.mock.calls[0][0]).toEqual({ stagingDir: store.stagingDir, removed: 1 });
+  });
+
+  it('leaves everything outside stagingDir alone: the store root, its other folders, other temp dirs', async () => {
+    fs.mkdirSync(store.stagingDir, { recursive: true });
+    writeTempBin(store.stagingDir, Buffer.alloc(8), 'tmp-1-7777');
+    fs.mkdirSync(path.join(rootDir, 'github'));
+    const cached = writeTempBin(
+      path.join(rootDir, 'github'),
+      Buffer.alloc(8),
+      'astros-esp-1.3.0-metro_s3-app.bin',
+    );
+    const keep = writeTempBin(rootDir, Buffer.alloc(8), 'keep.txt');
+    const elsewhere = writeTempBin(tempDir, Buffer.alloc(8), 'tmp-9-9999');
+
+    await store.sweepStagingAtBoot();
+
+    expect(fs.readdirSync(store.stagingDir)).toEqual([]);
+    expect(fs.existsSync(cached)).toBe(true);
+    expect(fs.existsSync(keep)).toBe(true);
+    expect(fs.existsSync(elsewhere)).toBe(true);
+  });
+
+  it('removes files only: a folder in stagingDir and what it holds stay, with one warning', async () => {
+    fs.mkdirSync(path.join(store.stagingDir, 'sub'), { recursive: true });
+    const inner = writeTempBin(path.join(store.stagingDir, 'sub'), Buffer.alloc(8), 'inner.bin');
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+    await expect(store.sweepStagingAtBoot()).resolves.toBeUndefined();
+
+    expect(fs.existsSync(inner)).toBe(true);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(warn.mock.calls[0])).toContain('"name":"sub"');
   });
 
   it('does not warn for (or count) a file that vanishes mid-sweep (ENOENT)', async () => {
@@ -1105,7 +1143,7 @@ describe('FirmwareUploadStore.sweepStaging()', () => {
       Object.assign(new Error('ENOENT: no such file'), { code: 'ENOENT' }),
     );
 
-    await expect(store.sweepStaging()).resolves.toBeUndefined();
+    await expect(store.sweepStagingAtBoot()).resolves.toBeUndefined();
 
     expect(warn).not.toHaveBeenCalled();
     expect(info).not.toHaveBeenCalled();
