@@ -11,6 +11,11 @@ Without this task, each of those screens shows its generic failure ("Failed to r
 
 **Needs T-040** (the wire shape below) on `develop` first.
 
+From T-040's pre-push review (2026-12-14), for this task:
+- The Script Test modal's **Run** (`AstrosScriptTestModal.vue` `runClicked`) ignores the store's result and closes the modal, so a 409 there shows nothing at all today, not a generic failure.
+- The Vue mirror of `SkippedController` (`models/controllers/skippedController.ts`) and its comments describe a sync-only skip; the API side now names the 409 too (`FirmwareBelowMinimumSkip`, and `FirmwareBelowMinimumResponse` in `models/networking/firmware_gate_responses.ts`).
+- A direct command or servo test is refused only for its own controller; runs and uploads are refused while any controller is low. A version below the minimum now outlives a missed poll, so a refusal can follow a board going grey (by a POLL_NAK) for about 4 s, until 10 s after its last POLL_ACK.
+
 ## Contract (pinned — do not change)
 
 - **T-040's 409 body**, consumed as is:

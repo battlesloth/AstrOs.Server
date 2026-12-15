@@ -2,7 +2,9 @@
 
 Tests for the cross-repo feature that splits the previously combined "down" red-pulse state into two distinct states: `FIRMWARE_INCOMPATIBLE` (red, online but firmware too old) and `DOWN` (grey, not responding). Run after Phase 1 (firmware) and Phase 2 (server + Vue) have both merged.
 
-From T-014 the minimum is **1.3.0**, and it also gates config sync: Sync skips any controller below the minimum, or whose version the server doesn't currently know (not polled since the API started, unreachable, silent for more than 10 s, or firmware older than 1.2.0, which reports none), and warns about each (cases 9–12 and 14). Firmware 1.2.x would overwrite its SD Maestro config with the 8-field entries the server now sends, then drop every one on parse. The warnings name body's controller "Master Controller" and stay up for 10 s.
+From T-014 the minimum is **1.3.0**, and it also gates config sync: Sync skips any controller below the minimum, or whose version the server doesn't currently know (not polled since the API started, unreachable, silent for more than 10 s, or firmware older than 1.2.0, which reports none), and warns about each (cases 9–12 and 14). Firmware 1.2.x would overwrite its SD Maestro config with the 8-field entries the server now sends, then drop every one on parse. That keeps a 7-field config intact, but a board rolled back from a synced 1.3.0 can't read its config anyway (T-040, below). The warnings name body's controller "Master Controller" and stay up for 10 s.
+
+From T-040 it also gates runs and commands (cases 15–17). A board rolled back to 1.2.x keeps the 8-field config it was synced while on 1.3.0, can't read it, and drives every Maestro channel a command reaches to 500 µs; a servo-test move to it is never released. So the API refuses script upload, script run, playlist run and remote-control runs with 409 `firmware_below_minimum` while any controller reports a version below the minimum: a run or upload messages every controller, so one low board blocks them all. It refuses a direct command (the scripter's Test), and drops a servo-test move, only when that command's own controller reports one. A low version outlives a missed poll (POLL_NAK) and a serial error, since the board may still answer; it goes when a newer POLL_ACK replaces it, or 10 s after the last one (case 16). Until then Sync skips that board as below the minimum, naming its version, rather than as unknown. A controller whose version is otherwise unknown is not refused: not polled since the API started, silent for more than 10 s, or on firmware older than 1.2.0 (which reports none, so a rollback past 1.2.0 isn't caught). Panic stop, Format SD, firmware flash and upload, and config sync (cases 9–14) are never refused by this gate. Until T-041, the pages show their existing failure message for a 409; the Script Test modal's **Run** shows nothing and closes.
 
 ## Preconditions
 
@@ -35,7 +37,7 @@ From T-014 the minimum is **1.3.0**, and it also gates config sync: Sync skips a
 
 Two ways to reproduce; pick whichever is easier:
 
-- **a. Bump the minimum.** Set `MINIMUM_FIRMWARE_VERSION = '1.4.0'` in both `astros_api/src/models/firmware_config.ts` and `astros_vue/src/constants/firmware.ts` (the tooltip's minimum comes from the Vue copy), and restart the server and the Vue dev server.
+- **a. Bump the minimum.** Since T-040 this also refuses every run, upload, Test and servo test on every board until you restore it. Set `MINIMUM_FIRMWARE_VERSION = '1.4.0'` in both `astros_api/src/models/firmware_config.ts` and `astros_vue/src/constants/firmware.ts` (the tooltip's minimum comes from the Vue copy), and restart the server and the Vue dev server.
 - **b. Flash older firmware.** Re-flash an ESP from before the Phase 1 merge (3-field POLL_ACK, no version reported). A 1.2.x release (e.g. 1.2.2) also works and shows `Firmware 1.2.2 (minimum 1.3.0 required)`.
 
 Then:
@@ -89,16 +91,16 @@ Restore: revert both `MINIMUM_FIRMWARE_VERSION` changes (case a) or re-flash 1.3
 
 ### 9. Sync skips a controller below the minimum
 
-1. Flash one padawan (e.g. dome) with a 1.2.x release (1.2.2); leave the master and any other padawan on 1.3.0. Wait one poll cycle: the dome shows red on the Modules page (case 3).
+1. Flash one padawan (core, on the bench) with a 1.2.x release (1.2.2); leave the master and any other padawan on 1.3.0. Wait one poll cycle: core shows red on the Modules page (case 3).
 2. Click **Sync**.
 3. **Pass:**
-   - one warning toast, `<dome controller name>: firmware 1.2.2 is older than 1.3.0, update its firmware first`, and **no** success toast;
-   - the API log has `config sync: skipping dome (<name>): firmware_below_minimum, firmware 1.2.2, minimum 1.3.0`;
-   - the master's serial log shows a `DEPLOY_CONFIG` with no entry for the dome's MAC, and the other locations turn green within a poll cycle;
-   - the dome stays red, and its serial log shows no config received: its saved config is untouched (its servos still answer the servo test with their old settings).
-4. **Fail:** a success toast, a dome entry in `DEPLOY_CONFIG`, or the dome's Maestro channels missing after a reboot.
+   - one warning toast, `Ashoka: firmware 1.2.2 is older than 1.3.0, update its firmware first`, and **no** success toast;
+   - the API log has `config sync: skipping core (Ashoka): firmware_below_minimum, firmware 1.2.2, minimum 1.3.0`;
+   - the master's serial log shows a `DEPLOY_CONFIG` with no entry for core's MAC, and the other locations turn green within a poll cycle;
+   - core stays red, and its serial log shows no config received.
+4. **Fail:** a success toast, or a core entry in `DEPLOY_CONFIG`. (Its Maestro channels may already be unreadable: a board rolled back from a synced 1.3.0 can't read its config, which is why T-040 refuses commands to it in case 15.)
 
-Restore: re-flash the dome with 1.3.0 and sync again.
+Restore: re-flash core with 1.3.0 and sync again.
 
 ### 10. Sync before the first poll after an API restart
 
@@ -109,7 +111,7 @@ Restore: re-flash the dome with 1.3.0 and sync again.
 
 ### 11. Sync with every controller below the minimum
 
-1. Edit `astros_api/src/models/firmware_config.ts`, set `MINIMUM_FIRMWARE_VERSION = '1.4.0'`, and restart the server (no re-flash needed). Wait one poll cycle. The Modules page tooltips still say minimum 1.3.0, since they read the Vue copy; that's expected here (or change both constants, as in case 3a).
+1. Edit `astros_api/src/models/firmware_config.ts`, set `MINIMUM_FIRMWARE_VERSION = '1.4.0'`, and restart the server (no re-flash needed). Since T-040 this also refuses every run and command until you restore it. Wait one poll cycle. The Modules page tooltips still say minimum 1.3.0, since they read the Vue copy; that's expected here (or change both constants, as in case 3a).
 2. Click **Sync**.
 3. **Pass:** one warning toast per location that has a controller (`… is older than 1.4.0, update its firmware first`); no success or error toast; the API log has a `config sync: skipping …` line per controller, and the master's log shows no `DEPLOY_CONFIG` received.
 
@@ -142,6 +144,53 @@ Discovery mode stops all polling: the master sends no POLL_ACK of its own and no
 7. **Fail:** a `DEPLOY_CONFIG` reaching the master with the padawan's MAC: the version it reported before discovery mode was trusted.
 
 Restore: hold the master's button for 3–10 s again (not longer) to leave discovery mode, wait for the green checks, and sync.
+
+### 15. Runs and commands refused while a controller reports 1.2.2 (T-040)
+
+Use the bench's padawan (core, controller **Ashoka**). The bench DB's `RC reg spans core` script has a core Maestro row, **RC Core Servo 1** (on the RC Core Maestro module), `RC ch1 single move` has only a body Maestro row, **Right Pan**, and the `Seq AB` playlist plays two body scripts. Keep the browser's DevTools Network tab open, plus the API log, the master's serial console and the padawan's. Set `API` for the curl steps: `http://localhost:3000/api` in dev, `http://<host>:8080/api` on the container.
+
+1. Stop anything playing first: a looping playlist that's already queued keeps sending runs after the downgrade (`PLAN.md` Backlog, "A queued run isn't re-checked"). On `/mobile` hold **Stop All**, then hold **Clear Panic**. Then, on the Firmware page, pick the v1.2.2 release, turn on **Allow downgrades**, tick the padawan, click **Flash firmware**, tick the downgrade acknowledgement in the confirm dialog, and click **Push firmware**. Wait for one poll cycle: core shows the red warning on the Modules page (case 3). Don't sync.
+2. In the scripter, open `RC reg spans core`. In the **RC Core Servo 1** row's header, at the left of the timeline, click the play icon: the middle of its three icons, between the bin and the swap icon. Set a position in the dialog that opens, and click the dialog's **Test**. Not the **Test** button beside **Save** at the top right: that saves the script and runs all of it, which the gate refuses as a run (step 4).
+   - **Pass:** `POST /api/directcommand` answers **409**, with `error: "firmware_below_minimum"` and a `refused` entry for Ashoka (`location: "core"`, `firmwareVersion: "1.2.2"`, `minimum: "1.3.0"`).
+   - **Pass:** the API log has `firmware gate: refusing direct command for core (Ashoka): firmware 1.2.2, minimum 1.3.0`.
+   - **Pass:** the padawan's console shows no `Queueing servo command` or `Setting servo` line, and the channel doesn't move.
+3. Do the same in `RC ch1 single move` with its **Right Pan** row's play icon. **Pass:** `POST /api/directcommand` answers `200`: the gate lets a body channel through. Until the `PLAN.md` Backlog item "The scripter's channel Test never moves a Maestro channel" is fixed, the channel doesn't move and the master logs `Invalid channel -1`; once it is, the channel moves.
+4. On the Scripts page, **Run** `RC ch1 single move`, then **Upload** it. It has no core lane, but a run or upload messages every controller.
+   - **Pass:** `GET /api/scripts/run` and `GET /api/scripts/upload` each answer **409** with the same `refused` entry.
+   - **Pass:** nothing plays on either board, and the master's console shows no `DEPLOY_SCRIPT` or run received.
+5. On the Playlists page, **Play** `Seq AB`. **Pass:** `GET /api/playlists/run` answers **409**, and nothing plays.
+6. Send remote-control runs. `/api/remotecontrol` takes the API key, not a login token: set `KEY` to the key shown on the Utility page (as in `panic-state.md`).
+   ```bash
+   curl -s -w ' [%{http_code}]\n' -H "x-token: $KEY" "$API/remotecontrol?id=s1797262RCb"
+   curl -s -w ' [%{http_code}]\n' -H "x-token: $KEY" "$API/remotecontrol?id=p1790643LLb"
+   ```
+   **Pass:** both print the 409 body naming Ashoka.
+7. On the Modules page, open servo test on a core Maestro channel and move the slider. **Pass:** the servo doesn't move, and the padawan's console shows nothing. The API drops the move with a debug line, which the log file doesn't record (`PLAN.md` Backlog, "No debug line reaches the log").
+8. Open servo test on a body channel and move the slider. **Pass:** it moves.
+9. On `/mobile` (a mobile browser, or a window under 768 px), hold **Stop All** (about 600 ms). **Pass:** `POST /api/panicStop` answers `200`, and the master's console shows the stop sent to both controllers. Then hold **Clear Panic**, so the panic state doesn't block case 16.
+10. **Fail:** any answer other than `409` for steps 2 and 4–6, or a padawan `Setting servo … to 500` line.
+
+### 16. A missed poll keeps the refusal; an offline board isn't refused
+
+1. With core still on 1.2.2, put the Modules page and the Scripts page (on `RC ch1 single move`) side by side. Unplug the padawan. Core turns DOWN (grey) about 6 s after its last poll answer, when the master's POLL_NAK arrives, and its version goes stale 4 s after that. Click **Run** within about 3 s of core turning grey. **Pass:** `409`: the POLL_NAK didn't forget a version below the minimum. A `200` more than about 4 s after the grey is expected, not a fail; retry the unplug if you were late. Without a second window, a loop shows the switch instead (`KEY` and `API` as in case 15):
+   ```bash
+   while :; do c=$(curl -s -o /dev/null -w '%{http_code}' -H "x-token: $KEY" "$API/remotecontrol?id=s1797263C1M"); echo "$(date +%T) $c"; [ "$c" = 200 ] && break; sleep 0.5; done
+   ```
+   Start it before the unplug. **Pass:** it prints `409` until about 4 s after core turns grey, then one `200` (which runs the script once), and stops.
+2. Wait at least 10 s more, and **Run** it again. **Pass:** `200`, and body's channel moves.
+3. Plug the padawan back in, and wait for its red warning (its first poll, a few seconds). **Run** again. **Pass:** `409`, as in case 15.
+
+### 17. Recovery after updating the board
+
+1. Flash the padawan back to the release under test (1.3.0 or the RC) and wait for core's green check. Leave the server running, and don't sync: the config 1.3.0 reads is still on the board.
+2. Repeat case 15 steps 2 and 4–7. **Pass:**
+   - each HTTP request answers `200`;
+   - `RC ch1 single move` and `Seq AB` play on body, and the remote-control run of `RC reg spans core` plays on the padawan;
+   - the channel Test's `200` reaches the padawan as a `RUN_COMMAND`; core's channel moves only once the `PLAN.md` Backlog item "The scripter's channel Test never moves a Maestro channel" is fixed;
+   - the servo test moves core's servo.
+3. **Fail:** any `409`, which would mean the server kept the old version.
+
+Restore: turn **Allow downgrades** off.
 
 ## Notes
 
