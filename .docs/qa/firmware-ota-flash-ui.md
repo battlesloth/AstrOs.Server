@@ -4,7 +4,8 @@ Manual operator-flow QA for the `/firmware` view shipped across phase D (PRs d.1
 
 ## Preconditions
 
-- AstrOs.Server running with a working `~/.config/astrosserver/database.sqlite3` and at least one connected ESP fleet (Body master, Core padawan, Dome padawan). The bench rig (see `project_bench_servo_geometry`) is sufficient for visual flow tests; real flash tests need an actual fleet.
+- AstrOs.Server running with a working `~/.config/astrosserver/database.sqlite3` and a connected ESP fleet. The bench rig (see `project_bench_servo_geometry`) is sufficient for visual flow tests; real flash tests need an actual fleet.
+- Today's bench, which cases 1, 13 and 14 are written against: Body is the master (`00:00:00:00:00:00`) and Core the padawan "Ashoka", both synced (green dot) and on the same release (at the RC.1 regression, `1.3.0-RC.1`). Dome has no controller.
 - Vue app running: `cd astros_vue && npm run dev`. Browser at `http://localhost:5173`.
 - Devtools open with the Network and Console tabs visible.
 - Login credentials handy.
@@ -14,17 +15,18 @@ Manual operator-flow QA for the `/firmware` view shipped across phase D (PRs d.1
 
 ### 1. Cold-load with no flash in flight
 
-**Steps:**
+Bench as in Preconditions: Body (master) and Core ("Ashoka") synced and on the release the fleet runs; no controller on Dome.
+
 1. Stop and restart the server (clean state).
 2. Log in and navigate to `/firmware`.
-
-**Expected:**
-- Page chrome renders: "Firmware" header, "Push firmware..." subtitle.
-- SourceStrip visible with GitHub/Upload toggle.
-- Topology card and Controllers panel render below.
-- Controllers panel lists Body / Core / Dome with their current firmware versions and online status dots.
-- Flash button is disabled (no source picked + no controllers selected).
-- DevTools console shows no warnings.
+3. **Pass:** the page chrome renders: the "Firmware" header and the "Push firmware…" subtitle.
+4. **Pass:** the SourceStrip shows the GitHub/Upload toggle and "No release selected".
+5. **Pass:** the Topology card and the Controllers panel render below it.
+6. **Pass:** the Controllers panel lists Body, Core and Dome. Body and Core show the fleet's version bare, with no `v` (on today's bench, `1.3.0-RC.1`), a green (online) dot and no pill. Dome shows `—` with the "Offline" pill.
+7. **Pass:** no row says "up to date", shows an arrow (→) or shows the "Up to date" pill.
+8. **Pass:** the action bar reads "Pick a source", and "Flash firmware" is disabled.
+9. **Pass:** the DevTools console shows no warnings.
+10. **Fail:** a row reads "· up to date" before a release is picked (for example `1.3.0-RC.1 · up to date` or `— · up to date`), as before T-043.
 
 ### 2. Happy-path flash (select → confirm → flashing → done)
 
@@ -159,6 +161,34 @@ Manual operator-flow QA for the `/firmware` view shipped across phase D (PRs d.1
 
 **Expected:**
 - Warns fire only in dev. Production build (`npm run build`) strips them via `import.meta.env.DEV`.
+
+### 13. Pick the release the fleet already runs
+
+Bench as in case 1: Body (master) and Core ("Ashoka") synced and on the release the fleet runs; no controller on Dome.
+
+1. Open `/firmware` with the GitHub source.
+2. In "Select release", pick the release the fleet runs (on today's bench, `v1.3.0-RC.1`).
+3. **Pass:** Body and Core each read `<the fleet's version> · up to date` (for example `1.3.0-RC.1 · up to date`), with no arrow (→) and no target version after it.
+4. **Pass:** Body and Core each show the "Up to date" pill on the right.
+5. **Pass:** Dome reads `— → <the picked release>` (for example `— → v1.3.0-RC.1`) with the "Offline" pill, and its checkbox is disabled.
+6. Tick Core, then click "Flash firmware".
+7. **Pass:** the confirm modal's Core line reads `<the fleet's version> · up to date`, with no arrow.
+8. Click "Cancel". Don't flash.
+9. **Fail:** a row or the modal line reads `<version> → v<the same version>` (for example `1.3.0-RC.1 → v1.3.0-RC.1`), or Body or Core has no pill, as before T-043.
+
+### 14. A board below the minimum shows an upgrade, never "up to date"
+
+Bench as in case 1, with Core rolled back to 1.2.2 for this case (the T-040 bench setup) and restored at the end. Needs the real fleet: steps 1 and 8 flash Core.
+
+1. Roll Core back: on `/firmware`, pick `v1.2.2`, turn on "Allow downgrades", tick Core and click "Flash firmware". In the modal, tick "I understand this will install OLDER firmware…" and click "Push firmware". Wait for the result bar, then click "Done".
+2. Reload `/firmware`, so no release is picked.
+3. **Pass:** Core reads `1.2.2` alone, with an amber (needs sync) dot: no "up to date", no arrow and no pill.
+4. In "Select release", pick the release the fleet runs (on today's bench, `v1.3.0-RC.1`).
+5. **Pass:** Core reads `1.2.2 → <the picked release>` (for example `1.2.2 → v1.3.0-RC.1`), with no "up to date" and no "Up to date" pill. Its checkbox is enabled.
+6. **Pass:** Body still reads `<the fleet's version> · up to date` with the "Up to date" pill.
+7. **Fail:** Core reads `1.2.2 · up to date`, before or after the release is picked, as before T-043.
+8. Restore Core: with the release still picked, tick Core, click "Flash firmware", then "Push firmware". Wait for the result bar and click "Done".
+9. **Pass:** once Core reboots and reports in, it reads `<the fleet's version> · up to date` with the "Up to date" pill, and its dot is green again.
 
 ## Regression check
 

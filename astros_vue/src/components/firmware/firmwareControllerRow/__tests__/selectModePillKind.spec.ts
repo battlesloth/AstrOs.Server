@@ -58,6 +58,25 @@ describe('selectModePillKind', () => {
     );
   });
 
+  it('returns upToDate when the board reports the target without its v prefix', () => {
+    // Release tags carry a `v`; boards report without one. A raw string
+    // compare missed this and left a board on the target with no pill.
+    expect(
+      selectModePillKind({ controller: ctrl({ current: '1.3.0-RC.1' }), target: 'v1.3.0-RC.1' }),
+    ).toBe('upToDate');
+  });
+
+  it('returns null for an unknown version (—), with or without a target', () => {
+    expect(selectModePillKind({ controller: ctrl({ current: '—' }), target: 'v1.3.0' })).toBeNull();
+    expect(selectModePillKind({ controller: ctrl({ current: '—' }), target: null })).toBeNull();
+  });
+
+  it('returns null for the upload target, even if current were the same string', () => {
+    expect(
+      selectModePillKind({ controller: ctrl({ current: 'local-build' }), target: 'local-build' }),
+    ).toBeNull();
+  });
+
   it('returns null when online and target is null (no target chosen yet)', () => {
     expect(selectModePillKind({ controller: ctrl(), target: null })).toBeNull();
   });

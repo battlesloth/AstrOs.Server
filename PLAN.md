@@ -673,6 +673,10 @@ From the T-013 pre-push review (2026-11-26; pre-existing):
 
 - **`saveLocations` writes each location in its own transaction.** A body the validators don't cover (a Maestro module with `subModule: null`, `channels` as a string) commits dome, then fails body with a 500, leaving dome written and `outofdate`. One transaction around all three `updateLocation` calls would make a save all-or-nothing. `updateLocation` returns `true` or throws, so the `success`/`'failed'` 500 branch can never run.
 
+From the T-043 review (2026-12-14):
+
+- **A dev build reads as newer than any RC of the same version.** The Vue `compareTags` (`utils/version.ts`) orders pre-release ids by ASCII, so `RC` < `dev` < `rc`: `compareTags('1.3.0-dev.4', 'v1.3.0-RC.1')` is `1`. A board on `1.3.0-dev.N` therefore gets the Firmware page's downgrade warning (pill, blocked checkbox, modal ack) against `v1.3.0-RC.M`. Pre-existing; T-043's Contract froze downgrade detection.
+
 Open local branches (pre-workflow threads, unmerged into `develop`):
 
 - `debug/serial-rx-frame-diag` — temp serial-RX + deploy-route diagnostics

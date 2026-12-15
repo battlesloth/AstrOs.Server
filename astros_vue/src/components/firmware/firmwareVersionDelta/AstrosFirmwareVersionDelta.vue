@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { compareTags } from '@/utils/version';
+import { compareTags, isSameVersion } from '@/utils/version';
 
 const props = defineProps<{
   current: string;
@@ -10,7 +10,11 @@ const props = defineProps<{
 
 const { t } = useI18n();
 
-const upToDate = computed(() => props.target === null || props.target === props.current);
+// With no target picked, the delta makes no claim: it shows the current version
+// alone (`v-else-if` below). Only a board on the target is up to date.
+const upToDate = computed(
+  () => props.target !== null && isSameVersion(props.current, props.target),
+);
 
 // `compareTags` returns NaN for malformed input. `NaN > 0` is false, so a
 // malformed `current` would silently appear as an upgrade — explicit guard
@@ -31,7 +35,7 @@ const downgrade = computed(() => {
         t('firmware_view.controllers.up_to_date_suffix')
       }}</span>
     </template>
-    <template v-else>
+    <template v-else-if="target !== null">
       <span
         class="astros-firmware-version-delta__arrow"
         aria-hidden="true"

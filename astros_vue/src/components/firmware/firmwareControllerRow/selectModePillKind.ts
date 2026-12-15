@@ -1,4 +1,4 @@
-import { compareTags } from '@/utils/version';
+import { compareTags, isSameVersion } from '@/utils/version';
 import type { FirmwareControllerView, FirmwareStatusPillKind } from '@/types/firmware';
 
 export interface SelectModePillInput {
@@ -20,7 +20,7 @@ export function selectModePillKind(input: SelectModePillInput): FirmwareStatusPi
   if (target !== null) {
     const cmp = compareTags(controller.current, target);
     if (!Number.isNaN(cmp) && cmp > 0) return 'downgrade';
-    if (target === controller.current) return 'upToDate';
+    if (isSameVersion(controller.current, target)) return 'upToDate';
   }
   return null;
 }

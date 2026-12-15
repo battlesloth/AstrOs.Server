@@ -52,8 +52,14 @@ export const SelectModePadawanUpgrade: Story = {
   args: { controller: core, target: 'v1.4.2', mode: 'select', selected: false },
 };
 
+// Boards report their version without the `v` that release tags carry.
 export const SelectModeUpToDate: Story = {
-  args: { controller: core, target: 'v1.4.0', mode: 'select', selected: false },
+  args: {
+    controller: { ...core, current: '1.4.0' },
+    target: 'v1.4.0',
+    mode: 'select',
+    selected: false,
+  },
 };
 
 export const SelectModeNoTarget: Story = {

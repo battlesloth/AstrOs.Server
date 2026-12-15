@@ -12,7 +12,8 @@ type Story = StoryObj<typeof meta>;
 
 export const NoTarget: Story = { args: { current: 'v1.4.0', target: null } };
 
-export const UpToDate: Story = { args: { current: 'v1.4.2', target: 'v1.4.2' } };
+// Boards report their version without the `v` that release tags carry.
+export const UpToDate: Story = { args: { current: '1.4.2', target: 'v1.4.2' } };
 
 export const Upgrade: Story = { args: { current: 'v1.3.0', target: 'v1.4.2' } };
 
