@@ -92,6 +92,7 @@ describe('AstrosScriptRow: needs repair', () => {
     expect(run.attributes('title')).toBe('Run');
     const tooltip = wrapper.get('[data-testid="script-run-tooltip"]');
     expect(tooltip.classes()).not.toContain('tooltip');
+    expect(tooltip.classes()).not.toContain('tooltip-left');
     expect(tooltip.attributes('data-tip')).toBeUndefined();
     await run.trigger('click');
     expect(wrapper.emitted('run')).toEqual([['s-1']]);

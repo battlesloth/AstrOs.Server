@@ -71,6 +71,16 @@ describe('selectModePillKind', () => {
     expect(selectModePillKind({ controller: ctrl({ current: '—' }), target: null })).toBeNull();
   });
 
+  it('returns null for the upload target, whatever the board runs', () => {
+    // compareTags(…, 'local-build') is NaN: neither up to date nor a downgrade.
+    expect(
+      selectModePillKind({ controller: ctrl({ current: '1.3.0-RC.1' }), target: 'local-build' }),
+    ).toBeNull();
+    expect(
+      selectModePillKind({ controller: ctrl({ current: '9.9.9' }), target: 'local-build' }),
+    ).toBeNull();
+  });
+
   it('returns null for the upload target, even if current were the same string', () => {
     expect(
       selectModePillKind({ controller: ctrl({ current: 'local-build' }), target: 'local-build' }),

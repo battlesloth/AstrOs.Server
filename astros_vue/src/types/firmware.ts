@@ -75,7 +75,11 @@ export interface FirmwareControllerView {
   label: string;
   /** Single-letter badge glyph: 'B', 'C', 'D'. */
   glyph: string;
-  /** Semver tag currently running on the controller, e.g. 'v1.4.0'. */
+  /**
+   * The version the board reports, without a `v` (e.g. '1.4.0'), or '—' when
+   * unknown. '—' never parses, so `compareTags` returns NaN for it. Compare
+   * with `isSameVersion` or `compareTags`, never `===`: release tags carry a `v`.
+   */
   current: string;
   status: ControllerOnlineStatus;
   isMaster: boolean;

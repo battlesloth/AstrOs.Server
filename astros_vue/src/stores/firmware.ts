@@ -142,6 +142,7 @@ export const useFirmwareStore = defineStore('firmware', () => {
       label: slot.label,
       glyph: slot.glyph,
       isMaster: slot.isMaster,
+      // Must not parse as a version: isSameVersion and the downgrade checks need compareTags' NaN.
       current: firmwareByLocation[slot.id as keyof typeof firmwareByLocation] ?? '—',
       status: projectControllerStatus(statusByLocation[slot.id as keyof typeof statusByLocation]),
     }));
@@ -159,6 +160,7 @@ export const useFirmwareStore = defineStore('firmware', () => {
     // filename in `uploadedFilename` could be mid-flight or errored. The
     // operator should only see "ready to flash" after the server has
     // parsed and promoted the artifact.
+    // Must not parse as a version: isSameVersion and the downgrade checks need compareTags' NaN.
     return uploadedFile.value ? 'local-build' : null;
   });
 

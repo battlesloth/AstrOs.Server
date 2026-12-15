@@ -15,6 +15,7 @@ vi.mock('@/api/apiService', () => ({
 import apiService, { apiClient } from '@/api/apiService';
 import { useFirmwareStore } from '../firmware';
 import { useControllerStore } from '@/stores/controller';
+import { isSameVersion } from '@/utils/version';
 import { ControllerStatus, Location } from '@/enums';
 import type {
   ControllerFlashState,
@@ -2187,6 +2188,21 @@ describe('firmware store', () => {
       const entry = store.progressByControllerId.body;
       expect(entry?.status).toBe('done');
       expect(entry?.stageLabelKey).toBeUndefined();
+    });
+  });
+
+  describe('controllers computed: unknown version placeholder', () => {
+    it("projects an unreported version as '—', which is never the same version as anything", () => {
+      // The placeholder must not parse as a version: isSameVersion and the
+      // downgrade checks rely on compareTags returning NaN for it, so an
+      // unknown board is never "up to date" (T-043).
+      const store = useFirmwareStore();
+      seedSampleFleet();
+      useControllerStore().domeFirmware = undefined;
+
+      const dome = store.controllers.find((c) => c.id === 'dome');
+      expect(dome?.current).toBe('—');
+      expect(isSameVersion(dome!.current, dome!.current)).toBe(false);
     });
   });
 

@@ -16,9 +16,9 @@ const upToDate = computed(
   () => props.target !== null && isSameVersion(props.current, props.target),
 );
 
-// `compareTags` returns NaN for malformed input. `NaN > 0` is false, so a
-// malformed `current` would silently appear as an upgrade — explicit guard
-// here keeps the styling neutral instead of misleading.
+// NaN (an unknown `—`, a malformed version, `local-build`) is never a
+// downgrade. The explicit check says so, rather than relying on `NaN > 0`
+// being false.
 const downgrade = computed(() => {
   if (upToDate.value || props.target === null) return false;
   const cmp = compareTags(props.current, props.target);

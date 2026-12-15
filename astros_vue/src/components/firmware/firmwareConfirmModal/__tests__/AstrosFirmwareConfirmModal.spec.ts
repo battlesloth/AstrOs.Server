@@ -100,6 +100,28 @@ describe('AstrosFirmwareConfirmModal per-controller lines', () => {
     expect(line.text()).toContain('→');
     expect(line.text()).not.toContain('up to date');
   });
+
+  it('renders each line from its own controller: up to date, upgrade, downgrade', () => {
+    const wrapper = mountWithDelta({
+      target: 'v1.3.0-RC.1',
+      selectedControllers: [
+        { ...upgradeBody, current: '1.3.0-RC.1' },
+        { ...downgradeCore, current: '1.2.2' },
+        { ...downgradeCore, id: 'dome', label: 'Dome', glyph: 'D', current: '1.4.0' },
+      ],
+    });
+    const [onTarget, upgrade, downgrade] = wrapper.findAll(
+      '.astros-firmware-confirm-modal__controller-row',
+    );
+    expect(onTarget!.find('.astros-firmware-version-delta__suffix').exists()).toBe(true);
+    expect(onTarget!.find('.astros-firmware-version-delta__arrow').exists()).toBe(false);
+    expect(upgrade!.find('.astros-firmware-version-delta__current').text()).toBe('1.2.2');
+    expect(upgrade!.find('.astros-firmware-version-delta__arrow').exists()).toBe(true);
+    expect(upgrade!.find('.astros-firmware-version-delta').classes()).not.toContain('is-downgrade');
+    expect(downgrade!.find('.astros-firmware-version-delta__current').text()).toBe('1.4.0');
+    expect(downgrade!.find('.astros-firmware-version-delta').classes()).toContain('is-downgrade');
+    expect(downgrade!.find('.astros-firmware-version-delta__pill').exists()).toBe(true);
+  });
 });
 
 describe('AstrosFirmwareConfirmModal downgrade ack region', () => {

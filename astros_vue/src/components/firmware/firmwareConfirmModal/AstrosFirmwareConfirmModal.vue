@@ -44,9 +44,10 @@ watch(
 );
 
 // Selected controllers that are running newer firmware than the target.
-// `compareTags` returns NaN for malformed input or local-build target; both
-// safely fall through (`NaN > 0` is false), so this list is naturally empty
-// for upload flows and pure-upgrade flows alike.
+// `compareTags` returns NaN for malformed input or the local-build target.
+// NaN is never a downgrade: the explicit check documents that rather than
+// relying on `NaN > 0`. So this list is empty for upload flows and
+// pure-upgrade flows alike.
 const downgradeControllers = computed<FirmwareControllerView[]>(() => {
   const t = props.target;
   if (t === null) return [];

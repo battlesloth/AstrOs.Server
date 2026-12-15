@@ -3,11 +3,12 @@ import AstrosFirmwareControllerRow from './AstrosFirmwareControllerRow.vue';
 import { Location } from '@/enums';
 import type { FirmwareControllerView } from '@/types/firmware';
 
+// Boards report their version without the `v` that release tags carry.
 const body: FirmwareControllerView = {
   id: Location.BODY,
   label: 'Body',
   glyph: 'B',
-  current: 'v1.3.0',
+  current: '1.3.0',
   status: 'up',
   isMaster: true,
 };
@@ -15,7 +16,7 @@ const core: FirmwareControllerView = {
   id: Location.CORE,
   label: 'Core',
   glyph: 'C',
-  current: 'v1.4.0',
+  current: '1.4.0',
   status: 'up',
   isMaster: false,
 };
@@ -23,7 +24,7 @@ const domeOffline: FirmwareControllerView = {
   id: Location.DOME,
   label: 'Dome',
   glyph: 'D',
-  current: 'v1.4.0',
+  current: '1.4.0',
   status: 'down',
   isMaster: false,
 };
@@ -52,14 +53,8 @@ export const SelectModePadawanUpgrade: Story = {
   args: { controller: core, target: 'v1.4.2', mode: 'select', selected: false },
 };
 
-// Boards report their version without the `v` that release tags carry.
 export const SelectModeUpToDate: Story = {
-  args: {
-    controller: { ...core, current: '1.4.0' },
-    target: 'v1.4.0',
-    mode: 'select',
-    selected: false,
-  },
+  args: { controller: core, target: 'v1.4.0', mode: 'select', selected: false },
 };
 
 export const SelectModeNoTarget: Story = {

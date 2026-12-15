@@ -69,10 +69,12 @@ describe('AstrosFirmwareVersionDelta', () => {
 
   it('renders current → local-build for the upload target, never up to date or a downgrade', () => {
     const w = render('1.3.0-RC.1', 'local-build');
+    expect(w.find('.astros-firmware-version-delta__current').text()).toBe('1.3.0-RC.1');
     expect(w.text()).toContain('→');
     expect(w.find('.astros-firmware-version-delta__target').text()).toBe('local-build');
     expect(w.text()).not.toContain('up to date');
     expect(w.text()).not.toContain('DOWNGRADE');
+    expect(w.classes()).not.toContain('is-downgrade');
   });
 
   it('renders a from → to arrow on upgrade with no downgrade pill', () => {

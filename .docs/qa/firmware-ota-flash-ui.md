@@ -19,14 +19,15 @@ Bench as in Preconditions: Body (master) and Core ("Ashoka") synced and on the r
 
 1. Stop and restart the server (clean state).
 2. Log in and navigate to `/firmware`.
-3. **Pass:** the page chrome renders: the "Firmware" header and the "Push firmware…" subtitle.
-4. **Pass:** the SourceStrip shows the GitHub/Upload toggle and "No release selected".
-5. **Pass:** the Topology card and the Controllers panel render below it.
-6. **Pass:** the Controllers panel lists Body, Core and Dome. Body and Core show the fleet's version bare, with no `v` (on today's bench, `1.3.0-RC.1`), a green (online) dot and no pill. Dome shows `—` with the "Offline" pill.
-7. **Pass:** no row says "up to date", shows an arrow (→) or shows the "Up to date" pill.
-8. **Pass:** the action bar reads "Pick a source", and "Flash firmware" is disabled.
-9. **Pass:** the DevTools console shows no warnings.
-10. **Fail:** a row reads "· up to date" before a release is picked (for example `1.3.0-RC.1 · up to date` or `— · up to date`), as before T-043.
+3. Wait until the releases have loaded (the release dropdown, at the right of the source strip, is enabled) and Body and Core show green dots.
+4. **Pass:** the page chrome renders: the "Firmware" header and the "Push firmware…" subtitle.
+5. **Pass:** the SourceStrip shows the GitHub/Upload toggle and "No release selected".
+6. **Pass:** the Topology card and the Controllers panel render below it.
+7. **Pass:** the Controllers panel lists Body, Core and Dome. Body and Core show the fleet's version bare, with no `v` (on today's bench, `1.3.0-RC.1`), a green (online) dot and no pill. Dome shows `—` with the "Offline" pill.
+8. **Pass:** no row says "up to date", shows an arrow (→) or shows the "Up to date" pill.
+9. **Pass:** the action bar reads "Pick a source", and "Flash firmware" is disabled.
+10. **Pass:** the DevTools console shows no warnings.
+11. **Fail:** a row reads "· up to date" before a release is picked (for example `1.3.0-RC.1 · up to date` or `— · up to date`), as before T-043.
 
 ### 2. Happy-path flash (select → confirm → flashing → done)
 
@@ -40,6 +41,7 @@ Bench as in Preconditions: Body (master) and Core ("Ashoka") synced and on the r
 - Modal lists source tag + target controllers with version deltas + power warning.
 - After confirm: phase transitions to `flashing`. Topology shows animated dashed lines on connected segments; StagesList appears below with `download` (or whichever stage the server first emits) as current.
 - ControllerRow on the right switches from checkbox mode to status pill ("Updating" for active, "Queued" otherwise).
+- Each row keeps its version delta beside the status pill. Once a controller reports the new version, its Done row reads `<new version> · up to date`; a same-release re-flash reads `<version> · up to date` beside Updating or Queued from the start. Neither is a defect.
 - WebSocket events `flashControllerUpdate` flow in as stages progress: `UPLOADING_TO_MASTER → SENDING → VERIFYING → REBOOTING → VERSION_CONFIRMED`.
 - On completion: phase → `done`. Result bar shows "✓ All N controller(s) updated" on green background. Done button.
 - Click Done → returns to `select` phase, panel resets, controllerStates cleared.
@@ -167,7 +169,7 @@ Bench as in Preconditions: Body (master) and Core ("Ashoka") synced and on the r
 Bench as in case 1: Body (master) and Core ("Ashoka") synced and on the release the fleet runs; no controller on Dome.
 
 1. Open `/firmware` with the GitHub source.
-2. In "Select release", pick the release the fleet runs (on today's bench, `v1.3.0-RC.1`).
+2. In the release dropdown at the right of the source strip (it shows — until a release is picked), pick the release the fleet runs (on today's bench, `v1.3.0-RC.1`).
 3. **Pass:** Body and Core each read `<the fleet's version> · up to date` (for example `1.3.0-RC.1 · up to date`), with no arrow (→) and no target version after it.
 4. **Pass:** Body and Core each show the "Up to date" pill on the right.
 5. **Pass:** Dome reads `— → <the picked release>` (for example `— → v1.3.0-RC.1`) with the "Offline" pill, and its checkbox is disabled.
@@ -180,10 +182,10 @@ Bench as in case 1: Body (master) and Core ("Ashoka") synced and on the release 
 
 Bench as in case 1, with Core rolled back to 1.2.2 for this case (the T-040 bench setup) and restored at the end. Needs the real fleet: steps 1 and 8 flash Core.
 
-1. Roll Core back: on `/firmware`, pick `v1.2.2`, turn on "Allow downgrades", tick Core and click "Flash firmware". In the modal, tick "I understand this will install OLDER firmware…" and click "Push firmware". Wait for the result bar, then click "Done".
+1. Stop anything playing first, as in `firmware-version-gating.md` case 15, step 1: on `/mobile`, hold **Stop All**, then hold **Clear Panic**. A queued looping playlist keeps sending runs, and on 1.2.2 those runs drive Core's Maestro channels to 500 µs and hold them, so don't run any script (a run messages every controller), or Test or servo-test Core, until step 9. Then roll Core back: on `/firmware`, pick `v1.2.2` in the release dropdown, turn on "Allow downgrades", tick Core and click "Flash firmware". In the modal, tick "I understand this will install OLDER firmware…" and click "Push firmware". Wait for the result bar, then click "Done".
 2. Reload `/firmware`, so no release is picked.
 3. **Pass:** Core reads `1.2.2` alone, with an amber (needs sync) dot: no "up to date", no arrow and no pill.
-4. In "Select release", pick the release the fleet runs (on today's bench, `v1.3.0-RC.1`).
+4. In the release dropdown at the right of the source strip (it shows — until a release is picked), pick the release the fleet runs (on today's bench, `v1.3.0-RC.1`).
 5. **Pass:** Core reads `1.2.2 → <the picked release>` (for example `1.2.2 → v1.3.0-RC.1`), with no "up to date" and no "Up to date" pill. Its checkbox is enabled.
 6. **Pass:** Body still reads `<the fleet's version> · up to date` with the "Up to date" pill.
 7. **Fail:** Core reads `1.2.2 · up to date`, before or after the release is picked, as before T-043.

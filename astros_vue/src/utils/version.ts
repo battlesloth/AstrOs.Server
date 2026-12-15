@@ -1,9 +1,9 @@
-// Semver tag comparison for the Firmware view's release picker, downgrade
-// guard and up-to-date check (`isSameVersion`). Differs from
-// `astros_api/src/utility/semver.ts` (compareVersions), which deliberately
-// ignores pre-release suffixes — the firmware-version gate there shouldn't
-// penalize dev builds. The view here MUST distinguish `v1.4.3-rc.1` from
-// `v1.4.3` so the dropdown can label pre-releases and the downgrade check is
+// Semver tag comparison for the Firmware view's downgrade guard (the store,
+// the confirm modal, the version delta and the row pill) and its up-to-date
+// check (`isSameVersion`). Differs from `astros_api/src/utility/semver.ts`
+// (compareVersions), which deliberately ignores pre-release suffixes — the
+// firmware-version gate there shouldn't penalize dev builds. The view here
+// MUST distinguish `v1.4.3-rc.1` from `v1.4.3` so the downgrade check is
 // correct.
 
 const VERSION_RE = /^v?(\d+)\.(\d+)\.(\d+)(?:-(.+))?$/;

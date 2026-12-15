@@ -11,8 +11,13 @@ export interface SelectModePillInput {
  * Order matters — an offline controller whose current happens to equal target must
  * render as offline (so the operator sees it can't participate), not upToDate.
  *
- * Returns null when the row should render no pill on the right (typical "upgrade
- * waiting to be selected" state).
+ * `upToDate` means the same version by `isSameVersion` (`1.3.0-RC.1` is on
+ * `v1.3.0-RC.1`). For a board that isn't offline, returns null, so the row
+ * shows no pill on the right, when:
+ * - no target is picked;
+ * - either version doesn't parse: an unknown board (`—`), a malformed version
+ *   or release tag, or the upload's `local-build` target;
+ * - an upgrade is waiting to be selected (current below the target).
  */
 export function selectModePillKind(input: SelectModePillInput): FirmwareStatusPillKind | null {
   const { controller, target } = input;

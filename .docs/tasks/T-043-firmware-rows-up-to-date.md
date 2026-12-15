@@ -106,6 +106,38 @@ QA and checks:
   - New QA case 14 (Verification's bench step 4): Core rolled back to 1.2.2 over OTA (the T-040 setup), bare `1.2.2` with no release picked, `1.2.2 → <the picked release>` with no "up to date" or pill once one is, then Core restored.
   - Stories: the delta's `UpToDate` and the row's `SelectModeUpToDate` use a bare current (`1.4.2`, `1.4.0`) against a `v` target, as boards report.
   - Comments: the `utils/version.ts` header names the up-to-date check; the delta's comment says "the delta" (it also renders in the confirm modal). `selectModePillKind`'s second parse stays, as the task puts the helper at both sites.
-  - PLAN.md Backlog group "From the T-043 review (2026-12-14)": the dev-vs-RC pre-release order (`compareTags('1.3.0-dev.4', 'v1.3.0-RC.1')` is `1`). Not yet in the tree: the checkout moved to `feature/T-042-firmware-upload-in-container` mid-pass, so it goes in once back on this branch.
-  - Checks rerun after the last code edit: format and lint exit 0, prettier check clean; firmware specs 69 pass, util spec 16, full run 2,179 pass and 1 todo; `npm run build` exit 0. `astros_vue/` is identical on the two branches' heads, so these hold for this branch.
+  - PLAN.md Backlog group "From the T-043 review (2026-12-14)": the dev-vs-RC pre-release order (`compareTags('1.3.0-dev.4', 'v1.3.0-RC.1')` is `1`), in `15cbf7ef`.
+  - Checks rerun after the last code edit: format and lint exit 0, prettier check clean; firmware specs 69 pass, util spec 16, full run 2,179 pass and 1 todo; `npm run build` exit 0.
+- [x] Pre-push review (2026-12-14), at `74b52326` (the task, the quick-fix commit `96591dfe`, and `origin/develop` merged). Nothing Critical. Fixed:
+  - `FirmwareControllerView.current`'s doc (`types/firmware.ts`) said a board reports `'v1.4.0'`. It now says: the version without a `v`, or `'—'` when unknown, which never parses; compare with `isSameVersion` or `compareTags`, never `===`.
+  - Row rendering specs (`AstrosFirmwareControllerRow.spec.ts`, real enUS): a board on the `v`-prefixed target (suffix, no arrow, `Up to date`, enabled); no target (`1.2.2` alone, empty right column); `local-build` (target span, no pill, enabled); a bare-version downgrade (`is-downgrade`, `Downgrade` pill, disabled); progress mode `done` on the target (suffix, right column exactly `Done`, no checkbox). The status dot's `aria-label` per status: `Body: online`, `Body: offline`, `Body: needs sync`.
+  - The confirm modal's mixed lines (on the target, an upgrade, a downgrade); the delta's `local-build` spec checks the current span and no `is-downgrade`; the pill's real upload cases (`1.3.0-RC.1` and `9.9.9` against `local-build`); `AstrosScriptRow`'s no-repair case has no `tooltip-left`; the store projects an unreported version as `'—'`, which `isSameVersion` never matches.
+  - QA plan: case 14 step 1 opens with `firmware-version-gating.md` case 15 step 1's precaution (Stop All, Clear Panic; no script run, which messages every controller, and no Test or servo test on Core until step 9, as a queued run on 1.2.2 drives Core's Maestro channels to 500 µs and holds them). The release dropdown is named by place (its "Select release" label is screen-reader only). Case 1 waits for the releases and green dots. Case 2 says a progress row reads `· up to date` once its controller is on the release.
+  - Comments: the `version.ts` header names the downgrade guard's users and the up-to-date check, not the release picker (that uses GitHub's `prerelease` flag); `selectModePillKind`'s JSDoc lists every null case; the delta's NaN comment; one line each at the store's `'—'` placeholder and `'local-build'` sentinel (comments only; the Contract pins the computeds' behaviour, not their comments).
+  - Stories: the board fixtures drop the `v` (the delta's `NoTarget`, `Upgrade` and `Downgrade`; the row, panel and modal fixtures), each story still showing what its name says. Spec fixtures keep theirs.
+  - Backlog (PLAN.md, "From the T-043 review"): the dev-vs-RC entry extended (semver §11.4.2's ASCII order, treat same-core dev and RC as unknown, `version_gen.py` and a dirty tree); a below-minimum board reading `Up to date`; a stale `Up to date` after the WebSocket drops; no downgrade check in upload mode; a non-semver tag disabling the guard; a same-version re-flash confirmed early; one `isNewerVersion` helper for the four downgrade sites.
+  - Mutations, each over the firmware, script-row, store and util specs (252), each file restored byte-identical (`cmp` and an unchanged `git diff` hash):
+
+    | Mutation | Specs that failed |
+    | --- | --- |
+    | Row: pill `v-if="pillKind && pillKind !== 'upToDate'"` | 1: the `v`-prefix row spec |
+    | Row: `:target="null"` to the delta | 4: the row specs with a target |
+    | Row: the select-mode pill's `v-if` set to `true` | 1: the progress-mode spec |
+    | Row: `'needs_synced'` key mapping changed | 1: `Body: needs sync` |
+    | enUS: `"{label} is {status}"` back | 3: all three status-dot specs |
+    | Modal: `:current="selectedControllers[0]!.current"` | 1: the mixed-lines spec |
+    | Delta: the target in the current slot | 8, the `local-build` spec among them |
+    | Delta: NaN counted as a downgrade | 3, the `local-build` spec among them |
+    | Pill: NaN counted as a downgrade (`!(cmp <= 0)`) | 5, the new upload spec among them |
+    | Script row: `'tooltip-left': true` | 1: the no-repair spec |
+    | Store: placeholder `'0.0.0'` | 1: the placeholder spec |
+
+  - Checks after the last code edit: format (rewrapped the new row spec) and lint exit 0, prettier check clean; full run 100 files, 2,190 pass, 1 todo; `npm run build` exit 0.
+- [x] Per-commit review of the fix pass (2026-12-14). Nothing Critical; fixed:
+  - Important: `selectModePillKind`'s JSDoc missed a null case. It now says the list holds for a board that isn't offline, and that null covers either version not parsing (`—`, a malformed version or release tag, `local-build`).
+  - The confirm modal's `downgradeControllers` comment said NaN "safely falls through (`NaN > 0` is false)" beside an explicit `!Number.isNaN` guard; reworded as the delta's was.
+  - The `v`-prefix and `local-build` row specs now check the current-version span. The mutation `:current="target ?? controller.current"` (the row shows `v1.3.0-RC.1 · up to date`) failed only the downgrade spec before; it fails 3 now. The row was restored byte-identical.
+  - QA: case 2's re-flash row reads `· up to date` beside Updating or Queued; case 14's precaution forbids any script run, since a run messages every controller.
+  - `PLAN.md`: the upload-mode entry cites `stores/firmware.ts:164`, where the `'local-build'` target is.
+  - Left as is: the store placeholder spec's `isSameVersion` line tests the util, not the store; the `toBe('—')` beside it catches the mutation.
 - [ ] Bench, at the RC.2 regression (Verification).
