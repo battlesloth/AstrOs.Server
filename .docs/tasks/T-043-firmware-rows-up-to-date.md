@@ -140,4 +140,14 @@ QA and checks:
   - QA: case 2's re-flash row reads `· up to date` beside Updating or Queued; case 14's precaution forbids any script run, since a run messages every controller.
   - `PLAN.md`: the upload-mode entry cites `stores/firmware.ts:164`, where the `'local-build'` target is.
   - Left as is: the store placeholder spec's `isSameVersion` line tests the util, not the store; the `toBe('—')` beside it catches the mutation.
+- [x] QA walk with Jeff (2026-12-14 to 2026-12-15): `firmware-ota-flash-ui.md` cases 1, 13 and 14 and `scripts-page.md` case 11, all pass.
+  - **Setup:**
+    - The container `astros-t043`: the RC.1 image (`astros-server-dev:1.3.0-dev.1`) with this branch's Vue build (`astros_vue/dist` at `0ae066f7`) mounted over nginx's html.
+    - A fresh copy of the RC.1 bench data; ports on 127.0.0.1; `--device /dev/ttyUSB0:/dev/ttyS0 --group-add keep-groups`.
+    - Both boards started on 1.3.0-RC.1.
+  - **Case 14's two flashes of Core (Ashoka) went through the server:**
+    - Down to v1.2.2, with Allow downgrades and the ack. The padawan console showed `handleBegin accepted … totalSize=1275072` on `ota_1`, all 9,962 chunks acked with no NAKs, `1275072 bytes verified`, `App version: 1.2.2` and `OTA rollback cancelled`. The API then reported Core on `1.2.2` with `firmwareCompatible:false`.
+    - Back to v1.3.0-RC.1: `totalSize=1293088` on `ota_0`, `1293088 bytes verified`, `App version: 1.3.0-RC.1` and rollback cancelled. The orchestrator logged `VERSION_CONFIRMED … 1.3.0-RC.1`, and Core reported up, synced and compatible. Step 9 was checked after the restore.
+  - **Case 11:** from 1024 px to about 1060 px, with three scripts that need repair in the list (`T-004 QA`, `RC VS 11 timing`, `RC VS 8 table full`), there is no horizontal scrollbar. Their disabled Run's tooltip opens to the left, shown in full.
+  - **Found on the way:** a half-screen laptop window switches the app to `/mobile`. That became T-045 for RC.2 (Jeff, 2026-12-15).
 - [ ] Bench, at the RC.2 regression (Verification).
