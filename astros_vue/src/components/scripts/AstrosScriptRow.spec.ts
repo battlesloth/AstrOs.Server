@@ -56,6 +56,9 @@ describe('AstrosScriptRow: needs repair', () => {
     // data-tip only on an element with the tooltip class.
     const tooltip = wrapper.get('[data-testid="script-run-tooltip"]');
     expect(tooltip.classes()).toContain('tooltip');
+    // Left of the button: centred above it, the bubble ran past the list's
+    // right edge and gave the Scripts list a horizontal scrollbar.
+    expect(tooltip.classes()).toContain('tooltip-left');
     expect(tooltip.attributes('data-tip')).toBe(HINT);
   });
 

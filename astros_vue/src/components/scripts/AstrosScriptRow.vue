@@ -131,11 +131,12 @@ function getUploadStatus(location: Location): { class: string; text: string } {
         </button>
         <!-- A disabled DaisyUI button takes no pointer events, so its own title never shows on
              hover: the wrapper's tooltip does, as in AstrosWriteButton. The button keeps the
-             hint as its title too (the T-038 Contract), for screen readers. -->
+             hint as its title too (the T-038 Contract), for screen readers. tooltip-left: centred
+             above, the bubble's hidden box ran past the list's right edge and widened it. -->
         <span
           data-testid="script-run-tooltip"
           class="inline-flex"
-          :class="{ tooltip: props.script.needsRepair }"
+          :class="{ tooltip: props.script.needsRepair, 'tooltip-left': props.script.needsRepair }"
           :data-tip="props.script.needsRepair ? $t('scripts.needs_repair_hint') : undefined"
         >
           <button
