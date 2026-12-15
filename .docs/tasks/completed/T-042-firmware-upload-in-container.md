@@ -1,6 +1,6 @@
 # T-042: Make firmware upload work in the container
 
-<!-- File: .docs/tasks/T-042-firmware-upload-in-container.md. Branch: feature/T-042-firmware-upload-in-container.
+<!-- File: .docs/tasks/completed/T-042-firmware-upload-in-container.md (completed 2026-12-14; PR #169). Branch: feature/T-042-firmware-upload-in-container.
      PR title: "T-042: Make firmware upload work in the container". -->
 
 ## Context

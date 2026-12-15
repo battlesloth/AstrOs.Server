@@ -1,6 +1,6 @@
 # T-039: Answer 401, not a crash, when a login names an unknown user
 
-<!-- File: .docs/tasks/T-039-login-unknown-user-crash.md. Branch: feature/T-039-login-unknown-user-crash.
+<!-- File: .docs/tasks/completed/T-039-login-unknown-user-crash.md (completed 2026-12-14; PR #167). Branch: feature/T-039-login-unknown-user-crash.
      PR title: "T-039: Answer 401, not a crash, when a login names an unknown user". -->
 
 ## Context

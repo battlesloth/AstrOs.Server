@@ -1,6 +1,6 @@
 # T-040: Refuse runs and commands while a controller reports firmware below the minimum
 
-<!-- File: .docs/tasks/T-040-gate-commands-below-firmware-minimum.md. Branch: feature/T-040-gate-commands-below-firmware-minimum.
+<!-- File: .docs/tasks/completed/T-040-gate-commands-below-firmware-minimum.md (completed 2026-12-14; PR #168). Branch: feature/T-040-gate-commands-below-firmware-minimum.
      PR title: "T-040: Refuse runs and commands while a controller reports firmware below the minimum". -->
 
 ## Context
