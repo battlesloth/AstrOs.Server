@@ -75,7 +75,7 @@ Manual bench plan for the Finalizing state and 90 s `finalizeTimer` introduced b
 - Step 3: The master row shows "Updating" with the Reboot stage (see the note above); `GET /api/firmware/flash` shows `FINALIZING`.
 - Step 4: The console shows the crash image's `abort() was called`, then the bootloader loading the other OTA slot (`Loaded app from partition at offset …`) on the old version, and `Master OTA rollback cancelled — running image is now valid`. The API logs `flash heartbeat: master POLL_ACK firmwareVersion=<old> does not match expected <new> … ignoring` every ~4 s; mismatched heartbeats don't resolve the window.
 - Step 5: At 90 s after the master entered Finalizing, the API logs `finalizeTimer expired after 90000ms`, and the server sends `flashControllerResult` FAILED `error: "post_reboot_timeout"`, then `flashJobDone`. The master row's pill flips to **red "Failed"** (the pill shows only "Failed"), and the result bar reads "⚠ Body failed during Reboot". The page's error region (red, above the topology and the controllers panel) reads "Flash failed: Master controller did not report a matching firmware version within 90 seconds. The flash may have failed; verify the controller and retry.", with a Dismiss button.
-- `flashJobDone` and `lockStateChanged { locked: false }` arrive. Master is still functional on the old image.
+- `lockStateChanged { locked: false }` follows at once (the timeout path releases the lock in `completePendingResolution`, with no 15 s rebootTimer). Master is still functional on the old image.
 - `GET /api/firmware/flash` returns `null`.
 
 ### S4 — Cancel during Finalizing

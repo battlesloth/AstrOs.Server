@@ -41,6 +41,11 @@ When a flash ends with a controller FAILED, the Firmware page says only "⚠ Bod
    - S3's expected result: the region shows the `post_reboot_timeout` copy.
    - The Finalizing steps stay as decision 3 (issue 38) leaves them.
 
+**Amended by Jeff at the pre-push review (2026-12-15).** Step 1's "known reason" and its guard change:
+
+- **Raw unless server-written.** Only a reason the orchestrator itself writes onto a FAILED row (`post_reboot_timeout`, the new `FAILED_ROW_REASONS` in `types/firmware.ts`) gets its copy. Every other row error shows raw as the detail under `internal_server_error`. The firmware's padawan errors `hash_mismatch` and `begin_rejected` share streamer codes' names, but those codes' copy blames the master's serial transfer (e.g. "Check that the master has free SD card space").
+- **The job's reason wins.** The scan's reason replaces an earlier mid-job warning (e.g. `protocol_violation` from a malformed frame), as `applyJobFailed` already does, and the replaced one goes to `console.warn`. The warning stays only when no FAILED row has a usable reason. Step 3's "an existing `flashError` isn't overwritten" is inverted on purpose.
+
 ## Acceptance criteria
 
 - [ ] A flash that ends with the master FAILED `post_reboot_timeout` shows the 90-second message in the page's error region.
@@ -55,7 +60,7 @@ When a flash ends with a controller FAILED, the Firmware page says only "⚠ Bod
 
 ## Out of scope
 
-- **The reason on the row's pill,** and a reason per controller when several fail. The region shows one reason: the first known, else the first raw one.
+- **The reason on the row's pill,** and a reason per controller when several fail. The region shows one reason: `post_reboot_timeout`, else the first raw one (amended 2026-12-15, above); the console gets every FAILED row.
 - **Friendly copy for firmware error names** (`ESP_FAIL`, `ESP_ERR_…`). That's new copy for Jeff to word.
 - **The "Finalizing…" pill and phase-C S5** (regression issue 38, its own decision).
 - **A Cancel button** (regression issue 36, Backlog).
@@ -87,15 +92,15 @@ Test-first (`astros_vue/`). Baseline before any change: `npx vitest run src/view
   - new: "shows an unknown reason raw after a FAILED row when the job ends", the same with `ESP_FAIL`: title `Flash failed:`, detail exactly `ESP_FAIL`.
   - RED: the inverted spec and the `post_reboot_timeout` spec failed at `region.exists()` (`expected false to be true`). The `ESP_FAIL` view spec passed once the store was fixed (a `detail` met the old rule); run against `HEAD`'s store it failed the same way (`expected false to be true`), and the fixed store was restored byte-identical (`cmp`).
 - [x] Comments swept: the two in `FirmwareView.vue` and the store's scan comment above; in `types/firmware.ts`, the `post_reboot_timeout` entry said "the operator's per-row error renders" its copy (the page's error region does; the pill says only "Failed"), and the `FLASH_ERROR_REASONS` header now names a FAILED row's `error` at `flashJobDone` as a third path onto the envelope. Comments only: the tuple's values are unchanged.
-- [x] Mutations, each over `src/views` and `src/stores` (514 specs), each file restored byte-identical (`cmp` and an unchanged `git diff` hash):
+- [x] Mutations, each over `src/views` and `src/stores` (514 specs; M7 and M8, added at the per-commit review, over 516), each file restored byte-identical (`cmp` and an unchanged `git diff` hash). The pre-push review corrected M2's and M5's counts, which predated the blank and first-of-two specs:
 
   | Mutation | Specs that failed |
   | --- | --- |
   | M1 View: the old failed-phase rule back (`failedControllers.value.length === 0 \|\| flashError.value.detail != null`) | 2: the inverted spec and the `post_reboot_timeout` view spec |
-  | M2 Store: the unknown-reason fallback dropped | 3: the store's `ESP_FAIL` and empty-error specs, the `ESP_FAIL` view spec |
+  | M2 Store: the unknown-reason fallback dropped | 5: the store's `ESP_FAIL` spec, both blank-error cases and the first-of-two spec, the `ESP_FAIL` view spec |
   | M3 Store: the fallback outside the `flashError === null` guard (a later unknown reason overwrites) | 1: keep-existing with `ESP_FAIL` |
   | M4 Store: only the first error counts (an earlier unknown beats a known) | 1: known over an earlier unknown |
-  | M5 Store: the non-empty check dropped | 1: the empty-error spec |
+  | M5 Store: the non-empty check dropped | 2: both blank-error cases |
   | M6 Store: the `flashError === null` guard dropped | 2: both keep-existing cases |
   | M7 Store: the last raw error instead of the first (per-commit review) | 1: the first of two unknown errors |
   | M8 Store: `.trim()` dropped from the blank check (per-commit review) | 1: the whitespace-only case |
@@ -112,4 +117,35 @@ QA and checks:
   - Wording: the two new view specs said "beside a FAILED row" (the region renders above the panel); this checklist said S3's region is "under" the result bar.
   - QA S5 step 4: with S3's image, both tabs also show the error region; the step now says so.
   - To the `PLAN.md` Backlog ("From the T-044 review"): the reason of a FAILED entry still keyed by MAC never reaches the page; the lock-release recovery replaces the scan's reason with `protocol_violation`.
+- [x] Pre-push review (`/pr-review-toolkit:review-pr`, 5 agents, 2026-12-15). Nothing Critical. Jeff decided the two design findings (the amendment under Task). Fixed:
+  - **Store scan** (`stores/firmware.ts`): matches `FAILED_ROW_REASONS`, not the full reason list; no `flashError === null` guard; one `[firmwareStore]` `console.warn` per failed job listing every FAILED row (`slot="error"`, and entries still keyed by MAC as `mac="error" (unmapped MAC)`, which are logged but not scanned), what it shows, and the warning it replaced, or "flashError unchanged: no slot has a FAILED row with a usable reason". The comment now says the scan order is the job snapshot's controller order, then slots first mapped later (not arrival order), and why firmware names show raw.
+  - **View** (`FirmwareView.vue`): the region is hidden during a lock conflict, like the source strip and grid, so a tab that doesn't own the job shows only the lock notice during the 15 s window; the reason shows once the lock releases. The comment now says the result bar names the stage only for one controller.
+  - **Specs, store:** a padawan's `hash_mismatch` and `begin_rejected` show raw (`it.each`); the keep-existing `it.each` is inverted (a row's `ESP_FAIL` or `post_reboot_timeout` replaces `protocol_violation`, and the warning names it); a warning is kept when the only row error is blank; `flashError` stays null with only blank errors or only a MAC-keyed FAILED entry, and the console says so; a FAILED row from a late-join snapshot supplies the reason; a FAILED row with no `error` doesn't throw; a second failed job shows its own reason. The older `post_reboot_timeout` spec now checks the whole envelope (no detail).
+  - **Specs, view:** a pre-streamer abort (`release_not_found`, no FAILED rows) shows its copy; a cancel driven through the store shows its detail and abort reason (acceptance criterion 3); the lock-conflict gate; and, from the per-commit review of this pass, the operator who owns the job still sees the region (a mid-flash warning, then the job's reason) while the lock is held. One spec renamed to what it checks; the helper's comment says it calls the store's `apply*` actions (the WS composable is mocked).
+  - **Comments and docs:** the `types/firmware.ts` header (copy vs detail; a fourth source, `completePendingResolution`'s `post_reboot_timeout`; `internal_server_error` is also the server's generic 500 body; the completed-plan path); `FlashErrorEnvelope`'s `detail` and `currentJobId` JSDoc; the flash-UI QA case 4 gains the error region, and its title and "`flashJobFailed` arrives" line now match a padawan's `data_retry_exceeded` ending with `flashJobDone`; `useWebsocket`'s comment on who replaces `flashError` now names `applyJobDone`; the header no longer says the select-phase banner always shows the reason's copy (`job_already_running_with_id`); phase-C S3's lock release follows at once (no 15 s window on the timeout path).
+  - Mutations over `src/views` and `src/stores` (527 specs; N8, N9 and the M2 rerun over 528), each file restored byte-identical (`cmp` and an unchanged `git diff` hash):
+
+    | Mutation | Specs that failed |
+    | --- | --- |
+    | N1 The scan matches `KNOWN_FLASH_ERROR_REASONS` again | 2: padawan `hash_mismatch` and `begin_rejected` |
+    | N2 The old guard back (an earlier `flashError` is kept) | 2: both replace-the-warning cases |
+    | N3 The region not gated on `lockConflict` | 1: the lock-conflict view spec |
+    | N4 The raw fallback without its `firstRaw` check (a blank detail) | 4: keep-the-warning, both no-usable-reason cases, the missing-`error` spec |
+    | N5 A snapshot FAILED row loses its `error` | 1: the late-join spec |
+    | N6 The `typeof` guard dropped | 1: the missing-`error` spec |
+    | N7 No `console.warn` | 4: both replace-the-warning cases, both no-usable-reason cases |
+    | N8 The region gated on the lock itself, not the conflict | 1: the job-owner spec |
+    | N9 MAC-keyed FAILED entries left out of the log | 1: the MAC-keyed no-usable-reason case |
+    | M1 View: the old failed-phase rule back | 2 (as before) |
+    | M2 Store: the raw fallback dropped | 11 |
+    | M4 Store: only the first error counts | 1: `post_reboot_timeout` over an earlier raw error |
+    | M5 Store: the non-blank check dropped | 4: both blank-error cases, keep-the-warning, only-blank-errors |
+    | M7 Store: the last raw error instead of the first | 1: the first of two unknown errors |
+    | M8 Store: `.trim()` dropped | 2: the whitespace-only case, only-blank-errors |
+
+    M3 and M6 tested the removed guard; N2 replaces them.
+  - Deferred to the `PLAN.md` Backlog ("From the T-044 review"): one slot for warning and reason; no region when no row has a usable reason; a raw firmware error under `internal_server_error`; an `isFlashErrorReason` guard; blank details through the single writer; `ControllerFlashState.error`'s shapes and English breadcrumbs; the malformed-`flashJobDone` catch; a refresh in the 15 s window; and three server-side items (no FAILED row's reason is logged except the FW_PROGRESS preview's, a `FW_DEPLOY_DONE` that stalls the job, a lost terminal event shown as success). The MAC-keyed item's wording now covers a second tab.
+  - Checks after the fix pass (`astros_vue/`): `npm run format` (it reformatted two files) and `npm run lint` exit 0; `npx prettier --check --experimental-cli "src/**"`: "All matched files use Prettier code style!"; `npm run build`: exit 0 with the usual DaisyUI CSS warning; `npx vitest run src/views src/stores`: 21 files, 527 pass; the full `npx vitest run`: 100 files, 2,187 pass, 1 todo.
+  - Per-commit review of this pass (2026-12-15). Nothing Critical. Important, fixed: nothing tested that the operator who owns the job still sees the region while the lock is held (gating on the lock itself passed every spec); the job-owner spec and N8 above. Minor, fixed: the log left out MAC-keyed FAILED entries while claiming every row (N9); the log's `[firmwareStore]` prefix; the stale `useWebsocket` comment; the scan-order comment; the server-logging wording in the Backlog note above; QA case 4's title and `flashJobFailed` line; the header's select-phase banner claim. Left as is: specs outside the scan's describe print the new warning to stderr.
+  - Checks after the review fixes: `npm run format` and `npm run lint` exit 0; the prettier check passes; `npm run build` exit 0 (the DaisyUI CSS warning); `npx vitest run src/views src/stores`: 21 files, 528 pass; the full run: 100 files, 2,188 pass, 1 todo.
 - [ ] Bench, at the RC.2 regression (Verification).

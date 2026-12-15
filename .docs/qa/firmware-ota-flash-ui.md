@@ -54,7 +54,7 @@ Manual operator-flow QA for the `/firmware` view shipped across phase D (PRs d.1
 - Inline error banner appears above the action bar with the localized error copy.
 - Banner has "Try again" and "Dismiss" buttons. Try again is disabled until the underlying issue is fixed (e.g., source still missing); Dismiss clears the banner.
 
-### 4. Failure path — mid-flash WS `flashJobFailed`
+### 4. Failure path — a padawan fails mid-flash
 
 **Steps:**
 1. Pick a release with a real download.
@@ -63,9 +63,10 @@ Manual operator-flow QA for the `/firmware` view shipped across phase D (PRs d.1
 
 **Expected:**
 - WS emits `flashControllerUpdate` with stage `FAILED` for the affected controller.
-- Eventually `flashJobFailed` arrives.
+- The master abandons the transfer to Core (`data_retry_exceeded`) and carries on, so the job ends with `flashJobDone`, not `flashJobFailed`.
 - Phase → `failed`. Result bar shows "⚠ Core failed during transfer" (or matching stage) on red background.
 - The failed controller's row shows the red `!` glyph on the topology, red status pill on the panel.
+- The page's error region (red, above the topology and the controllers panel) reads "Flash failed:" and the failed controller's raw error, e.g. "Flash failed: data_retry_exceeded", with a Dismiss button. (A job that ends with `flashJobFailed` instead shows the server's detail, else the reason's copy.)
 - Click Done → resetToSelect clears terminal state.
 
 ### 5. Late-join — open page during another operator's flash

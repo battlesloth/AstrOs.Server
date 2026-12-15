@@ -53,22 +53,28 @@ const flashStreamSuspended = computed(
 );
 
 // The page's error region says why a flash failed (or warned); the
-// panel's result bar says only who failed and in which stage. The
-// panel's `flash_error_banner` owns phase==='select' (HTTP POST failures
-// before the job lifecycle owns phase); this region shows whenever
-// flashError is set in the flashing, failed or done phase. Its sources
+// panel's result bar says only who failed (and, for one controller, in
+// which stage). The panel's `flash_error_banner` owns phase==='select'
+// (HTTP POST failures before the job lifecycle owns phase); this region
+// shows whenever flashError is set in the flashing, failed or done
+// phase, unless a lock conflict hides the working UI. Its sources
 // include useWebsocket's mid-stream catch blocks, applyJobFailed (a
 // cancel, a transfer error, a pre-streamer abort) and applyJobDone's
-// scan of the FAILED rows (the first known reason, e.g.
-// post_reboot_timeout, else the first raw error as the detail, e.g.
-// "ESP_FAIL"). It shows the detail when there is one, else the reason's
-// firmware_view.flash_errors copy.
+// scan of the FAILED rows (post_reboot_timeout with its copy, else the
+// first raw error as the detail, e.g. "ESP_FAIL"). It shows the detail
+// when there is one, else the reason's firmware_view.flash_errors copy.
 const flashErrorDetail = computed(() => {
   if (flashError.value === null) return null;
   return flashError.value.detail ?? t(`firmware_view.flash_errors.${flashError.value.reason}`);
 });
 const showFlashErrorRegion = computed(() => {
   if (flashError.value === null) return false;
+  // Another operator's job (or ours after a refresh, since ownJobId isn't
+  // persisted) holds the lock: the lock-conflict notice stands alone, as
+  // the source strip and grid do. The reason stays in flashError and shows
+  // once the lock is released. lockConflict is defined below; this getter
+  // only runs at render.
+  if (lockConflict.value) return false;
   if (phase.value === 'flashing') return true;
   // In 'failed' phase, show the reason whenever there is one: the result
   // bar ("⚠ Body failed during Reboot") never says why.
