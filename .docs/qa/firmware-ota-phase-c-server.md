@@ -14,7 +14,7 @@ Manual bench plan for the Finalizing state and 90 s `finalizeTimer` introduced b
   ```bash
   TOKEN=$(curl -s -X POST http://localhost:3000/api/login \
     -H 'Content-Type: application/json' \
-    -d '{"username":"<op>","password":"<pw>"}' | jq -r .token)
+    -d '{"username":"admin","password":"<pw>"}' | jq -r .token)
   ```
 - WebSocket inspector connected to `ws://localhost:5000`. Browser devtools console works (`new WebSocket('ws://localhost:5000')`, attach `onmessage` printing `JSON.parse(e.data)`), or use `wscat`.
 - Devtools Network and Console tabs open for HTTP + WS observation.
