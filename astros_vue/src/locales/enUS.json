@@ -89,7 +89,7 @@
       "master_pill": "Master",
       "downgrade_pill": "DOWNGRADE",
       "up_to_date_suffix": "· up to date",
-      "status_dot_aria": "{label} is {status}",
+      "status_dot_aria": "{label}: {status}",
       "status_up": "online",
       "status_down": "offline",
       "status_needs_synced": "needs sync",
@@ -243,7 +243,7 @@
       "cancel_button": "Cancel",
       "module_types": {
         "generic": "Generic",
-        "hcr": "Humnan Cyborg Relations",
+        "hcr": "Human Cyborg Relations",
         "kangaroo": "Kangaroo X2",
         "maestro": "Maestro",
         "pwm_board": "PWM Board"
@@ -416,7 +416,7 @@
   "i2c": {
     "address": "Address",
     "generic": "Generic I2C",
-    "hcr": "Humnan Cyborg Relations",
+    "hcr": "Human Cyborg Relations",
     "pwm_board": "PCA9685 PWM Board"
   },
   "servo": {
@@ -459,7 +459,7 @@
     "module_types": {
       "generic": "Generic Serial",
       "kangaroo": "Kangaroo X2",
-      "hcr": "Humnan Cyborg Relations",
+      "hcr": "Human Cyborg Relations",
       "maestro": "Pololu Maestro"
     }
   },

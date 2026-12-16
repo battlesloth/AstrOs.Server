@@ -3,11 +3,12 @@ import AstrosFirmwareConfirmModal from './AstrosFirmwareConfirmModal.vue';
 import { Location } from '@/enums';
 import type { FirmwareControllerView } from '@/types/firmware';
 
+// Boards report their version without the `v` that release tags carry.
 const body: FirmwareControllerView = {
   id: Location.BODY,
   label: 'Body',
   glyph: 'B',
-  current: 'v1.3.0',
+  current: '1.3.0',
   status: 'up',
   isMaster: true,
 };
@@ -15,7 +16,7 @@ const core: FirmwareControllerView = {
   id: Location.CORE,
   label: 'Core',
   glyph: 'C',
-  current: 'v1.4.0',
+  current: '1.4.0',
   status: 'up',
   isMaster: false,
 };

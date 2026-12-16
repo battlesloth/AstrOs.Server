@@ -63,6 +63,67 @@ function mountModal(props: Record<string, unknown>) {
   });
 }
 
+describe('AstrosFirmwareConfirmModal per-controller lines', () => {
+  // Mounts the real AstrosFirmwareVersionDelta (the ack-region specs below
+  // stub it) so each line's rendering is what the operator sees.
+  function mountWithDelta(props: Record<string, unknown>) {
+    return mount(AstrosFirmwareConfirmModal, {
+      props: { open: true, sourceMode: 'github', ...props } as never,
+      global: {
+        plugins: [createTestI18n()],
+        stubs: {
+          AstrosFirmwareButton: { template: '<button><slot /></button>' },
+        },
+      },
+    });
+  }
+
+  it('renders no arrow for a board already on the v-prefixed target', () => {
+    const wrapper = mountWithDelta({
+      target: 'v1.3.0-RC.1',
+      selectedControllers: [{ ...upgradeBody, current: '1.3.0-RC.1' }],
+    });
+    const line = wrapper.find('.astros-firmware-confirm-modal__controller-row');
+    expect(line.find('.astros-firmware-version-delta__current').text()).toBe('1.3.0-RC.1');
+    expect(line.text()).toContain('up to date');
+    expect(line.text()).not.toContain('→');
+  });
+
+  it('renders current → target for a board below the target', () => {
+    const wrapper = mountWithDelta({
+      target: 'v1.3.0-RC.1',
+      selectedControllers: [{ ...upgradeBody, current: '1.2.2' }],
+    });
+    const line = wrapper.find('.astros-firmware-confirm-modal__controller-row');
+    expect(line.find('.astros-firmware-version-delta__current').text()).toBe('1.2.2');
+    expect(line.find('.astros-firmware-version-delta__target').text()).toBe('v1.3.0-RC.1');
+    expect(line.text()).toContain('→');
+    expect(line.text()).not.toContain('up to date');
+  });
+
+  it('renders each line from its own controller: up to date, upgrade, downgrade', () => {
+    const wrapper = mountWithDelta({
+      target: 'v1.3.0-RC.1',
+      selectedControllers: [
+        { ...upgradeBody, current: '1.3.0-RC.1' },
+        { ...downgradeCore, current: '1.2.2' },
+        { ...downgradeCore, id: 'dome', label: 'Dome', glyph: 'D', current: '1.4.0' },
+      ],
+    });
+    const [onTarget, upgrade, downgrade] = wrapper.findAll(
+      '.astros-firmware-confirm-modal__controller-row',
+    );
+    expect(onTarget!.find('.astros-firmware-version-delta__suffix').exists()).toBe(true);
+    expect(onTarget!.find('.astros-firmware-version-delta__arrow').exists()).toBe(false);
+    expect(upgrade!.find('.astros-firmware-version-delta__current').text()).toBe('1.2.2');
+    expect(upgrade!.find('.astros-firmware-version-delta__arrow').exists()).toBe(true);
+    expect(upgrade!.find('.astros-firmware-version-delta').classes()).not.toContain('is-downgrade');
+    expect(downgrade!.find('.astros-firmware-version-delta__current').text()).toBe('1.4.0');
+    expect(downgrade!.find('.astros-firmware-version-delta').classes()).toContain('is-downgrade');
+    expect(downgrade!.find('.astros-firmware-version-delta__pill').exists()).toBe(true);
+  });
+});
+
 describe('AstrosFirmwareConfirmModal downgrade ack region', () => {
   it('does NOT render the ack region on pure-upgrade selection', () => {
     const wrapper = mountModal({

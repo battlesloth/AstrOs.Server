@@ -1,9 +1,10 @@
-// Semver tag comparison for the Firmware view's release picker and downgrade
-// guard. Differs from `astros_api/src/utility/semver.ts` (compareVersions),
-// which deliberately ignores pre-release suffixes — the firmware-version
-// gate there shouldn't penalize dev builds. The view here MUST distinguish
-// `v1.4.3-rc.1` from `v1.4.3` so the dropdown can label pre-releases and
-// the downgrade check is correct.
+// Semver tag comparison for the Firmware view's downgrade guard (the store,
+// the confirm modal, the version delta and the row pill) and its up-to-date
+// check (`isSameVersion`). Differs from `astros_api/src/utility/semver.ts`
+// (compareVersions), which deliberately ignores pre-release suffixes — the
+// firmware-version gate there shouldn't penalize dev builds. The view here
+// MUST distinguish `v1.4.3-rc.1` from `v1.4.3` so the downgrade check is
+// correct.
 
 const VERSION_RE = /^v?(\d+)\.(\d+)\.(\d+)(?:-(.+))?$/;
 
@@ -74,4 +75,14 @@ export function compareTags(a: string, b: string): number {
     if (cmp !== 0) return cmp;
   }
   return 0;
+}
+
+/**
+ * True when both tags name the same version (`1.3.0-RC.1` and
+ * `v1.3.0-RC.1` do). False when either is malformed — an unknown board's
+ * `—` or the upload target `local-build` — even if the strings match, so a
+ * board is never called "on the target" without a version to back it.
+ */
+export function isSameVersion(a: string, b: string): boolean {
+  return compareTags(a, b) === 0;
 }
