@@ -58,18 +58,18 @@ Bench as in Preconditions: Body (master) and Core ("Ashoka") synced and on the r
 - Inline error banner appears above the action bar with the localized error copy.
 - Banner has "Try again" and "Dismiss" buttons. Try again is disabled until the underlying issue is fixed (e.g., source still missing); Dismiss clears the banner.
 
-### 4. Failure path — mid-flash WS `flashJobFailed`
+### 4. Failure path — a padawan fails mid-flash
 
 **Steps:**
 1. Pick a release with a real download.
 2. Start the flash.
-3. During the SENDING stage, kill one of the padawan ESPs (power cycle Core, for instance).
+3. Wait until Core's row shows transfer progress above 0 (stage SENDING), then pull Core's power. Leave it off until the job ends, so the master's data retries run out. (Pulled before any progress, the master gives up with `begin_ack_timeout` instead; powered back on mid-retry, the outcome isn't certain.)
 
 **Expected:**
-- WS emits `flashControllerUpdate` with stage `FAILED` for the affected controller.
-- Eventually `flashJobFailed` arrives.
+- No `flashControllerUpdate` with stage `FAILED` for Core: the master records the abandoned transfer (`data_retry_exceeded`) only in its deploy result. The WS emits `flashControllerResult` with Core's `FAILED` row, then `flashJobDone`, not `flashJobFailed`.
 - Phase → `failed`. Result bar shows "⚠ Core failed during transfer" (or matching stage) on red background.
 - The failed controller's row shows the red `!` glyph on the topology, red status pill on the panel.
+- The page's error region (red, above the topology and the controllers panel) reads "Flash failed: data_retry_exceeded", with a Dismiss button. (A job that ends with `flashJobFailed` instead shows the server's detail, else the reason's copy.)
 - Click Done → resetToSelect clears terminal state.
 
 ### 5. Late-join — open page during another operator's flash
