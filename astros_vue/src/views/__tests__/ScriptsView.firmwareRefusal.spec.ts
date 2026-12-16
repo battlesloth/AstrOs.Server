@@ -124,6 +124,14 @@ describe('ScriptsView, refused by the firmware gate', () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
+  it('Run shows the success toast when the script runs', async () => {
+    await click('run', SCRIPTS_RUN, { message: 'success' });
+
+    expect(toast.success).toHaveBeenCalledWith(enUS.scripts_view.run_success);
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(toast.warning).not.toHaveBeenCalled();
+  });
+
   it('Run shows the generic error for any other failure', async () => {
     await click('run', SCRIPTS_RUN, axiosError(500, { message: 'Internal server error' }));
 

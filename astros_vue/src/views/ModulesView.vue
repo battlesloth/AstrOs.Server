@@ -230,7 +230,6 @@ async function saveModuleSettings() {
   }
 }
 
-// The skip warnings are the only feedback when a controller is left out.
 const warnSkipped = useFirmwareRefusal();
 
 async function syncModuleSettings() {

@@ -26,12 +26,11 @@ import type {
   Channel,
   ChannelTestValue,
   RepairChoice,
-  SkippedController,
 } from '@/models';
 import { useScriptEvents } from '@/composables/useScriptEvents';
 import { useToast } from '@/composables/useToast';
 import { useFirmwareRefusal } from '@/composables/useFirmwareRefusal';
-import { firmwareRefusedControllers } from '@/utils/firmwareRefusal';
+import { refusedField, type RefusedControllers } from '@/utils/firmwareRefusal';
 import { useI18n } from 'vue-i18n';
 import { v4 as uuid } from 'uuid';
 import AstrosChannelSwapModal from '@/components/modals/scripter/AstrosChannelSwapModal.vue';
@@ -189,7 +188,7 @@ async function doAddEvent() {
     console.log(`Test command sent: ${result.success}`);
     if (result.success) {
       success('Test command sent successfully.');
-    } else if (result.refused.length > 0) {
+    } else if (result.refused) {
       // the channel's controller is below the firmware minimum: nothing was sent (T-040)
       warnFirmwareRefusal(result.refused);
     } else {
@@ -285,7 +284,7 @@ function testChannel(chId: string) {
 }
 
 async function doChannelTest(): Promise<
-  { success: true } | { success: false; refused: SkippedController[] }
+  { success: true } | { success: false; refused?: RefusedControllers }
 > {
   return await apiService
     .post(SCRIPTS_TEST_CHANNEL, {
@@ -299,7 +298,7 @@ async function doChannelTest(): Promise<
     .then(() => ({ success: true as const }))
     .catch((err) => {
       console.error('Error sending test command:', err);
-      return { success: false as const, refused: firmwareRefusedControllers(err) };
+      return { success: false as const, ...refusedField(err) };
     });
 }
 

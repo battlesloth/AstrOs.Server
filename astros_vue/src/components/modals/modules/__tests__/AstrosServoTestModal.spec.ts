@@ -27,6 +27,7 @@ function createTestI18n() {
 const defaultProps = {
   controllerAddress: 'aa:bb:cc:dd:ee:01',
   controllerName: 'Core',
+  location: Location.CORE,
   moduleSubType: 1,
   moduleIdx: 0,
   channelNumber: 0,
@@ -263,15 +264,30 @@ describe('AstrosServoTestModal — controller firmware below the minimum', () =>
   });
 
   // Not a tooltip: one on a disabled button can't be reached by touch or
-  // keyboard, and the 300 px modal clipped it (Jeff, 2026-12-15).
+  // keyboard, and the 300 px modal clipped it.
   it("shows the reason under the slider, in the Sync toast's words", async () => {
     coreBelowMinimum();
     const wrapper = mountCore();
     await nextTick();
 
     expect(notice(wrapper).text()).toBe(CORE_TEXT);
-    expect(notice(wrapper).attributes('role')).toBe('status');
-    expect(notice(wrapper).attributes('aria-live')).toBe('polite');
+    expect(notice(wrapper).element.closest('[role="status"]')).not.toBeNull();
+  });
+
+  // A live region inserted with its text is often not announced, so the
+  // region is there first and only the notice comes and goes.
+  it('keeps the status region while the controller can run, and fills it when it turns red', async () => {
+    useControllerStore().coreStatus = ControllerStatus.UP;
+    const wrapper = mountCore();
+    await nextTick();
+    const region = () => wrapper.get('[role="status"]:not([data-testid="lock-active-notice"])');
+    const before = region().element;
+    expect(before.textContent?.trim()).toBe('');
+
+    coreBelowMinimum();
+    await nextTick();
+    expect(region().element).toBe(before);
+    expect(region().text()).toBe(CORE_TEXT);
   });
 
   it('gives Enable Test the reason as its description, for screen readers', async () => {
@@ -340,6 +356,63 @@ describe('AstrosServoTestModal — controller firmware below the minimum', () =>
     );
   });
 
+  // ModulesView's `Required<>` cast gets past the prop types, so a missing
+  // location must at least warn: a plain `ServoTestEvent & {...}` intersection
+  // compiles to optional runtime props, and wouldn't.
+  it('warns when it is opened without a location', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { location: _omitted, ...withoutLocation } = defaultProps;
+    mount(AstrosServoTestModal, {
+      props: withoutLocation as unknown as typeof defaultProps,
+      global: { plugins: [createTestI18n()] },
+    });
+
+    expect(
+      warn.mock.calls.some(([m]) => String(m).includes('Missing required prop: "location"')),
+    ).toBe(true);
+    warn.mockRestore();
+  });
+
+  // Each location reads its own controller's status.
+  it.each([
+    [Location.BODY, 'Master Controller'],
+    [Location.CORE, 'Ashoka'],
+    [Location.DOME, 'Ashoka'],
+  ])('blocks a %s channel while only that controller is red', async (location, named) => {
+    const controllers = useControllerStore();
+    controllers.bodyStatus = ControllerStatus.UP;
+    controllers.coreStatus = ControllerStatus.UP;
+    controllers.domeStatus = ControllerStatus.UP;
+    const status = { body: 'bodyStatus', core: 'coreStatus', dome: 'domeStatus' } as const;
+    const firmware = { body: 'bodyFirmware', core: 'coreFirmware', dome: 'domeFirmware' } as const;
+    const key = location as 'body' | 'core' | 'dome';
+    controllers[status[key]] = ControllerStatus.FIRMWARE_INCOMPATIBLE;
+    controllers[firmware[key]] = '1.2.2';
+    const wrapper = mountModal({ location, controllerName: 'Ashoka' });
+    await nextTick();
+
+    expect(enableButton(wrapper).attributes('disabled')).toBeDefined();
+    expect(notice(wrapper).text()).toBe(
+      `${named}: firmware 1.2.2 is older than 1.3.0, update its firmware first`,
+    );
+  });
+
+  // Only red blocks: a grey board's moves are the server's to drop (QA case 16).
+  it.each([ControllerStatus.UP, ControllerStatus.NEEDS_SYNCED, ControllerStatus.DOWN])(
+    'allows the test while the controller is %s',
+    async (coreStatus) => {
+      const controllers = useControllerStore();
+      controllers.coreStatus = coreStatus;
+      controllers.coreFirmware = '1.3.0';
+      const wrapper = mountCore();
+      await nextTick();
+
+      expect(notice(wrapper).exists()).toBe(false);
+      await enableButton(wrapper).trigger('click');
+      expect(stubSendMessage).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it('leaves a channel enabled while only another controller is below the minimum', async () => {
     const controllers = useControllerStore();
     controllers.domeStatus = ControllerStatus.FIRMWARE_INCOMPATIBLE;
@@ -368,6 +441,7 @@ describe('AstrosServoTestModal — controller firmware below the minimum', () =>
     expect(notice(wrapper).text()).toBe(CORE_TEXT);
     // The watcher stopped the test; the slider is disabled too.
     const slider = wrapper.get('input[type="range"]');
+    expect(slider.attributes('disabled')).toBeDefined();
     slider.element.removeAttribute('disabled');
     await slider.trigger('input');
     expect(stubSendMessage).not.toHaveBeenCalled();

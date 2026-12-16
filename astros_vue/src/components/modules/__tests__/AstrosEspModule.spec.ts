@@ -13,11 +13,11 @@ import type { ServoTestEvent } from '@/models/events';
 const i18n = createI18n({ legacy: false, locale: 'en-US', messages: { 'en-US': enUS } });
 
 // One serial module, so the view renders an AstrosUartModule to emit from.
-function coreLocation(): ControllerLocation {
+function controllerLocation(location: Location, name: string, address: string) {
   return {
-    id: 'core-location-id',
-    locationName: Location.CORE,
-    controller: { id: 'core-controller', name: 'Ashoka', address: 'AA:BB:CC:DD:EE:02' },
+    id: `${location}-location-id`,
+    locationName: location,
+    controller: { id: `${location}-controller`, name, address },
     uartModules: [{ id: 'uart-1' }],
     i2cModules: [],
   } as unknown as ControllerLocation;
@@ -41,10 +41,14 @@ describe('AstrosEspModule servo test', () => {
   });
 
   // The servo test modal reads the controller's firmware status by location (T-041).
-  it('fills in the controller and its location', async () => {
-    useLocationStore().setLocation(Location.CORE, coreLocation());
+  it.each([
+    [Location.BODY, 'master', '00:00:00:00:00:00'],
+    [Location.CORE, 'Ashoka', 'AA:BB:CC:DD:EE:02'],
+    [Location.DOME, 'Kenobi', 'AA:BB:CC:DD:EE:03'],
+  ])('fills in the %s controller and its location', async (location, name, address) => {
+    useLocationStore().setLocation(location, controllerLocation(location, name, address));
     const wrapper = mount(AstrosEspModule, {
-      props: { locationEnum: Location.CORE, parentTestId: 'core' },
+      props: { locationEnum: location, parentTestId: location },
       shallow: true,
       global: { plugins: [i18n] },
     });
@@ -52,14 +56,7 @@ describe('AstrosEspModule servo test', () => {
     wrapper.findComponent(AstrosUartModule).vm.$emit('servoTest', channelEvent());
 
     expect(wrapper.emitted('openServoTestModal')).toEqual([
-      [
-        {
-          ...channelEvent(),
-          controllerAddress: 'AA:BB:CC:DD:EE:02',
-          controllerName: 'Ashoka',
-          location: Location.CORE,
-        },
-      ],
+      [{ ...channelEvent(), controllerAddress: address, controllerName: name, location }],
     ]);
   });
 });

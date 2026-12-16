@@ -557,7 +557,7 @@ describe('AstrosScriptTestModal', () => {
       expect(wrapper.emitted('close')).toHaveLength(1);
     });
 
-    // As before T-041: Run shows nothing for any other failure.
+    // Run shows nothing for any other failure.
     it('Run still closes without a toast for any other failure', async () => {
       const wrapper = await pressRun(new Error('Request failed with status code 500'));
 

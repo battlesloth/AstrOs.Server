@@ -1717,8 +1717,9 @@ export class ApiServer {
       }
 
       // Dropped, not answered: T-041 disables servo test in the UI while
-      // the controller shows red. A version kept past a missed poll
-      // outlives that, so the UI allows moves this drops for a few seconds.
+      // the controller shows red. The UI allows moves this drops in two
+      // windows: a few seconds after a missed poll, while the version is
+      // kept, and after a page load until the first status arrives.
       const minimum = FirmwareConfig.MINIMUM_FIRMWARE_VERSION;
       const version = belowMinimumVersion(
         this.currentFirmwareVersions().get(data.controllerAddress),

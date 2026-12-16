@@ -1,8 +1,8 @@
 import apiService from '@/api/apiService';
 import { SCRIPTS, SCRIPTS_ALL, SCRIPTS_COPY, SCRIPTS_RUN, SCRIPTS_UPLOAD } from '@/api/endpoints';
-import type { Script, ScriptStatus, SkippedController, SkippedSpan, UploadProblem } from '@/models';
+import type { Script, ScriptStatus, SkippedSpan, UploadProblem } from '@/models';
 import { SCRIPT_NOT_CONVERTED_MESSAGE } from '@/enums/scriptUploadProblem';
-import { refusedField } from '@/utils/firmwareRefusal';
+import { refusedField, type RefusedControllers } from '@/utils/firmwareRefusal';
 import { isAxiosError } from 'axios';
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
@@ -85,7 +85,7 @@ export const useScriptsStore = defineStore('scripts', () => {
         error: string;
         problems: UploadProblem[];
         // A controller below the firmware minimum (T-040): nothing was sent.
-        refused?: SkippedController[];
+        refused?: RefusedControllers;
       }
   > {
     try {
@@ -108,7 +108,7 @@ export const useScriptsStore = defineStore('scripts', () => {
   async function runScript(scriptId: string): Promise<
     | { success: true }
     // `refused`: a controller below the firmware minimum (T-040); nothing ran.
-    | { success: false; error: string; refused?: SkippedController[] }
+    | { success: false; error: string; refused?: RefusedControllers }
   > {
     try {
       await apiService.get(SCRIPTS_RUN, { id: scriptId });

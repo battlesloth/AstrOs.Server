@@ -21,7 +21,10 @@ const router = useRouter();
 const toast = useToast();
 const { t } = useI18n();
 const commands = useRemoteCommands();
-const warnFirmwareRefusal = useFirmwareRefusal();
+// 3 s, as the error toast it replaces: the toasts sit over Stop All, and a
+// stack of 10 s warnings (one per low controller per press) would cover it.
+const MOBILE_REFUSAL_WARNING_MS = 3_000;
+const warnFirmwareRefusal = useFirmwareRefusal(MOBILE_REFUSAL_WARNING_MS);
 
 const { wsIsConnected } = useWebsocket();
 const { domeStatus, coreStatus, bodyStatus } = storeToRefs(useControllerStore());

@@ -22,7 +22,16 @@ const { readOnly: systemStatusReadOnly } = storeToRefs(systemStatus);
 const { bodyStatus, coreStatus, domeStatus, bodyFirmware, coreFirmware, domeFirmware } =
   storeToRefs(useControllerStore());
 
-const props = defineProps<ServoTestEvent>();
+// ModulesView passes the event AstrosEspModule completed. Both are required
+// (Omit, not a plain intersection, which Vue compiles to optional props), but
+// ModulesView's `Required<>` cast gets past the type: a missing `location`
+// would give a dev warning and skip the firmware check.
+const props = defineProps<
+  Omit<ServoTestEvent, 'controllerName' | 'location'> & {
+    controllerName: string;
+    location: Location;
+  }
+>();
 
 const emit = defineEmits<{
   close: [];
@@ -49,7 +58,9 @@ const value = ref(props.homePosition);
 // (whichever priority that component currently assigns), so a redundant
 // "flash active" notice during a non-flash readonly state would be
 // misleading. If AstrosWriteButton ever drops its readonly tooltip, this
-// modal will need its own readonly notice copy.
+// modal will need its own readonly notice copy. In this 300 px modal that
+// tooltip is clipped (PLAN.md Backlog, "The servo test modal's other reasons
+// are clipped or faint").
 const writesBlocked = computed(() => jobLockLocked.value || systemStatusReadOnly.value);
 
 // The channel's controller as the status messages last reported it.
@@ -70,17 +81,16 @@ function controllerReport(): { status: ControllerStatus; firmware: string | unde
 // reports firmware the server counts incompatible. A version below the
 // minimum also makes the server drop SERVO_TEST to it (T-040); one older than
 // 1.2.0 reports none, which the server doesn't drop, but the board is red
-// all the same. Null when it can run. The server keeps a low version for
-// about 4 s after the board goes grey (DOWN), and drops moves in that window
-// while this modal allows them.
+// all the same. Null when it can run. Two windows where the server drops
+// moves this modal allows: about 4 s after the board goes grey (DOWN), while
+// the server keeps its low version, and after a page load until the first
+// status message arrives (the store starts every board DOWN).
 const firmwareRefusal = computed<string | null>(() => {
   const report = controllerReport();
-  if (props.location === undefined || report?.status !== ControllerStatus.FIRMWARE_INCOMPATIBLE) {
-    return null;
-  }
+  if (report?.status !== ControllerStatus.FIRMWARE_INCOMPATIBLE) return null;
   const base = {
     location: props.location,
-    controllerName: props.controllerName ?? '',
+    controllerName: props.controllerName,
     minimum: MINIMUM_FIRMWARE_VERSION,
   };
   // Firmware before 1.2.0 reports no version; the server counts it incompatible.
@@ -101,7 +111,7 @@ const firmwareRefusalId = useId();
 const testBlocked = computed(() => writesBlocked.value || firmwareRefusal.value !== null);
 
 // If the test becomes blocked (firmware flash lock, system readonly, or the
-// controller reporting firmware below the minimum) while the modal is
+// controller showing firmware-incompatible, red) while the modal is
 // already open with the test active, auto-disable so further slider/input
 // is ignored locally as well — AND when the block later releases, the test
 // stays disabled until the operator explicitly re-Enables it (the
@@ -191,19 +201,22 @@ const closeModal = () => {
         >
           {{ $t('firmware_view.lock_active') }}
         </div>
-        <!-- Shown, not a tooltip: Enable is disabled, so a tooltip couldn't
-             be reached by touch or keyboard (Jeff, 2026-12-15). An alert, as
-             the warning toasts are: winter's text-warning on white is about
-             1.4:1. -->
+        <!-- Shown, not a tooltip: a tooltip centred on Enable overflows this
+             300 px modal and is clipped, and Enable is disabled, so touch and
+             keyboard can't reach one. An alert, as the warning toasts are:
+             winter's text-warning on white is about 1.4:1. The status region
+             is always there, so a board turning red mid-test is announced. -->
         <div
-          v-if="firmwareRefusal !== null"
           :id="firmwareRefusalId"
           role="status"
-          aria-live="polite"
-          class="alert alert-warning text-sm mt-2 py-2 px-3"
-          data-testid="firmware-refusal-notice"
         >
-          {{ firmwareRefusal }}
+          <div
+            v-if="firmwareRefusal !== null"
+            class="alert alert-warning text-sm mt-2 py-2 px-3"
+            data-testid="firmware-refusal-notice"
+          >
+            {{ firmwareRefusal }}
+          </div>
         </div>
       </div>
       <div class="mt-5 flex flex-row">

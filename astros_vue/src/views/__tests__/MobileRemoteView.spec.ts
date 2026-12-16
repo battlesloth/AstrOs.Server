@@ -68,6 +68,8 @@ describe('MobileRemoteView', () => {
       .vm.$emit('press', { id: 's-1', name: 'Wave', type: 'script' });
     await flushPromises();
     expect(apiGet).toHaveBeenCalledWith(SCRIPTS_RUN, { id: 's-1' });
+    expect(toastErrorMock).not.toHaveBeenCalled();
+    expect(toastWarningMock).not.toHaveBeenCalled();
   });
 
   it('runs a playlist when a playlist button is pressed', async () => {
@@ -78,6 +80,8 @@ describe('MobileRemoteView', () => {
       .vm.$emit('press', { id: 'p-1', name: 'Show', type: 'playlist' });
     await flushPromises();
     expect(apiGet).toHaveBeenCalledWith(PLAYLISTS_RUN, { id: 'p-1' });
+    expect(toastErrorMock).not.toHaveBeenCalled();
+    expect(toastWarningMock).not.toHaveBeenCalled();
   });
 
   it('sends panic stop on the panic event', async () => {
@@ -190,8 +194,10 @@ describe('MobileRemoteView', () => {
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
     });
 
+    // 3 s, as the error toast it replaces: a stack of 10 s warnings would
+    // cover Stop All at the bottom of the screen.
     it.each(['script', 'playlist'])(
-      'warns once per refused controller for a %s, with no error toast',
+      'warns once per refused controller for a %s, for 3 s, with no error toast',
       async (type) => {
         const wrapper = mountView();
         await flushPromises();
@@ -201,7 +207,7 @@ describe('MobileRemoteView', () => {
           .vm.$emit('press', { id: 'x-1', name: 'Wave', type });
         await flushPromises();
         expect(toastWarningMock.mock.calls).toEqual([
-          ['Ashoka: firmware 1.2.2 is older than 1.3.0, update its firmware first', 10_000],
+          ['Ashoka: firmware 1.2.2 is older than 1.3.0, update its firmware first', 3_000],
         ]);
         expect(toastErrorMock).not.toHaveBeenCalled();
       },

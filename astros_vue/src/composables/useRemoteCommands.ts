@@ -2,29 +2,16 @@ import apiService from '@/api/apiService';
 import { PANIC_STOP, PANIC_CLEAR } from '@/api/endpoints';
 import { useScriptsStore } from '@/stores/scripts';
 import { usePlaylistsStore } from '@/stores/playlists';
-import type { SkippedController } from '@/models';
+import type { RefusedControllers } from '@/utils/firmwareRefusal';
 
 // Discriminated union: a failure always carries a reason, so callers can do
-// `if (!r.success) toast(r.error)` without a fallback. Normalizing the stores'
-// looser `{ success: boolean; error?: string }` returns into this guarantees it.
-// `refused` is there when the server refused a run for controllers below the
-// firmware minimum (T-040), so the caller can name them.
+// `if (!r.success) toast(r.error)` without a fallback. The stores' runScript
+// and runPlaylist return this shape. `refused` is there when the server
+// refused a run for controllers below the firmware minimum (T-040), so the
+// caller can name them.
 export type CommandResult =
   | { success: true }
-  | { success: false; error: string; refused?: SkippedController[] };
-
-function normalize(result: {
-  success: boolean;
-  error?: string;
-  refused?: SkippedController[];
-}): CommandResult {
-  if (result.success) return { success: true };
-  return {
-    success: false,
-    error: result.error ?? 'command failed',
-    ...(result.refused ? { refused: result.refused } : {}),
-  };
-}
+  | { success: false; error: string; refused?: RefusedControllers };
 
 /**
  * Command sender for the live remote. Run-script / run-playlist reuse the
@@ -39,11 +26,11 @@ export function useRemoteCommands() {
   const playlists = usePlaylistsStore();
 
   async function runScript(id: string): Promise<CommandResult> {
-    return normalize(await scripts.runScript(id));
+    return scripts.runScript(id);
   }
 
   async function runPlaylist(id: string): Promise<CommandResult> {
-    return normalize(await playlists.runPlaylist(id));
+    return playlists.runPlaylist(id);
   }
 
   async function panicStop(): Promise<CommandResult> {

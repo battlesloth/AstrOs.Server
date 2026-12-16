@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createI18n } from 'vue-i18n';
 import enUS from '@/locales/enUS.json';
-import { firmwareRefusedControllers, skippedControllerMessage } from '@/utils/firmwareRefusal';
+import { refusedField, skippedControllerMessage } from '@/utils/firmwareRefusal';
 import type { SkippedController } from '@/models';
 
 const { t } = createI18n({ legacy: false, locale: 'en-US', messages: { 'en-US': enUS } }).global;
@@ -39,12 +39,11 @@ function refusal(refused: unknown) {
   });
 }
 
-describe('firmwareRefusedControllers', () => {
+describe('refusedField, reading a refusal', () => {
   it('returns the refused controllers of a firmware refusal', () => {
-    expect(firmwareRefusedControllers(refusal([domeBelow, bodyBelow]))).toEqual([
-      domeBelow,
-      bodyBelow,
-    ]);
+    expect(refusedField(refusal([domeBelow, bodyBelow]))).toEqual({
+      refused: [domeBelow, bodyBelow],
+    });
   });
 
   // runPlaylist answers a cyclic playlist with a 409 too.
@@ -54,32 +53,68 @@ describe('firmwareRefusedControllers', () => {
       message: 'cycle',
       refused: [domeBelow],
     });
-    expect(firmwareRefusedControllers(cycle)).toEqual([]);
+    expect(refusedField(cycle)).toEqual({});
   });
 
   it.each([422, 500, 503])('returns none for a %i carrying the same body', (status) => {
     const error = axiosError(status, { error: 'firmware_below_minimum', refused: [domeBelow] });
-    expect(firmwareRefusedControllers(error)).toEqual([]);
+    expect(refusedField(error)).toEqual({});
   });
 
   it('returns none for an error that is not an HTTP reply', () => {
-    expect(firmwareRefusedControllers(new Error('Network Error'))).toEqual([]);
-    expect(firmwareRefusedControllers('boom')).toEqual([]);
-    expect(firmwareRefusedControllers(undefined)).toEqual([]);
+    // What axios rejects with when the server can't be reached: no response.
+    const unreachable = Object.assign(new Error('Network Error'), {
+      isAxiosError: true,
+      code: 'ERR_NETWORK',
+    });
+    expect(refusedField(unreachable)).toEqual({});
+    expect(refusedField(new Error('Network Error'))).toEqual({});
+    expect(refusedField('boom')).toEqual({});
+    expect(refusedField(undefined)).toEqual({});
   });
 
   it('returns none when the body is not an object', () => {
-    expect(firmwareRefusedControllers(axiosError(409, '<html>Conflict</html>'))).toEqual([]);
-    expect(firmwareRefusedControllers(axiosError(409))).toEqual([]);
+    expect(refusedField(axiosError(409, '<html>Conflict</html>'))).toEqual({});
+    expect(refusedField(axiosError(409))).toEqual({});
   });
 
   it('returns none when refused is missing or not a list', () => {
-    expect(firmwareRefusedControllers(refusal(undefined))).toEqual([]);
-    expect(firmwareRefusedControllers(refusal(domeBelow))).toEqual([]);
+    expect(refusedField(refusal(undefined))).toEqual({});
+    expect(refusedField(refusal(domeBelow))).toEqual({});
   });
 
   it('skips entries that are not objects', () => {
-    expect(firmwareRefusedControllers(refusal([null, 'dome', 3, domeBelow]))).toEqual([domeBelow]);
+    expect(refusedField(refusal([null, 'dome', 3, domeBelow]))).toEqual({ refused: [domeBelow] });
+  });
+
+  // An entry the toast can't word ("firmware  is older than …", or no name)
+  // is skipped, so a refusal with no readable entry gets the generic message.
+  it.each([
+    ['an empty object', {}],
+    ['no controller name', { ...domeBelow, controllerName: undefined }],
+    ['no location', { ...domeBelow, location: 3 }],
+    ['no reason', { ...domeBelow, reason: undefined }],
+    ['a below-minimum entry with no version', { ...domeBelow, firmwareVersion: undefined }],
+    ['a below-minimum entry with no minimum', { ...domeBelow, minimum: null }],
+  ])('skips %s', (_name, entry) => {
+    expect(refusedField(refusal([entry, bodyBelow]))).toEqual({ refused: [bodyBelow] });
+  });
+
+  // The formatter words a reason from a newer server as an unknown version.
+  it('keeps an entry with a reason it does not know', () => {
+    const newer = { location: 'core', controllerName: 'Kenobi', reason: 'firmware_too_new' };
+    expect(refusedField(refusal([newer]))).toEqual({ refused: [newer] });
+  });
+});
+
+describe('refusedField', () => {
+  it('adds the refused controllers to a firmware refusal', () => {
+    expect(refusedField(refusal([domeBelow]))).toEqual({ refused: [domeBelow] });
+  });
+
+  it('adds nothing when no entry can be read', () => {
+    expect(refusedField(refusal([{}, null]))).toEqual({});
+    expect(refusedField(axiosError(500))).toEqual({});
   });
 });
 

@@ -11,31 +11,53 @@ const FIRMWARE_BELOW_MINIMUM_ERROR = 'firmware_below_minimum';
 type Translate = (key: string, named?: Record<string, unknown>) => string;
 
 /**
+ * A refusal's controllers, never empty, so a caller's `if (result.refused)`
+ * always has a controller to name.
+ */
+export type RefusedControllers = [SkippedController, ...SkippedController[]];
+
+const isString = (value: unknown): value is string => typeof value === 'string';
+
+// An entry `skippedControllerMessage` can word: a name, a location and a
+// reason, plus the versions a below-minimum entry quotes. A reason it doesn't
+// know is kept (worded as an unknown version), so a newer server still warns.
+function isRefusedEntry(entry: unknown): entry is SkippedController {
+  if (typeof entry !== 'object' || entry === null) return false;
+  const { controllerName, location, reason, firmwareVersion, minimum } = entry as Record<
+    string,
+    unknown
+  >;
+  if (!isString(controllerName) || !isString(location) || !isString(reason)) return false;
+  return (
+    reason !== ConfigSyncSkipReason.FirmwareBelowMinimum ||
+    (isString(firmwareVersion) && isString(minimum))
+  );
+}
+
+/**
  * The controllers of a refused run or command (`409 { error:
- * 'firmware_below_minimum', refused }`, T-040), skipping entries that aren't
- * objects. Empty for any other failure, a playlist cycle's 409 included, and
- * for a refusal with no readable entry, which then counts as any other
+ * 'firmware_below_minimum', refused }`, T-040), skipping entries the toast
+ * couldn't word. Empty for any other failure, a playlist cycle's 409 included,
+ * and for a refusal with no readable entry, which then counts as any other
  * failure.
  */
-export function firmwareRefusedControllers(error: unknown): SkippedController[] {
+function firmwareRefusedControllers(error: unknown): SkippedController[] {
   if (!isAxiosError(error) || error.response?.status !== 409) return [];
   const body: unknown = error.response.data;
   if (typeof body !== 'object' || body === null) return [];
   const { error: code, refused } = body as Record<string, unknown>;
   if (code !== FIRMWARE_BELOW_MINIMUM_ERROR || !Array.isArray(refused)) return [];
-  return refused.filter(
-    (entry): entry is SkippedController => typeof entry === 'object' && entry !== null,
-  );
+  return refused.filter(isRefusedEntry);
 }
 
 /**
  * The `refused` field a store adds to a failed request's result: present only
- * for a firmware refusal with a readable entry, so any other failure keeps
- * the shape it had before T-041.
+ * for a firmware refusal with a readable entry, so any other failure's result
+ * has no `refused` key.
  */
-export function refusedField(error: unknown): { refused?: SkippedController[] } {
-  const refused = firmwareRefusedControllers(error);
-  return refused.length > 0 ? { refused } : {};
+export function refusedField(error: unknown): { refused?: RefusedControllers } {
+  const [first, ...rest] = firmwareRefusedControllers(error);
+  return first === undefined ? {} : { refused: [first, ...rest] };
 }
 
 /**

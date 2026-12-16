@@ -44,7 +44,11 @@ From T-040's pre-push review (2026-12-14), for this task:
 
    This follows the firmware-lock pattern (d.7 § 3), including a reason exposed to screen readers (not only in a CSS `data-tip`).
 
-   **Amended 2026-12-15 (Jeff, from the per-commit review):** the reason shows as a line under the slider, like the modal's flash-lock notice (`role="status"`), and Enable's `aria-describedby` points at it. There is no tooltip: DaisyUI's 20rem tooltip, centred on Enable, overflowed the 300 px modal and was clipped (it cut the controller's name), and a tooltip on a disabled button can't be reached by touch or keyboard.
+   "Reports `firmwareCompatible: false`" here means the status the Modules page shows red, `FIRMWARE_INCOMPATIBLE` (up, with `firmwareCompatible: false`). A DOWN status also carries `false`, and a grey board is not blocked (QA case 16).
+
+   **Amended 2026-12-15 (Jeff, from the per-commit review):** the reason shows as a notice under the slider (an `alert-warning` box, for contrast, in an always-present `role="status"` region), and Enable's `aria-describedby` points at it. There is no tooltip: DaisyUI's 20rem tooltip, centred on Enable, overflowed the 300 px modal and was clipped (it cut the controller's name), and a tooltip on a disabled button can't be reached by touch or keyboard.
+
+   **Decided 2026-12-15 (Jeff, from the pre-push review):** on `/mobile` the warnings last 3 s, as the error toast they replace. The toast stack sits over **Stop All**, and 10 s warnings, one per low controller per press, covered it. Every other page keeps 10 s. The overlap itself is pre-existing and in the `PLAN.md` Backlog.
 4. **Unit tests** for the helper, for each store's mapping, and for the modal's disabled state.
 5. **QA plan.** Add the UI half to `.docs/qa/firmware-version-gating.md`, the same cases T-040 adds: the toasts each screen shows, and servo test disabled.
 
@@ -59,7 +63,7 @@ From T-040's pre-push review (2026-12-14), for this task:
   - [ ] the scripter's channel Test.
 - [ ] The toast text equals ModulesView's sync text for the same controller, with the master shown by its role.
 - [ ] Any other failure on those screens behaves as before.
-- [ ] Servo test on a channel whose controller reports `firmwareCompatible: false`:
+- [ ] Servo test on a channel whose controller shows `FIRMWARE_INCOMPATIBLE` (red: up, with `firmwareCompatible: false`):
   - [ ] Enable Test is disabled;
   - [ ] the reason shows under the slider and is Enable's description for a screen reader (amended 2026-12-15, Task item 3);
   - [ ] no `SERVO_TEST` frame is sent.
