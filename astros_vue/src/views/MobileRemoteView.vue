@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
+import { computed, ref, onMounted } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -31,6 +31,12 @@ const { domeStatus, coreStatus, bodyStatus } = storeToRefs(useControllerStore())
 
 const remoteStore = useRemoteControlStore();
 const { remoteControlPages } = storeToRefs(remoteStore);
+// The store is shared with the Remote page, which edits it in place, so on
+// arrival it can hold unsaved edits (Mobile view from /remote). The grid gets
+// pages only once this visit's load succeeds, so an unsaved button is never
+// live; Stop All doesn't depend on them.
+const layoutLoaded = ref(false);
+const pages = computed(() => (layoutLoaded.value ? remoteControlPages.value : []));
 
 const { inPanicStop } = storeToRefs(usePanicStateStore());
 
@@ -38,11 +44,13 @@ const screen = ref<MobileScreen>('remote');
 
 onMounted(async () => {
   // loadRemoteControl logs its own errors and never throws. On success with an
-  // empty saved config it seeds one default page; on a real failure it leaves
-  // pages empty (the grid shows its "no pages" state). Surface the failure so
-  // an empty remote reads as "load failed", not "unconfigured".
+  // empty saved config it seeds one default page. On a failure the grid keeps
+  // its empty state (`pages` above), whose text says no pages are configured,
+  // so the toast is what reports the failure.
   const result = await remoteStore.loadRemoteControl();
-  if (!result.success) {
+  if (result.success) {
+    layoutLoaded.value = true;
+  } else {
     toast.error(t('mobile.config_load_failed'));
   }
 });
@@ -83,6 +91,11 @@ async function onClearPanic() {
   }
 }
 
+// /status, the drawer's own Status link (the same page as `/`).
+function openDesktopView() {
+  router.push('/status');
+}
+
 function onLogout() {
   apiService.clearToken();
   router.push('/auth');
@@ -95,12 +108,13 @@ function onLogout() {
       :connected="wsIsConnected"
       :screen="screen"
       @toggle="toggleScreen"
+      @desktop-view="openDesktopView"
     />
 
     <main class="mobile-remote-view__screen">
       <AstrosMobileRemote
         v-if="screen === 'remote'"
-        :pages="remoteControlPages"
+        :pages="pages"
         :show-top-bar="false"
         :in-panic-stop="inPanicStop"
         @press="onPress"

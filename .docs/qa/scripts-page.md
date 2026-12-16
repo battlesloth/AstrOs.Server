@@ -66,8 +66,8 @@ that its table fits at any desktop width (no horizontal scrollbar in case
 10. **Narrow window.** Load the page in a window about 800 px wide, with
     enough scripts to run past the bottom of the window. The table needs
     about 930 px (890 px plus padding), more with a long list's scrollbar.
-    A window under 768 px gets the mobile view when the page loads or you
-    navigate to it; resizing an open page below 768 px does not switch it.
+    Since T-045 no width switches to the mobile view: under 768 px the page
+    stays, and the navbar adds a Mobile view button.
     Expected: the horizontal scrollbar is at the bottom edge of the window
     without scrolling down first, and the vertical scrollbar at its right
     edge. Scrolling sideways moves only the table, and the window itself

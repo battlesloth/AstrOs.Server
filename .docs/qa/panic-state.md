@@ -4,7 +4,7 @@ Clients can clear a server panic-stop and always know the current panic state (o
 
 ## Preconditions
 - API + Vue running; serial/controllers reachable.
-- Two clients handy: a mobile browser (mobile UA or window < 768px → `/mobile`) and a desktop browser on the Status page.
+- Two clients handy: a browser on the mobile remote (`/mobile`, opened by its address, or by the navbar's Mobile view button on a phone or an Android tablet, or in a window under 768 px) and a desktop browser on the Status page.
 - Tail the API log: `tail -f ~/.config/astrosserver/logs/astros-*` (look for `panic stop`).
 
 ## Trigger + morph (mobile)

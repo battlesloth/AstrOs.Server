@@ -13,6 +13,12 @@ const meta = {
   }),
   parameters: {
     layout: 'fullscreen',
+    docs: {
+      description: {
+        component:
+          "The navbar's Mobile view button shows for a phone's or tablet's user-agent, or in a window under 768 px. In Storybook, narrow the preview below 768 px to see it; it shows and hides as the preview resizes.",
+      },
+    },
   },
   args: {},
   tags: ['autodocs'],

@@ -184,7 +184,7 @@ Watch the DevTools Network tab for the page checks, and the API log and both boa
     curl -s -w ' [%{http_code}]\n' -H "x-token: $KEY" "$API/remotecontrol?id=p1790643LLb"
     ```
     **Pass:** both print the 409 body naming Ashoka.
-20. Open `/mobile` in a window under 768 px with DevTools open, apart from the desktop tabs (a wider one redirects). Press **Servo Test**, then **Seq Test**. Each press first shows the remote's own `Sent: <name>` toast, which only means it was pressed.
+20. Open `/mobile` by its address in its own window with DevTools open, apart from the desktop tabs. Any width works: since T-045 nothing redirects. Press **Servo Test**, then **Seq Test**. Each press first shows the remote's own `Sent: <name>` toast, which only means it was pressed.
 21. **Pass:** `GET /api/scripts/run` and `GET /api/playlists/run` answer **409** and nothing plays. Each press shows the toast for about 3 s (not 10 s), not `Couldn't send "<name>" — check the connection.`
 22. On the Modules page, open servo test on a core Maestro channel (RC Core Maestro).
 23. **Pass:** **Enable**, the slider and the number box are disabled. Under the slider, in a box the colour of the warning toasts: `Ashoka: firmware 1.2.2 is older than 1.3.0, update its firmware first`, whole, readable, and inside the dialog. In DevTools' Accessibility pane, **Enable**'s description is the same text.

@@ -50,12 +50,13 @@ setup((app) => {
 
   app.component('v-icon', OhVueIcon);
 
-  // In-memory router so components that call useRoute() or render
+  // In-memory router so components that call useRoute()/useRouter() or render
   // <RouterLink> (AstrosLockStateBanner, AstrosLayout) work in Storybook
-  // without the full app router. Routes are a wildcard catch-all because
-  // stories don't exercise navigation — they just need the router plugin
-  // installed so useRoute() returns a valid RouteLocationNormalized and
-  // <RouterLink> renders as <a href>.
+  // without the full app router. Routes are a wildcard catch-all: a story that
+  // navigates (AstrosLayout's Mobile view and Logout) lands on it and stays in
+  // the story. Stories only need the router plugin installed, so useRoute()
+  // returns a valid RouteLocationNormalized and <RouterLink> renders as
+  // <a href>.
   const storybookRouter = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/:pathMatch(.*)*', component: { template: '<div />' } }],
