@@ -1,6 +1,6 @@
 # T-045: Switch to the mobile view by a button, not automatically
 
-<!-- File: .docs/tasks/T-045-mobile-view-button.md. Branch: feature/T-045-mobile-view-button.
+<!-- File: .docs/tasks/completed/T-045-mobile-view-button.md (completed 2026-12-16; PR #173). Branch: feature/T-045-mobile-view-button.
      PR title: "T-045: Switch to the mobile view by a button, not automatically". -->
 
 ## Context
