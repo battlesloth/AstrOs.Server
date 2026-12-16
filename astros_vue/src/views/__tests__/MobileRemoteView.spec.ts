@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
-import { createPinia } from 'pinia';
+import { createPinia, type Pinia } from 'pinia';
 
 vi.mock('@/api/apiService', () => ({
   default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), clearToken: vi.fn() },
@@ -30,7 +30,14 @@ import AstrosMobileRemote from '@/components/mobileRemote/mobileRemote/AstrosMob
 import AstrosMobileStatus from '@/components/mobileRemote/mobileStatus/AstrosMobileStatus.vue';
 import AstrosMobileTopBar from '@/components/mobileRemote/mobileTopBar/AstrosMobileTopBar.vue';
 import enUS from '@/locales/enUS.json';
-import { SCRIPTS_RUN, PLAYLISTS_RUN, PANIC_STOP, PANIC_CLEAR } from '@/api/endpoints';
+import {
+  SCRIPTS_RUN,
+  PLAYLISTS_RUN,
+  PANIC_STOP,
+  PANIC_CLEAR,
+  REMOTE_CONFIG,
+} from '@/api/endpoints';
+import { createDefaultPage, useRemoteControlStore } from '@/stores/remoteControl';
 
 const apiGet = apiService.get as ReturnType<typeof vi.fn>;
 const apiPost = apiService.post as ReturnType<typeof vi.fn>;
@@ -38,10 +45,10 @@ const apiClearToken = apiService.clearToken as ReturnType<typeof vi.fn>;
 
 const i18n = createI18n({ legacy: false, locale: 'en-US', messages: { 'en-US': enUS } });
 
-function mountView() {
+function mountView(pinia: Pinia = createPinia()) {
   return mount(MobileRemoteView, {
     global: {
-      plugins: [createPinia(), i18n],
+      plugins: [pinia, i18n],
       stubs: { 'v-icon': { template: '<span></span>' } },
     },
   });
@@ -153,6 +160,51 @@ describe('MobileRemoteView', () => {
     mountView();
     await flushPromises();
     expect(toastErrorMock).toHaveBeenCalledTimes(1);
+  });
+
+  // The store is shared with the Remote page, which edits it in place, so
+  // Mobile view from /remote arrives with its unsaved edits in the store.
+  describe('unsaved Remote page edits', () => {
+    const pageNames = (wrapper: ReturnType<typeof mountView>) =>
+      wrapper
+        .findComponent(AstrosMobileRemote)
+        .props('pages')
+        .map((page) => page.name);
+
+    function piniaWithUnsavedEdit(): Pinia {
+      const pinia = createPinia();
+      const store = useRemoteControlStore(pinia);
+      store.remoteControlPages = [{ ...createDefaultPage(0), name: 'Unsaved' }];
+      // The precondition, so a broken helper can't make the [] checks vacuous.
+      expect(store.remoteControlPages.map((page) => page.name)).toEqual(['Unsaved']);
+      return pinia;
+    }
+
+    it('stay off the grid until the saved layout loads', async () => {
+      let resolveLoad!: (body: string) => void;
+      const pendingLoad = new Promise<string>((resolve) => (resolveLoad = resolve));
+      apiGet.mockReset();
+      apiGet.mockImplementation((url: string) =>
+        url === REMOTE_CONFIG ? pendingLoad : Promise.resolve('[]'),
+      );
+      const wrapper = mountView(piniaWithUnsavedEdit());
+      await flushPromises();
+      expect(apiGet).toHaveBeenCalledWith(REMOTE_CONFIG);
+      expect(pageNames(wrapper)).toEqual([]);
+      resolveLoad(JSON.stringify([{ ...createDefaultPage(0), name: 'Saved' }]));
+      await flushPromises();
+      expect(pageNames(wrapper)).toEqual(['Saved']);
+    });
+
+    it('stay off the grid when the load fails, and Stop All stays', async () => {
+      apiGet.mockReset();
+      apiGet.mockRejectedValue(new Error('config load failed'));
+      const wrapper = mountView(piniaWithUnsavedEdit());
+      await flushPromises();
+      expect(pageNames(wrapper)).toEqual([]);
+      expect(toastErrorMock).toHaveBeenCalledTimes(1);
+      expect(wrapper.find('.astros-mobile-remote__panic').exists()).toBe(true);
+    });
   });
 
   // T-045: the top bar's Desktop view button leaves for the drawer's Status

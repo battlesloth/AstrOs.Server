@@ -114,6 +114,10 @@ const ariaLabel = computed(() => {
    * 320 px story's narrow box shows the icon-only button. */
   container-type: inline-size;
   display: flex;
+  /* The view clips overflow, so the actions wrap to a second row rather than
+   * lose Desktop view, the remote's only in-app way back to the desktop pages:
+   * under about 310 px, or with enlarged text. */
+  flex-wrap: wrap;
   flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
@@ -134,11 +138,16 @@ const ariaLabel = computed(() => {
 }
 
 /* Stretch: the icon-only pill is shorter than the toggle's text line, and the
- * two pills should match. */
+ * two pills should match. The auto margin keeps them at the right end when
+ * they wrap; if even their own row is too narrow, Desktop view drops below the
+ * toggle. */
 .astros-mobile-top-bar__actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: stretch;
   gap: 8px;
+  margin-left: auto;
 }
 
 /* The Desktop view button is the toggle's sibling: one pill shape for both. */

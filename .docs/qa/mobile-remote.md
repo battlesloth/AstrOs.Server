@@ -71,6 +71,8 @@ Steps 1â€“8 run on the phone (or in device mode, Responsive at 390 px). Steps 9â
 14. **Pass:** the Desktop view button shows its label beside the monitor icon, and the top bar is still one row, the same height as at 320 px.
 15. Choose an iPhone preset (for example iPhone 12 Pro), and rotate it to landscape (844 px wide). Click **Desktop view**.
 16. **Pass:** the Status page opens, and its navbar still shows **Mobile view**: a phone's user-agent gets the button at any width.
+17. Choose **Responsive** again, set the size to 280 Ã— 653 (a folding phone's cover screen), and click the phone icon.
+18. **Pass:** the connection button and the monitor icon move to a second row under the wordmark, at the right end, both whole, and **Stop All** is whole at the bottom.
 
 ## Top bar: connection button
 6. With the server connected: the top bar's connection button is **green** and reads **"Connected"** on the Remote screen.
@@ -98,6 +100,17 @@ Steps 1â€“8 run on the phone (or in device mode, Responsive at 390 px). Steps 9â
 4. **Pass:** the login page opens: the token is gone.
 5. Log in.
 6. **Pass:** the Status page opens, not the mobile remote. Tap **Mobile view** to return to the remote.
+
+## Remote layout
+
+### 16. Unsaved Remote page edits stay off the mobile remote
+1. In the half-screen window, open **Remote** from the drawer. Pick a button on the first page that has a script, note its name, and assign it a different script. Don't save: the page shows **Unsaved**.
+2. Click **Mobile view**.
+3. **Pass:** that button shows the saved name you noted, not the script you just assigned.
+4. Click **Desktop view**, open DevTools' **Network** panel, then open **Remote** again and assign the same button a different script without saving. In the Network panel, right-click the `remoteConfig` request and choose **Block request URL**.
+5. Click **Mobile view**.
+6. **Pass:** a "Couldn't load the remote layout" toast shows, the remote shows "No remote pages configured" with no buttons, and **Stop All** is still there.
+7. In the request-blocking panel that opened, remove the block.
 
 ## Edge cases
 - No saved config (fresh DB): Remote screen shows a default page / "no pages" empty state, no crash.
