@@ -1,6 +1,6 @@
 # T-044: Show why a firmware update failed
 
-<!-- File: .docs/tasks/T-044-firmware-failure-reason.md. Branch: feature/T-044-firmware-failure-reason.
+<!-- File: .docs/tasks/completed/T-044-firmware-failure-reason.md (completed 2026-12-15; PR #171). Branch: feature/T-044-firmware-failure-reason.
      PR title: "T-044: Show why a firmware update failed". -->
 
 ## Context

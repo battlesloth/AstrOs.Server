@@ -1,6 +1,6 @@
 # T-041: Tell the operator which controller needs a firmware update when a run or command is refused
 
-<!-- File: .docs/tasks/T-041-firmware-refusal-messages.md. Branch: feature/T-041-firmware-refusal-messages.
+<!-- File: .docs/tasks/completed/T-041-firmware-refusal-messages.md (completed 2026-12-16; PR #172). Branch: feature/T-041-firmware-refusal-messages.
      PR title: "T-041: Tell the operator which controller needs a firmware update when a run or command is refused". -->
 
 ## Context
