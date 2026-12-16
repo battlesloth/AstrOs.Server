@@ -1,6 +1,6 @@
 # T-043: Say "up to date" on the Firmware page only when a board is on the target
 
-<!-- File: .docs/tasks/T-043-firmware-rows-up-to-date.md. Branch: feature/T-043-firmware-rows-up-to-date.
+<!-- File: .docs/tasks/completed/T-043-firmware-rows-up-to-date.md (completed 2026-12-15; PR #170). Branch: feature/T-043-firmware-rows-up-to-date.
      PR title: "T-043: Say \"up to date\" on the Firmware page only when a board is on the target". -->
 
 ## Context
