@@ -6,7 +6,7 @@ const IPHONE_UA =
 const DESKTOP_UA =
   'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36';
 
-describe('isMobileClient', () => {
+describe('isMobileClient: when to offer the mobile view', () => {
   it('is mobile for a phone user-agent even on a wide viewport', () => {
     expect(isMobileClient(IPHONE_UA, 1440)).toBe(true);
   });

@@ -155,6 +155,24 @@ describe('MobileRemoteView', () => {
     expect(toastErrorMock).toHaveBeenCalledTimes(1);
   });
 
+  // T-045: the top bar's Desktop view button leaves for the drawer's Status
+  // link, from either screen.
+  it.each([
+    ['remote', 0],
+    ['status', 1],
+  ] as const)('opens /status on desktopView from the %s screen', async (_screen, toggles) => {
+    const wrapper = mountView();
+    await flushPromises();
+    for (let i = 0; i < toggles; i++) {
+      wrapper.findComponent(AstrosMobileTopBar).vm.$emit('toggle');
+      await flushPromises();
+    }
+    expect(wrapper.findComponent(AstrosMobileStatus).exists()).toBe(toggles === 1);
+    wrapper.findComponent(AstrosMobileTopBar).vm.$emit('desktopView');
+    await flushPromises();
+    expect(pushMock.mock.calls).toEqual([['/status']]);
+  });
+
   it('logs out from the status screen', async () => {
     const wrapper = mountView();
     await flushPromises();

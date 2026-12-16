@@ -39,4 +39,28 @@ describe('AstrosMobileTopBar', () => {
     await wrapper.find('.astros-mobile-top-bar__toggle').trigger('click');
     expect(wrapper.emitted('toggle')).toHaveLength(1);
   });
+
+  // T-045: the way back to the desktop pages, so the mobile view never strands
+  // anyone, whatever the device or width.
+  describe('the Desktop view button', () => {
+    const desktopViewButton = (wrapper: ReturnType<typeof render>) =>
+      wrapper.find('button[aria-label="Desktop view"]');
+
+    it.each(['remote', 'status'] as const)('shows on the %s screen', (screen) => {
+      const wrapper = render({ connected: false, screen });
+      expect(desktopViewButton(wrapper).exists()).toBe(true);
+    });
+
+    it('emits desktopView and not toggle when tapped', async () => {
+      const wrapper = render({ connected: true, screen: 'remote' });
+      await desktopViewButton(wrapper).trigger('click');
+      expect(wrapper.emitted('desktopView')).toHaveLength(1);
+      expect(wrapper.emitted('toggle')).toBeUndefined();
+    });
+
+    it('hides its monitor icon from screen readers', () => {
+      const wrapper = render({ connected: true, screen: 'remote' });
+      expect(desktopViewButton(wrapper).find('svg').attributes('aria-hidden')).toBe('true');
+    });
+  });
 });

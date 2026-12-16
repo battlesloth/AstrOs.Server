@@ -83,6 +83,11 @@ async function onClearPanic() {
   }
 }
 
+// /status, the drawer's own Status link (the same page as `/`).
+function openDesktopView() {
+  router.push('/status');
+}
+
 function onLogout() {
   apiService.clearToken();
   router.push('/auth');
@@ -95,6 +100,7 @@ function onLogout() {
       :connected="wsIsConnected"
       :screen="screen"
       @toggle="toggleScreen"
+      @desktop-view="openDesktopView"
     />
 
     <main class="mobile-remote-view__screen">

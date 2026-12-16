@@ -4,16 +4,17 @@ import { useI18n } from 'vue-i18n';
 import type { MobileScreen } from './types';
 
 const props = defineProps<{
-  // Server/WebSocket reachability. Drives the button color (green/red), not
+  // Server/WebSocket reachability. Drives the toggle's color (green/red), not
   // droid health — see the design decision in the plan.
   connected: boolean;
-  // Which screen is showing. Determines the button label + tap intent: on
-  // 'remote' the button reads the connection status and opens 'status'; on
+  // Which screen is showing. Determines the toggle's label + tap intent: on
+  // 'remote' the toggle reads the connection status and opens 'status'; on
   // 'status' it reads "Remote" and returns.
   screen: MobileScreen;
 }>();
 
-const emit = defineEmits<{ toggle: [] }>();
+// `desktopView`: the Desktop view button, the way back to the desktop pages.
+const emit = defineEmits<{ toggle: []; desktopView: [] }>();
 
 const { t } = useI18n();
 
@@ -44,27 +45,64 @@ const ariaLabel = computed(() => {
       >s
     </span>
 
-    <button
-      type="button"
-      class="astros-mobile-top-bar__toggle"
-      :class="{
-        'astros-mobile-top-bar__toggle--connected': connected,
-        'astros-mobile-top-bar__toggle--offline': !connected,
-      }"
-      :aria-label="ariaLabel"
-      @click="emit('toggle')"
-    >
-      <span
-        class="astros-mobile-top-bar__dot"
-        aria-hidden="true"
-      ></span>
-      <span class="astros-mobile-top-bar__toggle-label">{{ label }}</span>
-      <span
-        class="astros-mobile-top-bar__chevron"
-        aria-hidden="true"
-        >{{ screen === 'status' ? '‹' : '›' }}</span
+    <div class="astros-mobile-top-bar__actions">
+      <button
+        type="button"
+        class="astros-mobile-top-bar__toggle"
+        :class="{
+          'astros-mobile-top-bar__toggle--connected': connected,
+          'astros-mobile-top-bar__toggle--offline': !connected,
+        }"
+        :aria-label="ariaLabel"
+        @click="emit('toggle')"
       >
-    </button>
+        <span
+          class="astros-mobile-top-bar__dot"
+          aria-hidden="true"
+        ></span>
+        <span class="astros-mobile-top-bar__toggle-label">{{ label }}</span>
+        <span
+          class="astros-mobile-top-bar__chevron"
+          aria-hidden="true"
+          >{{ screen === 'status' ? '‹' : '›' }}</span
+        >
+      </button>
+
+      <!-- The aria-label keeps the name when a narrow bar hides the label. -->
+      <button
+        type="button"
+        class="astros-mobile-top-bar__desktop-view"
+        :aria-label="$t('mobile.desktop_view')"
+        @click="emit('desktopView')"
+      >
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          fill="none"
+          viewBox="0 0 24 24"
+          class="astros-mobile-top-bar__desktop-view-icon"
+          aria-hidden="true"
+        >
+          <rect
+            x="2"
+            y="4"
+            width="20"
+            height="13"
+            rx="2"
+            stroke="currentColor"
+            stroke-width="2"
+          ></rect>
+          <path
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-width="2"
+            d="M8 21h8M12 17v4"
+          ></path>
+        </svg>
+        <span class="astros-mobile-top-bar__desktop-view-label">{{
+          $t('mobile.desktop_view')
+        }}</span>
+      </button>
+    </div>
   </header>
 </template>
 
@@ -72,6 +110,9 @@ const ariaLabel = computed(() => {
 /* Inherits the --mr-* palette from the mobile shell; standalone fallbacks
  * (Storybook) match the AstrosMobileRemote "Direction B" tokens. */
 .astros-mobile-top-bar {
+  /* The Desktop view label hides by the bar's own width (below), so the
+   * 320 px story's narrow box shows the icon-only button. */
+  container-type: inline-size;
   display: flex;
   flex-shrink: 0;
   align-items: center;
@@ -92,7 +133,17 @@ const ariaLabel = computed(() => {
   font-size: 1.25em;
 }
 
-.astros-mobile-top-bar__toggle {
+/* Stretch: the icon-only pill is shorter than the toggle's text line, and the
+ * two pills should match. */
+.astros-mobile-top-bar__actions {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+/* The Desktop view button is the toggle's sibling: one pill shape for both. */
+.astros-mobile-top-bar__toggle,
+.astros-mobile-top-bar__desktop-view {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -110,7 +161,8 @@ const ariaLabel = computed(() => {
     transform 80ms;
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.18);
 }
-.astros-mobile-top-bar__toggle:active {
+.astros-mobile-top-bar__toggle:active,
+.astros-mobile-top-bar__desktop-view:active {
   transform: scale(0.96);
 }
 
@@ -119,6 +171,36 @@ const ariaLabel = computed(() => {
 }
 .astros-mobile-top-bar__toggle--offline {
   background: var(--mr-panic-idle, #c91f1f);
+}
+
+/* Blue, so green and red keep meaning the connection. */
+.astros-mobile-top-bar__desktop-view {
+  background: var(--mr-primary, #2a5a97);
+}
+
+.astros-mobile-top-bar__desktop-view-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+/* With the Desktop view label, the bar's content box (inside its padding)
+ * needs 369 px beside "Connected" (measured in Chromium, 2026-12-16). Below
+ * 376 px the button is icon only, which keeps 320 px on one row. */
+@container (max-width: 375px) {
+  .astros-mobile-top-bar__desktop-view-label {
+    display: none;
+  }
+}
+
+/* No container queries (iOS before 16): the bar spans the window, so the same
+ * line by window width (375 + 36 px padding). */
+@supports not (container-type: inline-size) {
+  @media (max-width: 411px) {
+    .astros-mobile-top-bar__desktop-view-label {
+      display: none;
+    }
+  }
 }
 
 .astros-mobile-top-bar__dot {

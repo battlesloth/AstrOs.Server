@@ -4,6 +4,7 @@ import apiService from '@/api/apiService';
 import { ref, watch } from 'vue';
 import AstrosSystemStatusBanner from '@/components/common/systemStatusBanner/AstrosSystemStatusBanner.vue';
 import AstrosLockStateBanner from '@/components/common/lockStateBanner/AstrosLockStateBanner.vue';
+import { useMobileClient } from '@/composables/useMobileClient';
 
 const props = defineProps({
   isSidebarOpen: {
@@ -32,6 +33,15 @@ watch(sidebarOpen, (newVal) => {
 function logout() {
   apiService.clearToken();
   router.push('/auth');
+}
+
+// Offered only where the desktop pages are cramped (a phone, or a window under
+// 768 px). Nothing switches by itself; the mobile view's own Desktop view
+// button comes back.
+const offerMobileView = useMobileClient();
+
+function openMobileView() {
+  router.push('/mobile');
 }
 </script>
 
@@ -76,6 +86,43 @@ function logout() {
           </div>
         </div>
         <div class="flex-1"></div>
+        <div
+          v-if="offerMobileView"
+          class="flex-none pr-2"
+        >
+          <!-- The navbar needs 375 px for the label (measured in Chromium,
+               2026-12-16): below 390 px it hides, and the aria-label keeps the
+               name. -->
+          <button
+            type="button"
+            class="btn btn-ghost h-12 mr-2 gap-2"
+            :aria-label="$t('nav.mobile_view')"
+            @click="openMobileView"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              fill="none"
+              viewBox="0 0 24 24"
+              class="inline-block h-6 w-6 stroke-current"
+              aria-hidden="true"
+            >
+              <rect
+                x="7"
+                y="2"
+                width="10"
+                height="20"
+                rx="2"
+                stroke-width="2"
+              ></rect>
+              <path
+                stroke-linecap="round"
+                stroke-width="2"
+                d="M11 18h2"
+              ></path>
+            </svg>
+            <span class="max-[390px]:hidden">{{ $t('nav.mobile_view') }}</span>
+          </button>
+        </div>
       </div>
       <slot name="main"></slot>
     </div>

@@ -44,7 +44,8 @@
     "modules": "Modules",
     "firmware": "Firmware",
     "utility": "Utility",
-    "logout": "Logout"
+    "logout": "Logout",
+    "mobile_view": "Mobile view"
   },
   "firmware_view": {
     "title": "Firmware",
@@ -524,7 +525,8 @@
     "config_load_failed": "Couldn't load the remote layout.",
     "toggle_to_status_connected_aria": "Connected to server. Tap to view droid status.",
     "toggle_to_status_offline_aria": "Disconnected from server. Tap to view droid status.",
-    "toggle_to_remote_aria": "Tap to return to the remote."
+    "toggle_to_remote_aria": "Tap to return to the remote.",
+    "desktop_view": "Desktop view"
   },
   "mobile_remote": {
     "region_label": "Mobile remote",

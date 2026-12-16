@@ -119,4 +119,22 @@ Where the buttons go:
 
 ## Implementation checklist
 
-<!-- Added when work starts. -->
+- [x] 1. Routing: `mobileRouteRedirect.ts` and its spec deleted; both guard exits call `next()`; the `/mobile` route's comment rewritten.
+- [x] 2. `isMobileClient.ts` comments rewritten (when to offer the mobile view); its spec's `describe` renamed, cases unchanged.
+- [x] 3. `composables/useMobileClient.ts`: a read-only ref, updated on `resize`, the listener removed by `onScopeDispose` (the component's unmount).
+- [x] 4. `AstrosLayout.vue`: the Mobile view button (phone icon, `aria-label`), shown while `useMobileClient()` is true; `nav.mobile_view`.
+- [x] 5. `AstrosMobileTopBar`: the Desktop view button after the toggle (monitor icon, `aria-label`), emitting `desktopView`; `MobileRemoteView` pushes `/status`; `mobile.desktop_view`.
+- [x] 6. Specs: `router/__tests__/guard.spec.ts` (both guard exits, for a phone at 390 px and a desktop browser at 767 px; `/mobile` at 1280 px; no token), `useMobileClient.spec.ts`, `AstrosLayout.spec.ts`, the top bar and view specs. Shared helper: `src/__tests__/clientForm.ts`.
+- [x] 7. Stories: the top bar's `Narrow320`, the layout's description.
+- [x] 8. `mobile-remote.md`: summary, Preconditions, cases 1–5 and the Logout case (15) rewritten as steps.
+- [x] Mutations (each red, then restored): a phone redirected to `/mobile` at the session-check exit (2 guard specs red) and at the cached exit (1); the button shown at every width (1024 px and resize specs); the resize listener skipped (resize spec); the top bar button emitting `toggle`; `desktopView` routed to `/mobile` (both screens); the session exit calling `next(false)` ("lands on /", both clients).
+- [x] `npm run format && npm run lint` clean, `npx prettier --check --experimental-cli "src/**"` clean, `npm run build` passes (type-check exit 0), `npx vitest run` green (109 files, 2303 tests).
+- [ ] Per-commit review; five-agent pre-push review; QA walk with Jeff.
+
+Notes from the work:
+
+- **Measured in Chromium (Storybook, 2026-12-16).** With its label, the top bar needs a 369 px content box beside "Connected", so the Desktop view label shows on a bar at least 412 px wide (`@container (max-width: 375px)` hides it; the query reads the content box, inside 18 px padding each side). At 320 px the icon-only bar fits on one row with 9 px to spare. The navbar needs 375 px for the Mobile view label, so the label hides in a window under 390 px (`max-[390px]:hidden`); below that, a 320 px navbar no longer scrolls sideways. Both buttons keep their names through `aria-label`. The two pills share one rule, and the actions row stretches so the icon-only pill matches the toggle's height.
+- **Old browsers.** iOS before 16 has no container queries, so an `@supports not (container-type: inline-size)` fallback hides the Desktop view label by window width (≤ 411 px, the same line); not exercised in Chromium.
+- **Per-commit review (2026-12-16), fixed before commit:** four other QA plans still described the automatic switch (`scripts-page.md` case 10, `firmware-version-gating.md` case 20, `panic-state.md` Preconditions, `system-readonly-mode.md` case 6); `mobile-remote.md` cases 6–9 said "the button" on a bar that now has two; case 15 now names a device with the Mobile view button; case 5 checks the label coming back at 412 px. Specs hardened: "lands on /" checks the route name and the session check (red when the session exit calls `next(false)`), the composable spec unmounts its probes, and the view spec checks the status screen showed before Desktop view. Left as is: `AstrosLayout` keeps the imported `@/router` singleton, as its `logout()` does (Task 4 names `router.push`).
+- **For Jeff: the navbar's label hides below 390 px.** Task 4 asked for a visible label and only Task 5 allowed one to hide, but at 320–389 px the labelled button pushed the navbar past the window (a sideways scroll, the label cut to "Mobile v"). Below 390 px it is the phone icon with its `aria-label`.
+- **The drawer doesn't visibly mark the active link.** DaisyUI 5 styles `.menu-active`, and the app never maps `router-link-active` to it, so Task 5's "so the drawer marks it" shows nothing. `/status` is still the drawer's own Status link; the QA plan doesn't claim a mark.

@@ -99,7 +99,7 @@ Run this under a mode that keeps the database (scenario 5, or 2–4): scenario 1
 
 ### 6. Panic stop still works
 
-1. Open the mobile remote (`/mobile`: a mobile user agent or a window under 768 px wide). The desktop pages have no Panic Stop button; Utility never had one (regression 1.3.0-RC.1).
+1. Open the mobile remote (`/mobile`, by its address, or by the navbar's Mobile view button on a phone or in a window under 768 px wide). The desktop pages have no Panic Stop button; Utility never had one (regression 1.3.0-RC.1).
 2. Hold **Stop All** (~600 ms). Afterwards hold **Clear Panic** to clear it (also allowlisted).
 3. **Pass:** request succeeds (200), audible/visual confirmation that the panic was processed.
 4. **Fail:** 503 response — meaning the API allowlist is broken.
