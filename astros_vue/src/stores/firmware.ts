@@ -35,7 +35,7 @@ import type {
   UploadedFirmware,
   UploadState,
 } from '@/types/firmware';
-import { KNOWN_FLASH_ERROR_REASONS } from '@/types/firmware';
+import { FAILED_ROW_REASONS, KNOWN_FLASH_ERROR_REASONS } from '@/types/firmware';
 
 // Master designation: Body is the ESP-NOW sentinel master per project
 // convention (see `project_master_esp_sentinel_mac` memory). If this ever
@@ -605,34 +605,70 @@ export const useFirmwareStore = defineStore('firmware', () => {
     // terminal state"), NOT a success signal — see
     // flash_orchestrator.ts handleDeployDone. Reconstitute a UI outcome:
     // any FAILED entry routes through the applyJobFailed surface so the
-    // result bar, topology, and stages list render the failure rather than
-    // a green "all updated". `currentStage.value` is preserved at this
-    // point so each FailedControllerSummary captures the UI stage the job
-    // was on when the failure landed.
+    // result bar, topology, stages list and error region render the
+    // failure rather than a green "all updated". `currentStage.value` is
+    // preserved at this point so each FailedControllerSummary captures the
+    // UI stage the job was on when the failure landed.
     const failed = collectFailedControllers('applyJobDone');
     if (failed.length > 0) {
       failedControllers.value = failed;
       phase.value = 'failed';
-      // completePendingResolution('timed_out') emits flashJobDone (not
-      // flashJobFailed) with per-controller FAILED rows carrying a recognized
-      // server-side error reason (e.g. 'post_reboot_timeout'). Without this
-      // scan, flashError stays null and the specific banner copy is unreachable.
-      // Scan the normalized controllerStates for the first FAILED entry whose
-      // error is in KNOWN_FLASH_ERROR_REASONS and surface it. The applyJobDone
-      // normalizer has already resolved controllerStates before this block runs,
-      // so the Map is the authoritative post-normalize view.
-      if (flashError.value === null) {
-        for (const state of controllerStates.value.values()) {
-          if (
-            state.stage === 'FAILED' &&
-            typeof state.error === 'string' &&
-            KNOWN_FLASH_ERROR_REASONS.has(state.error as FlashErrorReason)
-          ) {
-            setFlashError({ reason: state.error as FlashErrorReason });
-            break;
-          }
-        }
+      // flashJobDone carries no reason: each failure's reason is on its
+      // FAILED row. Surface one in flashError, which FirmwareView's error
+      // region shows. Rows are scanned in controllerStates' order: the job
+      // snapshot's controllers, then any slot first mapped later. That isn't
+      // the order the failures arrived. FAILED entries still keyed by MAC
+      // (pendingByMac) are logged below but not scanned.
+      // - The first row whose error the orchestrator writes itself
+      //   (FAILED_ROW_REASONS: 'post_reboot_timeout', from
+      //   completePendingResolution('timed_out')) gets that reason's copy.
+      // - Else the first non-blank error shows raw, as `detail` under
+      //   `internal_server_error` (the reason applyJobFailed uses for an
+      //   unknown one). Row errors are otherwise firmware names: 'ESP_FAIL'
+      //   from a master's failed self-flash, or a padawan's 'hash_mismatch'
+      //   or 'begin_rejected', which share a streamer code's name but not
+      //   its meaning, so the full reason list isn't consulted here.
+      // - The job's reason replaces an earlier mid-job warning (e.g. a
+      //   malformed frame's protocol_violation), as applyJobFailed's does.
+      //   The warning stays only when no row has a usable reason.
+      // The region shows one reason, so the console gets every FAILED row.
+      const failedRows = [...controllerStates.value.entries()].flatMap(([slot, state]) =>
+        state.stage === 'FAILED' ? [{ slot, error: state.error }] : [],
+      );
+      // `typeof` guards the wire: the frame handler validates only the id.
+      const errors = failedRows.flatMap(({ error }) =>
+        typeof error === 'string' && error.trim() !== '' ? [error] : [],
+      );
+      const rowReason = errors.find((error): error is FlashErrorReason =>
+        FAILED_ROW_REASONS.has(error as FlashErrorReason),
+      );
+      const firstRaw = errors[0];
+      let envelope: FlashErrorEnvelope | null = null;
+      if (rowReason !== undefined) {
+        envelope = { reason: rowReason };
+      } else if (firstRaw !== undefined) {
+        envelope = { reason: 'internal_server_error', detail: firstRaw };
       }
+      const previous = flashError.value;
+      if (envelope !== null) setFlashError(envelope);
+      const unmappedRows = [...pendingByMac.value].flatMap(([mac, queue]) =>
+        queue.flatMap((entry) =>
+          entry.stage === 'FAILED' ? [`${mac}=${JSON.stringify(entry.error)} (unmapped MAC)`] : [],
+        ),
+      );
+      const rowsText = [
+        ...failedRows.map(({ slot, error }) => `${slot}=${JSON.stringify(error)}`),
+        ...unmappedRows,
+      ].join(', ');
+      let outcome = 'flashError unchanged: no slot has a FAILED row with a usable reason';
+      if (envelope !== null) {
+        outcome = `showing ${JSON.stringify(envelope)}`;
+        if (previous !== null) outcome += `, replacing ${JSON.stringify(previous)}`;
+      }
+      console.warn(
+        `[firmwareStore] applyJobDone: job ended with ${failed.length} failed; ` +
+          `FAILED rows [${rowsText}]; ${outcome}`,
+      );
     } else {
       phase.value = 'done';
     }
