@@ -716,6 +716,18 @@ From the T-042 pre-push review (2026-12-14):
 - **pino-http logs the firmware route's pre-auth answers as `POST / …`.** The guard's 500, the 413 and (since T-042) the staging-write 500 are sent inside the path-scoped `/api/firmware/upload` mount, where `req.url` is `/`; `customErrorMessage` could use `req.originalUrl`. The serialized `req.url` field is still the full path.
 - **nginx's 64 MB limit covers all of `/api/`**, not just the two upload routes. It could move into `location =` blocks for `/api/firmware/upload` and `/api/audio/savefile`, leaving every other route at nginx's 1 MB default.
 
+From the T-043 review (2026-12-14):
+
+- **A dev build reads as newer than any RC of the same version.** The Vue `compareTags` (`utils/version.ts`) orders pre-release ids by ASCII, so `RC` < `dev` < `rc`: `compareTags('1.3.0-dev.4', 'v1.3.0-RC.1')` is `1`. A board on `1.3.0-dev.N` therefore gets the Firmware page's downgrade warning (pill, blocked checkbox, modal ack) against `v1.3.0-RC.M`. Pre-existing; T-043's Contract froze downgrade detection.
+  - That ASCII order is what semver §11.4.2 specifies, and reordering can't fix it: a 1.3.0 dev build can be older or newer than RC.1. Treat a dev build and an RC with the same core version as unknown.
+  - Also (ESP side): `version_gen.py` doesn't mark a dirty tree.
+- **A below-minimum board can read `Up to date`.** Pick the release it runs (`v1.2.2` for a 1.2.2 board): the row shows the `Up to date` pill beside an amber "needs sync" dot, since `FIRMWARE_INCOMPATIBLE` is folded into `needsSynced` (`stores/firmware.ts:61-65`). Goes with the below-minimum pill in T-043's Out of scope; when that lands, narrow `selectModePillKind`'s return type and make the row's `blocked` an exhaustive switch.
+- **A stale `Up to date` after the WebSocket drops.** The disconnected banner shows only while flashing (`FirmwareView.vue:52`), and `useWebsocket`'s `onclose` (`:56`) doesn't reset controller state.
+- **Upload mode can't detect a downgrade:** the target is `'local-build'` (`stores/firmware.ts:164`). Comparing against `uploadedFile.version` would reverse the store's deliberate "no-op in upload mode"; Jeff's call.
+- **A release tag that isn't semver disables the downgrade guard:** `compareTags` gives NaN, so nothing counts as a downgrade. Drop releases whose tag doesn't parse (`fetchReleases`, `stores/firmware.ts:904`).
+- **A same-version re-flash may be confirmed too early.** `post_deploy_heartbeat.ts:59` can't tell a POLL_ACK sent before the reboot from one sent after. Not verified; check whether the master polls during a deploy.
+- **Downgrade is computed in four places** (`stores/firmware.ts:183`, `AstrosFirmwareConfirmModal.vue:54`, `AstrosFirmwareVersionDelta.vue:24`, `selectModePillKind.ts:25`). Add one `isNewerVersion` helper (NaN → false) beside `isSameVersion`.
+
 Open local branches (pre-workflow threads, unmerged into `develop`):
 
 - `debug/serial-rx-frame-diag` — temp serial-RX + deploy-route diagnostics

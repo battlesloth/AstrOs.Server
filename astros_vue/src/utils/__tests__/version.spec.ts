@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareTags } from '@/utils/version';
+import { compareTags, isSameVersion } from '@/utils/version';
 
 describe('compareTags', () => {
   it('treats two identical tags as equal', () => {
@@ -68,5 +68,28 @@ describe('compareTags', () => {
     expect(compareTags('garbage', 'v1.0.0')).toBeNaN();
     expect(compareTags('v1.0.0', 'not-a-version')).toBeNaN();
     expect(compareTags('v1', 'v1.0.0')).toBeNaN();
+  });
+});
+
+describe('isSameVersion', () => {
+  it('is true for the same version, with or without a leading v', () => {
+    expect(isSameVersion('1.3.0-RC.1', 'v1.3.0-RC.1')).toBe(true);
+    expect(isSameVersion('v1.4.2', '1.4.2')).toBe(true);
+    expect(isSameVersion('v1.4.2', 'v1.4.2')).toBe(true);
+  });
+
+  it('is false for different versions', () => {
+    expect(isSameVersion('1.2.2', 'v1.3.0')).toBe(false);
+    expect(isSameVersion('1.3.0', 'v1.3.0-RC.1')).toBe(false);
+    expect(isSameVersion('1.3.0-RC.1', 'v1.3.0-RC.2')).toBe(false);
+  });
+
+  it('is false when either side is not a version, even if the strings match', () => {
+    // compareTags returns NaN here; NaN === 0 is false, so an unknown board
+    // (the store's `—`) or an uploaded build is never "on the target".
+    expect(isSameVersion('—', 'v1.3.0')).toBe(false);
+    expect(isSameVersion('v1.3.0', 'local-build')).toBe(false);
+    expect(isSameVersion('—', '—')).toBe(false);
+    expect(isSameVersion('local-build', 'local-build')).toBe(false);
   });
 });
