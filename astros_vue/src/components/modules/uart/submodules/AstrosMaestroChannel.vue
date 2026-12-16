@@ -2,20 +2,8 @@
 import { computed } from 'vue';
 import AstrosServoSettings from '../../shared/AstrosServoSettings.vue';
 import { ModuleSubType } from '@/enums/modules/ModuleSubType';
+import type { MaestroChannel } from '@/models';
 import type { ServoTestEvent } from '@/models/events';
-
-// MaestroChannel interface
-interface MaestroChannel {
-  id: string;
-  channelNumber: number;
-  enabled: boolean;
-  channelName: string;
-  isServo: boolean;
-  inverted: boolean;
-  minPos: number;
-  maxPos: number;
-  homePos: number;
-}
 
 const channel = defineModel<MaestroChannel>('channel', { required: true });
 
@@ -97,6 +85,7 @@ const testServoModal = () => {
         v-model:min-pulse="channel.minPos"
         v-model:max-pulse="channel.maxPos"
         v-model:home-position="channel.homePos"
+        v-model:release-ms="channel.releaseMs"
       />
     </div>
   </div>

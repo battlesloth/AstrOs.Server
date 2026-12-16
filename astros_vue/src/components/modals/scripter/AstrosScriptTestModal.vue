@@ -7,8 +7,14 @@ import { useScripterStore } from '@/stores/scripter';
 import { useLocationStore } from '@/stores/location';
 import { useI18n } from 'vue-i18n';
 import AstrosWriteButton from '@/components/common/AstrosWriteButton.vue';
+import { useSkippedSpansWarning } from '@/composables/useSkippedSpansWarning';
+import { useUploadRefusal } from '@/composables/useUploadRefusal';
+import { useFirmwareRefusal } from '@/composables/useFirmwareRefusal';
 
 const { t } = useI18n();
+const warnSkippedSpans = useSkippedSpansWarning();
+const showUploadRefusal = useUploadRefusal();
+const warnFirmwareRefusal = useFirmwareRefusal();
 
 interface Caption {
   str: string;
@@ -25,6 +31,8 @@ const emit = defineEmits<{
 // Local state
 const uploadInProgress = ref(true);
 const runDisabled = ref(true);
+// Set when this run's upload request failed: later acks are ignored.
+const uploadFailed = ref(false);
 const status = ref(t('modals.script_test.uploading'));
 
 const coreUpload = ref<TransmissionStatus>(TransmissionStatus.SENDING);
@@ -74,7 +82,7 @@ const setInitialUploadStatus = (hasBody: boolean, hasCore: boolean, hasDome: boo
   // Start every run gated. The immediate watcher may already have run against
   // the pre-reset map during setup and, when all three locations are assigned
   // and each carries a non-UPLOADING entry, flipped these three; nothing else
-  // resets them.
+  // on the success path resets them.
   status.value = t('modals.script_test.uploading');
   uploadInProgress.value = true;
   runDisabled.value = true;
@@ -104,6 +112,31 @@ const setInitialUploadStatus = (hasBody: boolean, hasCore: boolean, hasDome: boo
   }
 };
 
+// The upload request failed (or there was no script to upload): each assigned
+// location shows Failed, an unassigned one keeps Not Assigned, and Run is
+// disabled. That includes the case where every assigned location acked while
+// the request was pending, which already enabled Run; the watcher ignores any
+// later ack.
+const markUploadFailed = (hasBody: boolean, hasCore: boolean, hasDome: boolean) => {
+  uploadFailed.value = true;
+  status.value = t('modals.script_test.failed');
+  uploadInProgress.value = false;
+  runDisabled.value = true;
+
+  if (hasBody) {
+    bodyUpload.value = TransmissionStatus.FAILED;
+    bodyCaption.value.str = t('modals.script_test.failed');
+  }
+  if (hasCore) {
+    coreUpload.value = TransmissionStatus.FAILED;
+    coreCaption.value.str = t('modals.script_test.failed');
+  }
+  if (hasDome) {
+    domeUpload.value = TransmissionStatus.FAILED;
+    domeCaption.value.str = t('modals.script_test.failed');
+  }
+};
+
 const setCaption = (caption: Caption, uploadStatus: TransmissionStatus) => {
   switch (uploadStatus) {
     case TransmissionStatus.SUCCESS:
@@ -122,7 +155,10 @@ const setCaption = (caption: Caption, uploadStatus: TransmissionStatus) => {
 watch(
   () => scripterStore.script?.deploymentStatus,
   (deploymentStatus) => {
-    if (!deploymentStatus) return;
+    // After a failed request no ack can be trusted as this run's: it may be
+    // stale, or the server may have posted before the request failed. The
+    // completion check below would also count FAILED as done and enable Run.
+    if (!deploymentStatus || uploadFailed.value) return;
 
     // Update Body status
     const bodyStatus = deploymentStatus[Location.BODY];
@@ -180,26 +216,35 @@ onMounted(async () => {
     if (domeAssigned) assigned.push(Location.DOME);
     scripterStore.markUploading(assigned);
 
-    try {
-      await scriptStore.uploadScript(props.scriptId);
-    } catch (err) {
-      console.error(err);
-      status.value = t('modals.script_test.failed');
-      coreUpload.value = TransmissionStatus.FAILED;
-      coreCaption.value.str = t('modals.script_test.failed');
-      domeUpload.value = TransmissionStatus.FAILED;
-      domeCaption.value.str = t('modals.script_test.failed');
-      bodyUpload.value = TransmissionStatus.FAILED;
-      bodyCaption.value.str = t('modals.script_test.failed');
+    // The store answers a failed request with { success: false } (it logs the
+    // error) rather than throwing.
+    const result = await scriptStore.uploadScript(props.scriptId);
+    if (result.success) {
+      warnSkippedSpans(result.skipped);
+    } else {
+      markUploadFailed(bodyAssigned, coreAssigned, domeAssigned);
+      // A refusal says why: a controller below the firmware minimum (T-040)
+      // or a script the server can't convert (T-026). Any other failure has
+      // only the captions.
+      if (result.refused) {
+        warnFirmwareRefusal(result.refused);
+      } else {
+        showUploadRefusal(result.problems);
+      }
     }
   } else {
-    status.value = t('modals.script_test.failed');
+    markUploadFailed(bodyAssigned, coreAssigned, domeAssigned);
   }
 });
 
 const runClicked = async () => {
   console.log(`Running script: ${props.scriptId}`);
-  await scriptStore.runScript(props.scriptId!);
+  const result = await scriptStore.runScript(props.scriptId!);
+  // A controller below the firmware minimum (T-040): say which. Any other
+  // failure shows nothing here.
+  if (!result.success && result.refused) {
+    warnFirmwareRefusal(result.refused);
+  }
   closeModal();
 };
 

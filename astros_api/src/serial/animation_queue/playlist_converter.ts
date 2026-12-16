@@ -1,4 +1,4 @@
-import { Playlist } from 'src/models/playlists/playlist.js';
+import { StoredPlaylist } from 'src/models/playlists/playlist.js';
 import { PlaylistTrack } from 'src/models/playlists/playlistTrack.js';
 import { TrackType } from 'src/models/playlists/trackType.js';
 import { PlaylistRepository } from 'src/dal/repositories/playlist_repository.js';
@@ -12,6 +12,10 @@ import { logger } from 'src/logger.js';
 import { PlaylistCycleError } from 'src/models/playlists/playlist_cycle_error.js';
 import { PlaylistType } from 'src/models/playlists/playlistType.js';
 import { Script } from 'src/models/scripts/script.js';
+
+// Playback loads nested playlists with getStoredPlaylist, which reads no
+// channel (its JSDoc says why); the type keeps getPlaylist out of reach.
+type PlaylistSource = Pick<PlaylistRepository, 'getStoredPlaylist'>;
 
 function dsToMs(ds: number): number {
   return ds * 100;
@@ -83,7 +87,7 @@ function convertWaitTrack(track: PlaylistTrack): QueueTrack {
 // sub-playlist (not a cycle) are still allowed.
 async function flattenPlaylistTrack(
   track: PlaylistTrack,
-  playlistRepo: PlaylistRepository,
+  playlistRepo: PlaylistSource,
   visited: Set<string>,
   scriptDurations: Map<string, number>,
   unknownScripts: Map<string, string>,
@@ -97,7 +101,7 @@ async function flattenPlaylistTrack(
     });
   }
 
-  const nestedPlaylist = await playlistRepo.getPlaylist(track.trackId);
+  const nestedPlaylist = await playlistRepo.getStoredPlaylist(track.trackId);
 
   if (!nestedPlaylist) {
     logger.warn(`Nested playlist ${track.trackId} not found, skipping track`);
@@ -135,8 +139,8 @@ async function flattenPlaylistTrack(
 }
 
 export async function convertPlaylistToQueueItem(
-  playlist: Playlist,
-  playlistRepo: PlaylistRepository,
+  playlist: StoredPlaylist,
+  playlistRepo: PlaylistSource,
   scriptDurations: Map<string, number>,
   locations: Array<ControllerLocation>,
 ): Promise<AnimationQueuePlaylist> {

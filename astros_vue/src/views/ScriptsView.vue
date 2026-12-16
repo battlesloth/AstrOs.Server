@@ -3,6 +3,9 @@ import { ref, onMounted, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { AstrosLayout, AstrosScriptRow } from '@/components';
 import { useToast } from '@/composables/useToast';
+import { useSkippedSpansWarning } from '@/composables/useSkippedSpansWarning';
+import { useUploadRefusal } from '@/composables/useUploadRefusal';
+import { useFirmwareRefusal } from '@/composables/useFirmwareRefusal';
 import { useScriptsStore } from '@/stores/scripts';
 import { UploadStatus, Location } from '@/enums';
 import AstrosFieldFilter from '@/components/common/fields/AstrosFieldFilter.vue';
@@ -12,6 +15,9 @@ import { useI18n } from 'vue-i18n';
 const router = useRouter();
 const { t } = useI18n();
 const { success, error } = useToast();
+const warnSkippedSpans = useSkippedSpansWarning();
+const showUploadRefusal = useUploadRefusal();
+const warnFirmwareRefusal = useFirmwareRefusal();
 
 const scriptStore = useScriptsStore();
 
@@ -72,6 +78,9 @@ const runScript = async (id: string) => {
   const result = await scriptStore.runScript(id);
   if (result.success) {
     success(t('scripts_view.run_success'));
+  } else if (result.refused) {
+    // a controller below the firmware minimum: nothing ran (T-040)
+    warnFirmwareRefusal(result.refused);
   } else {
     error(t('scripts_view.run_error'));
   }
@@ -91,6 +100,13 @@ const uploadScript = async (id: string) => {
   if (result.success) {
     setUploadingStatus(id);
     success(t('scripts_view.upload_success'));
+    warnSkippedSpans(result.skipped);
+  } else if (result.refused) {
+    // a controller below the firmware minimum: nothing was sent (T-040)
+    warnFirmwareRefusal(result.refused);
+  } else if (result.problems.length > 0) {
+    // refused: nothing was sent, and the controllers keep their copy (T-026)
+    showUploadRefusal(result.problems);
   } else {
     error(t('scripts_view.upload_error'));
   }
@@ -117,7 +133,9 @@ const editScript = (id: string) => {
   <AstrosLayout>
     <template v-slot:main>
       <!-- Header with buttons -->
-      <div class="flex items-center gap-4 p-4 bg-r2-complement shrink-0 mb-4">
+      <!-- overflow-x-clip: in read-only or flash mode, New's hidden tooltip (up to 320 px) would
+           widen the page. -->
+      <div class="flex items-center gap-4 p-4 bg-r2-complement shrink-0 mb-4 overflow-x-clip">
         <h1 class="text-2xl font-bold">{{ $t('scripts_view.title') }}</h1>
         <div class="grow flex justify-center">
           <AstrosFieldFilter
@@ -133,11 +151,16 @@ const editScript = (id: string) => {
           {{ $t('scripts_view.new') }}
         </AstrosWriteButton>
       </div>
-      <div class="flex flex-row flex-nowrap">
+      <!-- The list scrolls here, under the title bar, so the page never does. Relies on AstrosLayout's
+           .drawer-content being a 100vh flex column (flex-1 min-h-0 takes the rest of it).
+           scroll-pt-16 clears the pinned header when focus moves to a row under it. -->
+      <div class="flex flex-row flex-nowrap flex-1 min-h-0 overflow-auto scroll-pt-16">
         <div class="grow"></div>
         <div class="px-5 max-w-250 grow-20">
           <table class="table w-full">
-            <thead class="text-2xl bg-primary text-white rounded-t-lg">
+            <!-- Pinned by hand: DaisyUI's table-pin-rows paints the row bg-base-100 over bg-primary.
+                 z-1: above the rows' positioned badges, below their tooltip bubbles (z-index 2). -->
+            <thead class="text-2xl bg-primary text-white rounded-t-lg sticky top-0 z-1">
               <tr>
                 <th class="w-1/4 first:rounded-tl-lg">{{ $t('scripts_view.script_name') }}</th>
                 <th class="w-2/4">{{ $t('description') }}</th>

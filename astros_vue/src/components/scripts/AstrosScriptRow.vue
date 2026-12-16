@@ -2,6 +2,7 @@
 import { UploadStatus } from '@/enums';
 import type { DeploymentStatus } from '@/models';
 import type { Location } from '@/enums';
+import AstrosScriptRepairBadge from './scriptRepairBadge/AstrosScriptRepairBadge.vue';
 
 const props = defineProps<{
   script: {
@@ -9,6 +10,11 @@ const props = defineProps<{
     scriptName: string;
     description: string;
     deploymentStatus: Partial<Record<Location, DeploymentStatus>>;
+    // T-038: Run would play the controllers' stored copy, which can't play as
+    // written (a type-changed channel would get servo moves on a digital
+    // output; a disabled one's moves are dropped), so it is disabled. Upload
+    // stays: T-037 refuses, or warns about, what can't play.
+    needsRepair: boolean;
   };
   locations: Location[];
   playlistCount: number;
@@ -51,7 +57,15 @@ function getUploadStatus(location: Location): { class: string; text: string } {
       class="min-w-[30ch] max-w-0 cursor-pointer"
       @click="$emit('edit', props.script.id)"
     >
-      <div class="text-lg truncate">{{ props.script.scriptName }}</div>
+      <div class="flex items-center gap-2">
+        <div class="text-lg truncate min-w-0">{{ props.script.scriptName }}</div>
+        <AstrosScriptRepairBadge
+          v-if="props.script.needsRepair"
+          data-testid="script-repair-badge"
+          :label="$t('scripts.needs_repair')"
+          :hint="$t('scripts.needs_repair_hint')"
+        />
+      </div>
     </td>
 
     <!-- Description -->
@@ -115,14 +129,26 @@ function getUploadStatus(location: Location): { class: string; text: string } {
         >
           <v-icon name="io-cloud-upload" />
         </button>
-        <button
-          class="btn btn-ghost btn-xs"
-          :title="$t('run')"
-          :aria-label="$t('run')"
-          @click="$emit('run', props.script.id)"
+        <!-- A disabled DaisyUI button takes no pointer events, so its own title never shows on
+             hover: the wrapper's tooltip does, as in AstrosWriteButton. The button keeps the
+             hint as its title too (the T-038 Contract), for screen readers. tooltip-left: centred
+             above, the bubble's hidden box ran past the list's right edge and widened it. -->
+        <span
+          data-testid="script-run-tooltip"
+          class="inline-flex"
+          :class="{ tooltip: props.script.needsRepair, 'tooltip-left': props.script.needsRepair }"
+          :data-tip="props.script.needsRepair ? $t('scripts.needs_repair_hint') : undefined"
         >
-          <v-icon name="io-play" />
-        </button>
+          <button
+            class="btn btn-ghost btn-xs"
+            :title="props.script.needsRepair ? $t('scripts.needs_repair_hint') : $t('run')"
+            :aria-label="$t('run')"
+            :disabled="props.script.needsRepair"
+            @click="$emit('run', props.script.id)"
+          >
+            <v-icon name="io-play" />
+          </button>
+        </span>
         <button
           class="btn btn-ghost btn-xs"
           :title="$t('delete')"

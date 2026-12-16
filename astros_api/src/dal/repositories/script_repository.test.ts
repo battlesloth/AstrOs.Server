@@ -1,8 +1,8 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi, MockInstance } from 'vitest';
 import { Kysely } from 'kysely';
 import { Database } from '../types.js';
 import { createKyselyConnection, migrateToLatest } from '../database.js';
-import { ScriptRepository } from './script_repository.js';
+import { ScriptRepository, validateScriptSpans } from './script_repository.js';
 import { logger } from 'src/logger.js';
 import {
   Script,
@@ -17,19 +17,26 @@ import {
   ModuleSubType,
   MaestroEvent,
   GpioEvent,
+  RandomGpioEvent,
+  RandomMaestroEvent,
   UartModule,
+  I2cModule,
+  BaseChannel,
   UartChannel,
   HumanCyborgRelationsEvent,
   HcrCommand,
   HumanCyborgRelationsCmd,
   HcrCommandCategory,
   UploadStatus,
+  ScriptValidationError,
+  ScriptChannelState,
 } from '../../models/index.js';
 import type { MaestroModule } from '../../models/index.js';
 import { upsertGpioModule } from './module_repositories/gpio_repository.js';
 import { upsertUartModules } from './module_repositories/uart_repository.js';
+import { upsertI2cModules } from './module_repositories/i2c_repository.js';
 import { PlaylistRepository } from './playlist_repository.js';
-import { Playlist } from '../../models/playlists/playlist.js';
+import { StoredPlaylist } from '../../models/playlists/playlist.js';
 import { TrackType } from '../../models/playlists/trackType.js';
 import { PlaylistType } from '../../models/playlists/playlistType.js';
 
@@ -75,6 +82,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -102,6 +110,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -142,6 +151,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -183,6 +193,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -196,6 +207,8 @@ describe('Script Repository', () => {
       moduleChannel: gpioChannel,
       maxDuration: 0,
       events: {},
+      label: null,
+      channelState: ScriptChannelState.Ok,
     };
 
     script.scriptChannels.push(scriptChannel);
@@ -247,6 +260,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -260,6 +274,8 @@ describe('Script Repository', () => {
       moduleChannel: gpioChannel,
       maxDuration: 0,
       events: {},
+      label: null,
+      channelState: ScriptChannelState.Ok,
     };
 
     script.scriptChannels.push(scriptChannel);
@@ -304,6 +320,7 @@ describe('Script Repository', () => {
       2500,
       1500,
       false,
+      5000,
     );
 
     maestroModule.boards[0].channels.push(maestroChannel);
@@ -333,6 +350,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -346,6 +364,8 @@ describe('Script Repository', () => {
       moduleChannel: maestroChannel,
       maxDuration: 0,
       events: {},
+      label: null,
+      channelState: ScriptChannelState.Ok,
     };
 
     script.scriptChannels.push(scriptChannel);
@@ -382,6 +402,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -395,6 +416,8 @@ describe('Script Repository', () => {
       moduleChannel: gpioChannel,
       maxDuration: 0,
       events: {},
+      label: null,
+      channelState: ScriptChannelState.Ok,
     };
 
     const scriptEvent: ScriptEvent = {
@@ -403,6 +426,7 @@ describe('Script Repository', () => {
       moduleType: ModuleType.gpio,
       moduleSubType: ModuleSubType.genericGpio,
       time: 5.5,
+      endTime: null,
       event: { setHigh: true } as GpioEvent,
     };
 
@@ -454,6 +478,7 @@ describe('Script Repository', () => {
       2500,
       1500,
       false,
+      5000,
     );
 
     maestroModule.boards[0].channels.push(maestroChannel);
@@ -482,6 +507,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -495,6 +521,8 @@ describe('Script Repository', () => {
       moduleChannel: maestroChannel,
       maxDuration: 0,
       events: {},
+      label: null,
+      channelState: ScriptChannelState.Ok,
     };
 
     const maestroEvent = {
@@ -510,6 +538,7 @@ describe('Script Repository', () => {
       moduleType: ModuleType.uart,
       moduleSubType: ModuleSubType.maestro,
       time: 2.0,
+      endTime: null,
       event: maestroEvent,
     };
 
@@ -565,6 +594,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -578,6 +608,8 @@ describe('Script Repository', () => {
       moduleChannel: uartChannel,
       maxDuration: 0,
       events: {},
+      label: null,
+      channelState: ScriptChannelState.Ok,
     };
 
     script.scriptChannels.push(scriptChannel);
@@ -633,6 +665,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
 
@@ -646,6 +679,8 @@ describe('Script Repository', () => {
       moduleChannel: uartChannel,
       maxDuration: 0,
       events: {},
+      label: null,
+      channelState: ScriptChannelState.Ok,
     };
 
     // Create HCR commands
@@ -673,6 +708,7 @@ describe('Script Repository', () => {
       moduleType: ModuleType.uart,
       moduleSubType: ModuleSubType.humanCyborgRelationsSerial,
       time: 3.5,
+      endTime: null,
       event: hcrEvent,
     };
 
@@ -716,12 +752,13 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     };
     const scriptRepo = new ScriptRepository(db);
     await scriptRepo.upsertScript(script);
 
-    const playlist: Playlist = {
+    const playlist: StoredPlaylist = {
       id: playlistId,
       playlistName: 'Test Playlist',
       description: '',
@@ -772,6 +809,7 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     });
     await scriptRepo.upsertScript({
@@ -782,10 +820,11 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     });
 
-    const playlist: Playlist = {
+    const playlist: StoredPlaylist = {
       id: playlistId,
       playlistName: 'Test Playlist',
       description: '',
@@ -842,10 +881,11 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     });
 
-    const makePlaylist = (plId: string, name: string): Playlist => ({
+    const makePlaylist = (plId: string, name: string): StoredPlaylist => ({
       id: plId,
       playlistName: name,
       description: '',
@@ -894,10 +934,11 @@ describe('Script Repository', () => {
       durationDS: 0,
       playlistCount: 0,
       deploymentStatus: {},
+      needsRepair: false,
       scriptChannels: [],
     });
 
-    const playlist: Playlist = {
+    const playlist: StoredPlaylist = {
       id: playlistId,
       playlistName: 'Test Playlist',
       description: '',
@@ -958,6 +999,7 @@ describe('Script Repository', () => {
         durationDS: 0,
         playlistCount: 0,
         deploymentStatus: {},
+        needsRepair: false,
         scriptChannels: [],
       });
       return scriptId;
@@ -1067,9 +1109,12 @@ describe('Script Repository', () => {
             moduleType: ModuleType.gpio,
             moduleSubType: ModuleSubType.genericGpio,
             time: 45,
+            endTime: null,
             event: { setHigh: true } as GpioEvent,
           },
         },
+        label: null,
+        channelState: ScriptChannelState.Ok,
       };
       scriptChannel.events[eventId].scriptChannel = scriptChannel.id;
 
@@ -1082,6 +1127,7 @@ describe('Script Repository', () => {
         durationDS: 0,
         playlistCount: 0,
         deploymentStatus: {},
+        needsRepair: false,
         scriptChannels: [scriptChannel],
       });
 
@@ -1114,6 +1160,7 @@ describe('Script Repository', () => {
         durationDS: 0,
         playlistCount: 0,
         deploymentStatus: {},
+        needsRepair: false,
         scriptChannels: [],
       });
 
@@ -1158,6 +1205,7 @@ describe('Script Repository', () => {
         durationDS: 0,
         playlistCount: 0,
         deploymentStatus: {},
+        needsRepair: false,
         scriptChannels: [],
       });
 
@@ -1218,6 +1266,1302 @@ describe('Script Repository', () => {
       } finally {
         warnSpy.mockRestore();
       }
+    });
+  });
+
+  describe('random span events', () => {
+    const maestroChannelNumber = 5;
+
+    async function seedMaestroChannel(
+      isServo = true,
+    ): Promise<{ moduleId: string; channel: MaestroChannel }> {
+      const moduleId = uuid();
+      const channel = new MaestroChannel(
+        uuid(),
+        moduleId,
+        'Servo Channel 5',
+        true,
+        maestroChannelNumber,
+        isServo,
+        500,
+        2500,
+        1500,
+        false,
+        5000,
+      );
+      const maestroModule: MaestroModule = {
+        boards: [
+          {
+            id: moduleId,
+            parentId: locationId,
+            boardId: 0,
+            name: 'Test Board',
+            channelCount: 24,
+            channels: [channel],
+          },
+        ],
+      };
+      const uartModule = new UartModule(
+        0,
+        moduleId,
+        'Test Maestro',
+        locationId,
+        ModuleSubType.maestro,
+        0,
+        9600,
+      );
+      uartModule.subModule = maestroModule;
+      await db.transaction().execute(async (trx) => {
+        await upsertUartModules(trx, [uartModule]);
+      });
+      return { moduleId, channel };
+    }
+
+    async function seedGpioChannel(): Promise<GpioChannel> {
+      const gpioModule = new GpioModule(locationId);
+      const channel = new GpioChannel(uuid(), locationId, 0, true, 'Test GPIO', false);
+      gpioModule.channels.push(channel);
+      await upsertGpioModule(db, gpioModule);
+      return channel;
+    }
+
+    function scriptWith(scriptChannel: ScriptChannel, evt: ScriptEvent): Script {
+      scriptChannel.events[evt.id] = evt;
+      return {
+        id: scriptChannel.scriptId,
+        scriptName: 'Span Test Script',
+        description: '',
+        lastSaved: new Date(Date.now()),
+        durationDS: 0,
+        playlistCount: 0,
+        deploymentStatus: {},
+        needsRepair: false,
+        scriptChannels: [scriptChannel],
+      };
+    }
+
+    function gpioScriptChannel(scriptId: string, channel: GpioChannel): ScriptChannel {
+      return {
+        id: uuid(),
+        scriptId,
+        channelType: ScriptChannelType.GPIO,
+        parentModuleId: locationId,
+        moduleChannelId: channel.id,
+        moduleChannelType: ModuleChannelTypes.GpioChannel,
+        moduleChannel: channel,
+        maxDuration: 0,
+        events: {},
+        label: null,
+        channelState: ScriptChannelState.Ok,
+      };
+    }
+
+    async function storedRow(eventId: string) {
+      return db
+        .selectFrom('script_events')
+        .select(['time', 'end_time', 'data'])
+        .where('id', '=', eventId)
+        .executeTakeFirstOrThrow();
+    }
+
+    it('round-trips a random maestro span', async () => {
+      const { moduleId, channel } = await seedMaestroChannel();
+      const scriptId = uuid();
+      const scriptChannel: ScriptChannel = {
+        id: uuid(),
+        scriptId,
+        channelType: ScriptChannelType.SERVO,
+        parentModuleId: moduleId,
+        moduleChannelId: channel.id,
+        moduleChannelType: ModuleChannelTypes.MaestroChannel,
+        moduleChannel: channel,
+        maxDuration: 0,
+        events: {},
+        label: null,
+        channelState: ScriptChannelState.Ok,
+      };
+      const payload: RandomMaestroEvent = {
+        channel: -1,
+        isServo: true,
+        minGapMs: 400,
+        maxGapMs: 2000,
+        minPos: 20,
+        maxPos: 100,
+        minMove: 15,
+        maxMove: 60,
+        minSpeed: 0,
+        maxSpeed: 0,
+      };
+      const evt: ScriptEvent = {
+        id: uuid(),
+        scriptChannel: scriptChannel.id,
+        moduleType: ModuleType.uart,
+        moduleSubType: ModuleSubType.maestro,
+        time: 2.0,
+        endTime: 18.5,
+        // A copy: the repository overwrites channel on the object it saves.
+        event: { ...payload },
+      };
+
+      const repo = new ScriptRepository(db);
+      await repo.upsertScript(scriptWith(scriptChannel, evt));
+
+      expect(await storedRow(evt.id)).toMatchObject({ time: 20, end_time: 185 });
+
+      const saved = (await repo.getScript(scriptId)).scriptChannels[0].events[evt.id];
+      expect(saved.time).toBe(2.0);
+      expect(saved.endTime).toBe(18.5);
+      expect(saved.event).toEqual({ ...payload, channel: maestroChannelNumber });
+    });
+
+    it('round-trips a random gpio span with maxMove-free payload', async () => {
+      const channel = await seedGpioChannel();
+      const scriptId = uuid();
+      const scriptChannel = gpioScriptChannel(scriptId, channel);
+      const payload: RandomGpioEvent = { minGapMs: 50, maxGapMs: 400 };
+      const evt: ScriptEvent = {
+        id: uuid(),
+        scriptChannel: scriptChannel.id,
+        moduleType: ModuleType.gpio,
+        moduleSubType: ModuleSubType.genericGpio,
+        time: 0.5,
+        // x10 === 453.00000000000006: stored rounded, like time.
+        endTime: 45.2 + 0.1,
+        event: { ...payload },
+      };
+
+      const repo = new ScriptRepository(db);
+      await repo.upsertScript(scriptWith(scriptChannel, evt));
+
+      expect(await storedRow(evt.id)).toMatchObject({ time: 5, end_time: 453 });
+
+      const saved = (await repo.getScript(scriptId)).scriptChannels[0].events[evt.id];
+      expect(saved.endTime).toBe(45.3);
+      expect(saved.event).toEqual(payload);
+    });
+
+    // Arithmetic-derived end times drift either side of a whole decisecond:
+    // the above-integer case separates rounding from ceil, the below-integer
+    // case from floor/trunc.
+    it.each([
+      { label: '45.2 + 0.1', endTime: 45.2 + 0.1, ds: 453 }, // x10 === 453.00000000000006
+      { label: '0.7 + 0.1', endTime: 0.7 + 0.1, ds: 8 }, // x10 === 7.999999999999999
+    ])('stores endTime $label s as $ds ds', async ({ endTime, ds }) => {
+      const channel = await seedGpioChannel();
+      const scriptId = uuid();
+      const scriptChannel = gpioScriptChannel(scriptId, channel);
+      const evt: ScriptEvent = {
+        id: uuid(),
+        scriptChannel: scriptChannel.id,
+        moduleType: ModuleType.gpio,
+        moduleSubType: ModuleSubType.genericGpio,
+        time: 0,
+        endTime,
+        event: { minGapMs: 50, maxGapMs: 400 },
+      };
+
+      const repo = new ScriptRepository(db);
+      await repo.upsertScript(scriptWith(scriptChannel, evt));
+
+      expect((await storedRow(evt.id)).end_time).toBe(ds);
+      const saved = (await repo.getScript(scriptId)).scriptChannels[0].events[evt.id];
+      expect(saved.endTime).toBe(ds / 10);
+    });
+
+    function gpioSpan(scriptChannel: ScriptChannel, time: number, endTime: number): ScriptEvent {
+      return {
+        id: uuid(),
+        scriptChannel: scriptChannel.id,
+        moduleType: ModuleType.gpio,
+        moduleSubType: ModuleSubType.genericGpio,
+        time,
+        endTime,
+        event: { minGapMs: 50, maxGapMs: 400 },
+      };
+    }
+
+    // The playlist queue reads getScriptDurationsDS; runScript reads getScript.
+    it("a span script's stored duration counts the span's end", async () => {
+      const channel = await seedGpioChannel();
+      const scriptId = uuid();
+      const scriptChannel = gpioScriptChannel(scriptId, channel);
+      const point: ScriptEvent = {
+        id: uuid(),
+        scriptChannel: scriptChannel.id,
+        moduleType: ModuleType.gpio,
+        moduleSubType: ModuleSubType.genericGpio,
+        time: 10.0,
+        endTime: null,
+        event: { setHigh: true } as GpioEvent,
+      };
+      scriptChannel.events[point.id] = point;
+      const repo = new ScriptRepository(db);
+      await repo.upsertScript(scriptWith(scriptChannel, gpioSpan(scriptChannel, 2.0, 18.5)));
+
+      expect((await repo.getScriptDurationsDS()).get(scriptId)).toBe(185);
+      expect((await repo.getScript(scriptId)).durationDS).toBe(185);
+    });
+
+    it('copying a script keeps its spans', async () => {
+      const channel = await seedGpioChannel();
+      const scriptId = uuid();
+      const scriptChannel = gpioScriptChannel(scriptId, channel);
+      const repo = new ScriptRepository(db);
+      await repo.upsertScript(scriptWith(scriptChannel, gpioSpan(scriptChannel, 2.0, 18.5)));
+
+      const copy = await repo.getScript((await repo.copyScript(scriptId)).id);
+
+      const events = Object.values(copy.scriptChannels[0].events);
+      expect(events.map((e) => [e.time, e.endTime, e.event])).toEqual([
+        [2.0, 18.5, { minGapMs: 50, maxGapMs: 400 }],
+      ]);
+      expect(copy.durationDS).toBe(185);
+    });
+
+    it('point events read back endTime null', async () => {
+      const channel = await seedGpioChannel();
+      const scriptId = uuid();
+      const scriptChannel = gpioScriptChannel(scriptId, channel);
+      const evt: ScriptEvent = {
+        id: uuid(),
+        scriptChannel: scriptChannel.id,
+        moduleType: ModuleType.gpio,
+        moduleSubType: ModuleSubType.genericGpio,
+        time: 3.0,
+        endTime: null,
+        event: { setHigh: true } as GpioEvent,
+      };
+
+      const repo = new ScriptRepository(db);
+      await repo.upsertScript(scriptWith(scriptChannel, evt));
+
+      expect(await storedRow(evt.id)).toEqual({
+        time: 30,
+        end_time: null,
+        data: '{"setHigh":true}',
+      });
+      const saved = (await repo.getScript(scriptId)).scriptChannels[0].events[evt.id];
+      expect(saved.endTime).toBeNull();
+      expect(saved.event).toEqual({ setHigh: true });
+    });
+
+    // A client that predates endTime (or any JSON body that omits it) must
+    // still save a point event, not undefined * 10 = NaN.
+    it('an event object without an endTime property is stored as NULL and reads back null', async () => {
+      const channel = await seedGpioChannel();
+      const scriptId = uuid();
+      const scriptChannel = gpioScriptChannel(scriptId, channel);
+      const evt: ScriptEvent = {
+        id: uuid(),
+        scriptChannel: scriptChannel.id,
+        moduleType: ModuleType.gpio,
+        moduleSubType: ModuleSubType.genericGpio,
+        time: 1.5,
+        endTime: null,
+        event: { setHigh: false } as GpioEvent,
+      };
+      delete (evt as Partial<ScriptEvent>).endTime;
+      expect('endTime' in evt).toBe(false);
+
+      const repo = new ScriptRepository(db);
+      await repo.upsertScript(scriptWith(scriptChannel, evt));
+
+      expect((await storedRow(evt.id)).end_time).toBeNull();
+      const saved = (await repo.getScript(scriptId)).scriptChannels[0].events[evt.id];
+      expect(saved.endTime).toBeNull();
+    });
+
+    // BACKUP_FAILED and the MIGRATION_FAILED_* modes skip or undo migration 9
+    // but still serve reads, so the table may have no end_time column: those
+    // rows are point events, not spans.
+    it('reads rows from a table without end_time as point events', async () => {
+      const channel = await seedGpioChannel();
+      const scriptId = uuid();
+      const scriptChannel = gpioScriptChannel(scriptId, channel);
+      const gpioEvt: ScriptEvent = {
+        id: uuid(),
+        scriptChannel: scriptChannel.id,
+        moduleType: ModuleType.gpio,
+        moduleSubType: ModuleSubType.genericGpio,
+        time: 2.5,
+        endTime: null,
+        event: { setHigh: true } as GpioEvent,
+      };
+      const serialEvt: ScriptEvent = {
+        ...gpioEvt,
+        id: uuid(),
+        time: 4.0,
+        event: { setHigh: false } as GpioEvent,
+      };
+      scriptChannel.events[serialEvt.id] = serialEvt;
+      const repo = new ScriptRepository(db);
+      await repo.upsertScript(scriptWith(scriptChannel, gpioEvt));
+      // The row's sub-type drives the parser: a serial row has no span payload.
+      await db
+        .updateTable('script_events')
+        .set({ module_sub_type: ModuleSubType.genericSerial, data: '{"value":"hi"}' })
+        .where('id', '=', serialEvt.id)
+        .execute();
+      await db.schema.alterTable('script_events').dropColumn('end_time').execute();
+
+      const events = (await repo.getScript(scriptId)).scriptChannels[0].events;
+      expect(events[gpioEvt.id].endTime).toBeNull();
+      expect(events[gpioEvt.id].event).toEqual({ setHigh: true });
+      expect(events[serialEvt.id].endTime).toBeNull();
+      expect(events[serialEvt.id].event).toEqual({ value: 'hi' });
+    });
+
+    // A span on a sub-type with no span payload (serial here) is refused on
+    // save and left out on load.
+    async function seedSerialScriptChannel(scriptId: string): Promise<ScriptChannel> {
+      const moduleId = uuid();
+      // For generic UART channels, the channel ID is the same as the module ID.
+      const channel = new UartChannel(
+        moduleId,
+        moduleId,
+        'Serial 1',
+        ModuleSubType.genericSerial,
+        true,
+      );
+      const uartModule = new UartModule(
+        0,
+        moduleId,
+        'Test Serial',
+        locationId,
+        ModuleSubType.genericSerial,
+        0,
+        9600,
+      );
+      await db.transaction().execute(async (trx) => {
+        await upsertUartModules(trx, [uartModule]);
+      });
+      return {
+        id: uuid(),
+        scriptId,
+        channelType: ScriptChannelType.GENERIC_UART,
+        parentModuleId: moduleId,
+        moduleChannelId: moduleId,
+        moduleChannelType: ModuleChannelTypes.UartChannel,
+        moduleChannel: channel,
+        maxDuration: 0,
+        events: {},
+        label: null,
+        channelState: ScriptChannelState.Ok,
+      };
+    }
+
+    function serialEvent(scriptChannel: ScriptChannel, time: number, endTime: number | null) {
+      const evt: ScriptEvent = {
+        id: uuid(),
+        scriptChannel: scriptChannel.id,
+        moduleType: ModuleType.uart,
+        moduleSubType: ModuleSubType.genericSerial,
+        time,
+        endTime,
+        event: { value: `at ${time}` },
+      };
+      return evt;
+    }
+
+    async function storedRowsOf(scriptId: string) {
+      return db
+        .selectFrom('script_events')
+        .select(['id', 'time', 'end_time'])
+        .where('script_id', '=', scriptId)
+        .execute();
+    }
+
+    it('saving a span on a sub-type without a span payload is refused and keeps the stored script', async () => {
+      const scriptId = uuid();
+      const scriptChannel = await seedSerialScriptChannel(scriptId);
+      const point = serialEvent(scriptChannel, 1.0, null);
+      const repo = new ScriptRepository(db);
+      await repo.upsertScript(scriptWith(scriptChannel, point));
+
+      // The resubmission moves the point and renames the script along with
+      // the refused span, so the stored script stays unchanged only if nothing
+      // is written. (The refusal now comes before the transaction; "a failed
+      // write inside the save rolls it back" below pins the rollback.)
+      const span = serialEvent(scriptChannel, 2.0, 5.0);
+      scriptChannel.events = { [point.id]: { ...point, time: 2.5 }, [span.id]: span };
+      const resubmitted: Script = {
+        ...scriptWith(scriptChannel, scriptChannel.events[point.id]),
+        scriptName: 'Renamed',
+      };
+      const errorSpy = vi.spyOn(logger, 'error');
+      try {
+        await expect(repo.upsertScript(resubmitted)).rejects.toThrow(
+          `Random span not supported for moduleSubType: ${ModuleSubType.genericSerial}`,
+        );
+        expect(errorSpy).toHaveBeenCalledWith(
+          expect.stringMatching(
+            new RegExp(
+              `refusing event ${span.id} on channel .* in script ${scriptId}: Random span not supported`,
+            ),
+          ),
+        );
+      } finally {
+        errorSpy.mockRestore();
+      }
+
+      expect(await storedRowsOf(scriptId)).toEqual([{ id: point.id, time: 10, end_time: null }]);
+      expect((await repo.getScript(scriptId)).scriptName).toBe('Span Test Script');
+    });
+
+    // The refusal applies to spans only: a client that omits endTime saves
+    // serial point events as before.
+    it('a serial point event without an endTime property is not refused', async () => {
+      const scriptId = uuid();
+      const scriptChannel = await seedSerialScriptChannel(scriptId);
+      const point = serialEvent(scriptChannel, 1.0, null);
+      delete (point as Partial<ScriptEvent>).endTime;
+
+      await new ScriptRepository(db).upsertScript(scriptWith(scriptChannel, point));
+
+      expect(await storedRowsOf(scriptId)).toEqual([{ id: point.id, time: 10, end_time: null }]);
+    });
+
+    // Seeds a saved serial script, then turns one of its rows into a span by
+    // hand, which the API cannot do.
+    async function seedHandCodedSerialSpan() {
+      const scriptId = uuid();
+      const scriptChannel = await seedSerialScriptChannel(scriptId);
+      const kept = serialEvent(scriptChannel, 1.0, null);
+      const handCoded = serialEvent(scriptChannel, 3.0, null);
+      scriptChannel.events[handCoded.id] = handCoded;
+      const repo = new ScriptRepository(db);
+      await repo.upsertScript(scriptWith(scriptChannel, kept));
+      await db
+        .updateTable('script_events')
+        .set({ end_time: 80 })
+        .where('id', '=', handCoded.id)
+        .execute();
+      return { repo, scriptId, keptId: kept.id, handCodedId: handCoded.id };
+    }
+
+    it('a hand-coded span on a sub-type without a span payload is dropped on load, with a warning', async () => {
+      const { repo, scriptId, keptId, handCodedId } = await seedHandCodedSerialSpan();
+      const warnSpy = vi.spyOn(logger, 'warn');
+
+      try {
+        const events = (await repo.getScript(scriptId)).scriptChannels[0].events;
+
+        expect(Object.keys(events)).toEqual([keptId]);
+        expect(warnSpy).toHaveBeenCalledWith(
+          expect.stringMatching(
+            new RegExp(
+              `dropping random span ${handCodedId} on channel .* in script ${scriptId} ` +
+                `\\(time 30, end_time 80, data .*at 3.*\\): moduleSubType ${ModuleSubType.genericSerial} ` +
+                `has no span payload; the row is deleted when this script is next saved`,
+            ),
+          ),
+        );
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
+    // Only known sub-types without a span payload are dropped: a row the
+    // server cannot interpret at all fails the read, as a point row does.
+    it('a span row with an unknown sub-type fails the read', async () => {
+      const { repo, scriptId, handCodedId } = await seedHandCodedSerialSpan();
+      await db
+        .updateTable('script_events')
+        .set({ module_sub_type: 999 })
+        .where('id', '=', handCodedId)
+        .execute();
+
+      await expect(repo.getScript(scriptId)).rejects.toThrow('Unknown moduleSubType: 999');
+    });
+
+    it('saving the loaded script removes the dropped span row', async () => {
+      const { repo, scriptId, keptId } = await seedHandCodedSerialSpan();
+
+      await repo.upsertScript(await repo.getScript(scriptId));
+
+      expect(await storedRowsOf(scriptId)).toEqual([{ id: keptId, time: 10, end_time: null }]);
+    });
+
+    // The save refuses a bad span before its transaction, so a refused save
+    // leaves the stored script as it was.
+    describe('save validation', () => {
+      let errorSpy: MockInstance<typeof logger.error>;
+      let warnSpy: MockInstance<typeof logger.warn>;
+
+      beforeEach(() => {
+        // Refusals and loader misses log at error; keep them out of the API log.
+        errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+        warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      });
+
+      afterEach(() => {
+        vi.restoreAllMocks();
+      });
+
+      function gpioPoint(scriptChannel: ScriptChannel, time: number): ScriptEvent {
+        return {
+          id: uuid(),
+          scriptChannel: scriptChannel.id,
+          moduleType: ModuleType.gpio,
+          moduleSubType: ModuleSubType.genericGpio,
+          time,
+          endTime: null,
+          event: { setHigh: true } as GpioEvent,
+        };
+      }
+
+      async function seedSavedGpioScript() {
+        const channel = await seedGpioChannel();
+        const scriptId = uuid();
+        const scriptChannel = gpioScriptChannel(scriptId, channel);
+        const repo = new ScriptRepository(db);
+        await repo.upsertScript(scriptWith(scriptChannel, gpioPoint(scriptChannel, 1.0)));
+        return { repo, scriptId, scriptChannel };
+      }
+
+      // Resubmits the stored script renamed, with `span` added to
+      // its channel, and expects the exact refusal and no write.
+      async function expectRefused(
+        repo: ScriptRepository,
+        scriptChannels: ScriptChannel[],
+        span: ScriptEvent,
+        message: string,
+      ) {
+        const scriptId = scriptChannels[0].scriptId;
+        const spanChannel = scriptChannels.find((ch) => ch.id === span.scriptChannel);
+        if (spanChannel === undefined) throw new Error(`no script channel ${span.scriptChannel}`);
+        spanChannel.events[span.id] = span;
+        const before = await storedRowsOf(scriptId);
+
+        const err = await repo
+          .upsertScript({
+            id: scriptId,
+            scriptName: 'Renamed',
+            description: '',
+            lastSaved: new Date(Date.now()),
+            durationDS: 0,
+            playlistCount: 0,
+            deploymentStatus: {},
+            needsRepair: false,
+            scriptChannels,
+          })
+          .catch((e: unknown) => e);
+
+        expect(err).toBeInstanceOf(ScriptValidationError);
+        expect((err as Error).message).toBe(message);
+        expect(errorSpy).toHaveBeenCalledWith(
+          `ScriptRepository.validateScriptSpans: refusing event ${span.id} on channel ${spanChannel.id} in script ${scriptId}: ${message}`,
+        );
+        expect(await storedRowsOf(scriptId)).toEqual(before);
+        expect((await repo.getScript(scriptId)).scriptName).toBe('Span Test Script');
+      }
+
+      it.each([
+        { label: "'5'", endTime: '5', shown: '"5"' },
+        { label: "''", endTime: '', shown: '""' },
+        { label: 'true', endTime: true, shown: 'true' },
+        { label: 'NaN', endTime: NaN, shown: 'null' },
+        { label: 'Infinity', endTime: Infinity, shown: 'null' },
+      ])(
+        'refuses a span whose endTime is not a finite number ($label)',
+        async ({ endTime, shown }) => {
+          const { repo, scriptChannel } = await seedSavedGpioScript();
+          const span = {
+            ...gpioSpan(scriptChannel, 2.0, 0),
+            endTime: endTime as unknown as number,
+          };
+
+          await expectRefused(
+            repo,
+            [scriptChannel],
+            span,
+            `Random span endTime must be a finite number, got ${shown}`,
+          );
+        },
+      );
+
+      it.each([
+        { label: 'at', endTime: 4 },
+        { label: 'before', endTime: 3 },
+      ])('refuses a span that ends $label its time', async ({ endTime }) => {
+        const { repo, scriptChannel } = await seedSavedGpioScript();
+
+        await expectRefused(
+          repo,
+          [scriptChannel],
+          gpioSpan(scriptChannel, 4, endTime),
+          `Random span endTime must be after its time (4 s), got ${endTime} s`,
+        );
+      });
+
+      it.each([
+        { label: 'a negative start', time: -1, endTime: 1, shown: '-1 to 1' },
+        { label: 'an end past 600 s', time: 599, endTime: 600.1, shown: '599 to 600.1' },
+        { label: 'a -Infinity start', time: -Infinity, endTime: 1, shown: '-Infinity to 1' },
+        { label: 'a string start', time: '5', endTime: 10, shown: '5 to 10' },
+        // Shown as stored: -0.06 s stores as -0.1 s.
+        { label: 'a start that stores below 0', time: -0.06, endTime: 5, shown: '-0.1 to 5' },
+      ])('refuses a span outside 0–600 s: $label', async ({ time, endTime, shown }) => {
+        const { repo, scriptChannel } = await seedSavedGpioScript();
+        const span = gpioSpan(scriptChannel, time as unknown as number, endTime);
+
+        await expectRefused(
+          repo,
+          [scriptChannel],
+          span,
+          `Random span must lie between 0 and 600 s, got ${shown} s`,
+        );
+      });
+
+      it('a span from 0 to exactly 600 s is saved', async () => {
+        const { repo, scriptId, scriptChannel } = await seedSavedGpioScript();
+        const span = gpioSpan(scriptChannel, 0, 600);
+        scriptChannel.events[span.id] = span;
+
+        await repo.upsertScript(scriptWith(scriptChannel, span));
+
+        const saved = (await repo.getScript(scriptId)).scriptChannels[0].events[span.id];
+        expect([saved.time, saved.endTime]).toEqual([0, 600]);
+        expect(errorSpy).not.toHaveBeenCalled();
+      });
+
+      // Rules 4 and 5 see the times as saveScriptEvent stores them (whole
+      // deciseconds), so no span is stored in a form its next save refuses.
+      it('a span shorter than the 0.1 s storage step is refused', async () => {
+        const { repo, scriptChannel } = await seedSavedGpioScript();
+
+        await expectRefused(
+          repo,
+          [scriptChannel],
+          gpioSpan(scriptChannel, 0.05, 0.14),
+          'Random span endTime must be after its time (0.1 s), got 0.1 s',
+        );
+      });
+
+      it('an end that stores as 600 s is saved', async () => {
+        const { repo, scriptId, scriptChannel } = await seedSavedGpioScript();
+        const span = gpioSpan(scriptChannel, 0, 600.04);
+        scriptChannel.events[span.id] = span;
+
+        await repo.upsertScript(scriptWith(scriptChannel, span));
+
+        const saved = (await repo.getScript(scriptId)).scriptChannels[0].events[span.id];
+        expect(saved.endTime).toBe(600);
+        expect(errorSpy).not.toHaveBeenCalled();
+      });
+
+      // -0.05 sits on the half: Math.round rounds it up to -0, as storage does.
+      it.each([-0.04, -0.05])('a start of %s s stores as 0 s and is saved', async (time) => {
+        const { repo, scriptChannel } = await seedSavedGpioScript();
+        const span = gpioSpan(scriptChannel, time, 5.0);
+        scriptChannel.events[span.id] = span;
+
+        await repo.upsertScript(scriptWith(scriptChannel, span));
+
+        expect((await storedRow(span.id)).time).toBe(0);
+        expect(errorSpy).not.toHaveBeenCalled();
+      });
+
+      // The negated comparison makes a NaN time fail rule 4, not rule 5.
+      it('a span without a time is refused by rule 4', async () => {
+        const { repo, scriptChannel } = await seedSavedGpioScript();
+        const span = gpioSpan(scriptChannel, 0, 5);
+        delete (span as Partial<ScriptEvent>).time;
+
+        await expectRefused(
+          repo,
+          [scriptChannel],
+          span,
+          'Random span endTime must be after its time (NaN s), got 5 s',
+        );
+      });
+
+      // Number() throws on a JSON object with a "toString" key; that start
+      // counts as NaN, so the save is refused rather than failing with a 500.
+      it('a start Number() throws on is refused by rule 4', async () => {
+        const { repo, scriptChannel } = await seedSavedGpioScript();
+        const span = gpioSpan(scriptChannel, { toString: 0 } as unknown as number, 5);
+
+        await expectRefused(
+          repo,
+          [scriptChannel],
+          span,
+          'Random span endTime must be after its time (NaN s), got 5 s',
+        );
+      });
+
+      it('every span is checked: a bad span between two valid ones is refused', async () => {
+        const { repo, scriptChannel } = await seedSavedGpioScript();
+        const first = gpioSpan(scriptChannel, 2, 5);
+        const last = gpioSpan(scriptChannel, 20, 25);
+        scriptChannel.events[first.id] = first;
+        const bad = gpioSpan(scriptChannel, 10, 9);
+        scriptChannel.events[bad.id] = bad;
+        scriptChannel.events[last.id] = last;
+
+        await expectRefused(
+          repo,
+          [scriptChannel],
+          bad,
+          'Random span endTime must be after its time (10 s), got 9 s',
+        );
+      });
+
+      it('rule order: a backwards span beyond 600 s reports the order', async () => {
+        const { repo, scriptChannel } = await seedSavedGpioScript();
+
+        await expectRefused(
+          repo,
+          [scriptChannel],
+          gpioSpan(scriptChannel, 700, 650),
+          'Random span endTime must be after its time (700 s), got 650 s',
+        );
+      });
+
+      async function seedSavedSerialScript() {
+        const scriptId = uuid();
+        const scriptChannel = await seedSerialScriptChannel(scriptId);
+        const repo = new ScriptRepository(db);
+        await repo.upsertScript(scriptWith(scriptChannel, serialEvent(scriptChannel, 1.0, null)));
+        return { repo, scriptChannel };
+      }
+
+      it('the sub-type refusal is a ScriptValidationError', async () => {
+        const { repo, scriptChannel } = await seedSavedSerialScript();
+
+        await expectRefused(
+          repo,
+          [scriptChannel],
+          serialEvent(scriptChannel, 2.0, 5.0),
+          `Random span not supported for moduleSubType: ${ModuleSubType.genericSerial}`,
+        );
+      });
+
+      // String() throws on it as Number() does; the message shows its JSON.
+      it('a sub-type String() throws on is refused by rule 1', async () => {
+        const { repo, scriptChannel } = await seedSavedGpioScript();
+        const span = {
+          ...gpioSpan(scriptChannel, 2.0, 5.0),
+          moduleSubType: { toString: 0 } as unknown as ModuleSubType,
+        };
+
+        await expectRefused(
+          repo,
+          [scriptChannel],
+          span,
+          'Random span not supported for moduleSubType: {"toString":0}',
+        );
+      });
+
+      it('rule order: a span on an unsupported sub-type with a bad endTime reports the sub-type', async () => {
+        const { repo, scriptChannel } = await seedSavedSerialScript();
+
+        await expectRefused(
+          repo,
+          [scriptChannel],
+          serialEvent(scriptChannel, 2.0, NaN),
+          `Random span not supported for moduleSubType: ${ModuleSubType.genericSerial}`,
+        );
+      });
+
+      // Directly, so the stored sub-type can be set to fail rule 2 too.
+      it('rule order: an unsupported sub-type is reported before a channel problem', async () => {
+        const scriptChannel = await seedSerialScriptChannel(uuid());
+        const script = scriptWith(scriptChannel, serialEvent(scriptChannel, 2.0, 5.0));
+        const unsupported = `Random span not supported for moduleSubType: ${ModuleSubType.genericSerial}`;
+
+        expect(() =>
+          validateScriptSpans(script, new Map([[scriptChannel.id, ModuleSubType.genericGpio]])),
+        ).toThrow(unsupported);
+        expect(() => validateScriptSpans(script, new Map())).toThrow(unsupported);
+      });
+
+      // The request body's moduleChannel is the client's word too: the
+      // stored channel decides.
+      function claimGpio(scriptChannel: ScriptChannel) {
+        scriptChannel.moduleChannel = new GpioChannel(uuid(), locationId, 0, true, 'Fake', false);
+      }
+
+      it('refuses a span whose sub-type does not match its channel', async () => {
+        const { repo, scriptChannel } = await seedSavedSerialScript();
+        claimGpio(scriptChannel);
+
+        await expectRefused(
+          repo,
+          [scriptChannel],
+          gpioSpan(scriptChannel, 2.0, 5.0),
+          `Random span moduleSubType ${ModuleSubType.genericGpio} does not match its channel's (${ModuleSubType.genericSerial})`,
+        );
+      });
+
+      it('refuses a span whose channel is not in the database', async () => {
+        const { repo, scriptChannel } = await seedSavedGpioScript();
+        const missingId = uuid();
+        const missing: ScriptChannel = {
+          ...gpioScriptChannel(scriptChannel.scriptId, scriptChannel.moduleChannel as GpioChannel),
+          moduleChannelId: missingId,
+          events: {},
+        };
+
+        await expectRefused(
+          repo,
+          [scriptChannel, missing],
+          gpioSpan(missing, 2.0, 5.0),
+          `Random span channel not found: ${ModuleChannelTypes.GpioChannel} ${missingId}`,
+        );
+      });
+
+      // Only a missing row is "not found": a failed channel read is not a
+      // client error and must not come back as a 400.
+      it('a channel read failure other than a missing row is not a refusal', async () => {
+        const { repo, scriptChannel } = await seedSavedGpioScript();
+        const span = gpioSpan(scriptChannel, 2.0, 5.0);
+        scriptChannel.events[span.id] = span;
+        await db.schema.alterTable('gpio_channels').renameTo('gpio_channels_gone').execute();
+
+        const err = await repo
+          .upsertScript(scriptWith(scriptChannel, span))
+          .catch((e: unknown) => e);
+
+        expect(err).toBeInstanceOf(Error);
+        expect(err).not.toBeInstanceOf(ScriptValidationError);
+        expect((err as Error).message).toMatch(/no such table: gpio_channels/);
+      });
+
+      it('rule order: a mismatched span with a bad endTime reports the mismatch', async () => {
+        const { repo, scriptChannel } = await seedSavedSerialScript();
+        claimGpio(scriptChannel);
+
+        await expectRefused(
+          repo,
+          [scriptChannel],
+          gpioSpan(scriptChannel, 2.0, NaN),
+          `Random span moduleSubType ${ModuleSubType.genericGpio} does not match its channel's (${ModuleSubType.genericSerial})`,
+        );
+      });
+
+      // Turns the hand-coded serial span into a GPIO-tagged one: a supported
+      // sub-type, but not its channel's.
+      async function seedHandCodedMismatchedSpan(data = '{"minGapMs":50,"maxGapMs":400}') {
+        const seeded = await seedHandCodedSerialSpan();
+        await db
+          .updateTable('script_events')
+          .set({ module_type: ModuleType.gpio, module_sub_type: ModuleSubType.genericGpio, data })
+          .where('id', '=', seeded.handCodedId)
+          .execute();
+        return seeded;
+      }
+
+      it('drops a hand-coded span whose sub-type does not match its channel', async () => {
+        const { repo, scriptId, keptId, handCodedId } = await seedHandCodedMismatchedSpan();
+
+        const events = (await repo.getScript(scriptId)).scriptChannels[0].events;
+
+        expect(Object.keys(events)).toEqual([keptId]);
+        expect(warnSpy).toHaveBeenCalledWith(
+          expect.stringMatching(
+            new RegExp(
+              `dropping random span ${handCodedId} on channel .* in script ${scriptId} \\(time 30, end_time 80, data .*\\): ` +
+                `moduleSubType ${ModuleSubType.genericGpio} does not match its channel's \\(${ModuleSubType.genericSerial}\\); ` +
+                'the row is deleted when this script is next saved$',
+            ),
+          ),
+        );
+
+        await repo.upsertScript(await repo.getScript(scriptId));
+        expect(await storedRowsOf(scriptId)).toEqual([{ id: keptId, time: 10, end_time: null }]);
+      });
+
+      it('a mismatched span row with unreadable data fails the read', async () => {
+        const { repo, scriptId } = await seedHandCodedMismatchedSpan('not json');
+
+        await expect(repo.getScript(scriptId)).rejects.toThrow(SyntaxError);
+      });
+
+      it("a Maestro span takes the stored channel's isServo on save", async () => {
+        const { moduleId, channel } = await seedMaestroChannel(false);
+        // The request's copy of the channel still says servo (a stale tab);
+        // the stored channel, which is digital, decides.
+        const staleCopy = new MaestroChannel(
+          channel.id,
+          moduleId,
+          channel.channelName,
+          true,
+          maestroChannelNumber,
+          true,
+          500,
+          2500,
+          1500,
+          false,
+          5000,
+        );
+        const scriptId = uuid();
+        const scriptChannel: ScriptChannel = {
+          id: uuid(),
+          scriptId,
+          channelType: ScriptChannelType.GPIO,
+          parentModuleId: moduleId,
+          moduleChannelId: channel.id,
+          moduleChannelType: ModuleChannelTypes.MaestroChannel,
+          moduleChannel: staleCopy,
+          maxDuration: 0,
+          events: {},
+          label: null,
+          channelState: ScriptChannelState.Ok,
+        };
+        const span: ScriptEvent = {
+          id: uuid(),
+          scriptChannel: scriptChannel.id,
+          moduleType: ModuleType.uart,
+          moduleSubType: ModuleSubType.maestro,
+          time: 2.0,
+          endTime: 10.0,
+          event: {
+            channel: -1,
+            isServo: true,
+            minGapMs: 400,
+            maxGapMs: 2000,
+            minPos: 20,
+            maxPos: 100,
+            minMove: 15,
+            maxMove: null,
+            minSpeed: 0,
+            maxSpeed: 0,
+          } as RandomMaestroEvent,
+        };
+        const point: ScriptEvent = {
+          ...span,
+          id: uuid(),
+          time: 12.0,
+          endTime: null,
+          event: {
+            channel: -1,
+            isServo: true,
+            position: 50,
+            speed: 0,
+            acceleration: 0,
+          } as MaestroEvent,
+        };
+        scriptChannel.events[point.id] = point;
+        const repo = new ScriptRepository(db);
+
+        await repo.upsertScript(scriptWith(scriptChannel, span));
+
+        const events = (await repo.getScript(scriptId)).scriptChannels[0].events;
+        expect((events[span.id].event as RandomMaestroEvent).isServo).toBe(false);
+        expect((events[point.id].event as MaestroEvent).isServo).toBe(true);
+        expect(errorSpy).not.toHaveBeenCalled();
+      });
+
+      it('a Maestro span on a servo channel takes isServo true when its payload says false', async () => {
+        const { moduleId, channel } = await seedMaestroChannel(true);
+        const scriptId = uuid();
+        const scriptChannel: ScriptChannel = {
+          id: uuid(),
+          scriptId,
+          channelType: ScriptChannelType.SERVO,
+          parentModuleId: moduleId,
+          moduleChannelId: channel.id,
+          moduleChannelType: ModuleChannelTypes.MaestroChannel,
+          moduleChannel: channel,
+          maxDuration: 0,
+          events: {},
+          label: null,
+          channelState: ScriptChannelState.Ok,
+        };
+        const span: ScriptEvent = {
+          id: uuid(),
+          scriptChannel: scriptChannel.id,
+          moduleType: ModuleType.uart,
+          moduleSubType: ModuleSubType.maestro,
+          time: 2.0,
+          endTime: 10.0,
+          event: {
+            channel: -1,
+            isServo: false,
+            minGapMs: 400,
+            maxGapMs: 2000,
+          } as RandomMaestroEvent,
+        };
+        const repo = new ScriptRepository(db);
+
+        await repo.upsertScript(scriptWith(scriptChannel, span));
+
+        const events = (await repo.getScript(scriptId)).scriptChannels[0].events;
+        expect((events[span.id].event as RandomMaestroEvent).isServo).toBe(true);
+      });
+
+      it('a point event is never refused', async () => {
+        const scriptId = uuid();
+        const gpioChannel = gpioScriptChannel(scriptId, await seedGpioChannel());
+        const nullEnd = gpioPoint(gpioChannel, 0);
+        const omitted = gpioPoint(gpioChannel, 2.0);
+        delete (omitted as Partial<ScriptEvent>).endTime;
+        // Beyond the span bound: rule 5 is for spans only.
+        const late = gpioPoint(gpioChannel, 700);
+        gpioChannel.events = { [nullEnd.id]: nullEnd, [omitted.id]: omitted, [late.id]: late };
+        // A GPIO-tagged point on a serial channel: points keep trusting their
+        // own sub-type (PLAN.md Backlog).
+        const serialChannel = await seedSerialScriptChannel(scriptId);
+        const mismatched = gpioPoint(serialChannel, 3.0);
+        serialChannel.events[mismatched.id] = mismatched;
+        const repo = new ScriptRepository(db);
+
+        await repo.upsertScript({
+          ...scriptWith(gpioChannel, nullEnd),
+          scriptChannels: [gpioChannel, serialChannel],
+        });
+
+        const loaded = await repo.getScript(scriptId);
+        const times = loaded.scriptChannels
+          .flatMap((ch) => Object.values(ch.events))
+          .map((e) => [e.time, e.endTime])
+          .sort((a, b) => Number(a[0]) - Number(b[0]));
+        expect(times).toEqual([
+          [0, null],
+          [2.0, null],
+          [3.0, null],
+          [700, null],
+        ]);
+        expect(errorSpy).not.toHaveBeenCalled();
+      });
+
+      // The channel lookup is for spans: a points-only channel is not read on
+      // save, so a missing one neither refuses the save nor logs a loader miss.
+      it('a point on a channel missing from the database is saved without a lookup', async () => {
+        const scriptId = uuid();
+        const missing = gpioScriptChannel(scriptId, await seedGpioChannel());
+        missing.moduleChannelId = uuid();
+        const point = gpioPoint(missing, 1.0);
+        // A client that omits endTime sends a point too.
+        const omitted = gpioPoint(missing, 2.0);
+        delete (omitted as Partial<ScriptEvent>).endTime;
+        missing.events[omitted.id] = omitted;
+
+        await new ScriptRepository(db).upsertScript(scriptWith(missing, point));
+
+        const rows = await storedRowsOf(scriptId);
+        expect(rows).toHaveLength(2);
+        expect(rows).toEqual(
+          expect.arrayContaining([
+            { id: point.id, time: 10, end_time: null },
+            { id: omitted.id, time: 20, end_time: null },
+          ]),
+        );
+        expect(errorSpy).not.toHaveBeenCalled();
+      });
+
+      it('rule order: a channel that is not found is reported before a bad endTime', async () => {
+        const { repo, scriptChannel } = await seedSavedGpioScript();
+        const missingId = uuid();
+        const missing: ScriptChannel = {
+          ...gpioScriptChannel(scriptChannel.scriptId, scriptChannel.moduleChannel as GpioChannel),
+          moduleChannelId: missingId,
+          events: {},
+        };
+
+        await expectRefused(
+          repo,
+          [scriptChannel, missing],
+          gpioSpan(missing, 2.0, NaN),
+          `Random span channel not found: ${ModuleChannelTypes.GpioChannel} ${missingId}`,
+        );
+      });
+
+      // The server loads no PwmChannel; Vue's moduleChannelTypeFromSubType can
+      // still produce one for a PWM board.
+      function pwmScriptChannel(scriptId: string): ScriptChannel {
+        return {
+          id: uuid(),
+          scriptId,
+          channelType: ScriptChannelType.GPIO,
+          parentModuleId: uuid(),
+          moduleChannelId: uuid(),
+          moduleChannelType: ModuleChannelTypes.PwmChannel,
+          moduleChannel: new BaseChannel('', '', '', ModuleType.none, ModuleSubType.none, false),
+          maxDuration: 0,
+          events: {},
+          label: null,
+          channelState: ScriptChannelState.Ok,
+        };
+      }
+
+      it('a span on a channel type the server does not load is refused as not found', async () => {
+        const { repo, scriptChannel } = await seedSavedGpioScript();
+        const pwm = pwmScriptChannel(scriptChannel.scriptId);
+
+        await expectRefused(
+          repo,
+          [scriptChannel, pwm],
+          gpioSpan(pwm, 2.0, 5.0),
+          `Random span channel not found: ${ModuleChannelTypes.PwmChannel} ${pwm.moduleChannelId}`,
+        );
+      });
+
+      // Not looked up (the type matches no case), and the message shows each as
+      // JSON. Both throw, so dropping either conversion fails; distinct values
+      // catch the two being swapped.
+      it('a channel type and id String() throws on are refused as not found', async () => {
+        const { repo, scriptChannel } = await seedSavedGpioScript();
+        const odd: ScriptChannel = {
+          ...pwmScriptChannel(scriptChannel.scriptId),
+          moduleChannelType: { toString: 0 } as unknown as string,
+          moduleChannelId: { toString: 1 } as unknown as string,
+        };
+
+        await expectRefused(
+          repo,
+          [scriptChannel, odd],
+          gpioSpan(odd, 2.0, 5.0),
+          'Random span channel not found: {"toString":0} {"toString":1}',
+        );
+      });
+
+      // The refusal's log line shows the ids as JSON too: a log line that threw
+      // would turn the refusal into a 500.
+      it.each(['event', 'channel', 'script'] as const)(
+        'refuses a span whose %s id String() throws on',
+        async (which) => {
+          const { repo, scriptId, scriptChannel } = await seedSavedGpioScript();
+          const odd = { toString: 0 } as unknown as string;
+          const span = gpioSpan(scriptChannel, 4, 2);
+          // Keyed while span.id is still a string: an object key would throw.
+          const script = scriptWith(scriptChannel, span);
+          const shown = {
+            event: span.id,
+            channel: scriptChannel.id,
+            script: scriptId,
+            [which]: '{"toString":0}',
+          };
+          if (which === 'event') span.id = odd;
+          if (which === 'channel') scriptChannel.id = odd;
+          if (which === 'script') script.id = odd;
+          const before = await storedRowsOf(scriptId);
+
+          const err = await repo.upsertScript(script).catch((e: unknown) => e);
+
+          const message = 'Random span endTime must be after its time (4 s), got 2 s';
+          expect(err).toBeInstanceOf(ScriptValidationError);
+          expect((err as Error).message).toBe(message);
+          expect(errorSpy).toHaveBeenCalledWith(
+            `ScriptRepository.validateScriptSpans: refusing event ${shown.event} on channel ${shown.channel} in script ${shown.script}: ${message}`,
+          );
+          expect(await storedRowsOf(scriptId)).toEqual(before);
+        },
+      );
+
+      it('a points-only channel of a type the server does not load saves and reads back', async () => {
+        const scriptId = uuid();
+        const pwm = pwmScriptChannel(scriptId);
+        const point = gpioPoint(pwm, 1.0);
+        const repo = new ScriptRepository(db);
+
+        await repo.upsertScript(scriptWith(pwm, point));
+
+        const loaded = await repo.getScript(scriptId);
+        expect(Object.keys(loaded.scriptChannels[0].events)).toEqual([point.id]);
+      });
+
+      // A span rule 1 refuses is not looked up, so a channel id the database
+      // can't even bind (a raw PUT's boolean) still gets rule 1's 400.
+      it('a span refused by rule 1 does not look up its channel', async () => {
+        const { repo, scriptChannel } = await seedSavedSerialScript();
+        scriptChannel.moduleChannelId = true as unknown as string;
+
+        await expectRefused(
+          repo,
+          [scriptChannel],
+          serialEvent(scriptChannel, 2.0, 5.0),
+          `Random span not supported for moduleSubType: ${ModuleSubType.genericSerial}`,
+        );
+      });
+
+      it('Kangaroo and I2C script channels load their stored channels', async () => {
+        const scriptId = uuid();
+        const uartId = uuid();
+        const kangarooId = uuid();
+        const kangarooModule = new UartModule(
+          0,
+          uartId,
+          'Test Kangaroo',
+          locationId,
+          ModuleSubType.kangaroo,
+          0,
+          9600,
+        );
+        kangarooModule.subModule = { id: kangarooId, ch1Name: 'Drive', ch2Name: 'Turn' };
+        const i2cId = uuid();
+        const i2cModule = new I2cModule(
+          0,
+          i2cId,
+          'Test I2C',
+          locationId,
+          10,
+          ModuleSubType.genericI2C,
+        );
+        await db.transaction().execute(async (trx) => {
+          await upsertUartModules(trx, [kangarooModule]);
+          await upsertI2cModules(trx, [i2cModule]);
+        });
+        const placeholder = new BaseChannel('', '', '', ModuleType.none, ModuleSubType.none, false);
+        const kangarooChannel: ScriptChannel = {
+          id: uuid(),
+          scriptId,
+          channelType: ScriptChannelType.KANGAROO,
+          parentModuleId: uartId,
+          moduleChannelId: kangarooId,
+          moduleChannelType: ModuleChannelTypes.KangarooX2Channel,
+          moduleChannel: placeholder,
+          maxDuration: 0,
+          events: {},
+          label: null,
+          channelState: ScriptChannelState.Ok,
+        };
+        const i2cChannel: ScriptChannel = {
+          ...kangarooChannel,
+          id: uuid(),
+          channelType: ScriptChannelType.GENERIC_I2C,
+          parentModuleId: i2cId,
+          moduleChannelId: i2cId,
+          moduleChannelType: ModuleChannelTypes.I2cChannel,
+          events: {},
+        };
+        const repo = new ScriptRepository(db);
+
+        await repo.upsertScript({
+          ...scriptWith(kangarooChannel, serialEvent(kangarooChannel, 1.0, null)),
+          scriptChannels: [kangarooChannel, i2cChannel],
+        });
+
+        const loaded = await repo.getScript(scriptId);
+        const subTypes = new Map(
+          loaded.scriptChannels.map((ch) => [ch.moduleChannelType, ch.moduleChannel.moduleSubType]),
+        );
+        expect(subTypes.get(ModuleChannelTypes.KangarooX2Channel)).toBe(ModuleSubType.kangaroo);
+        expect(subTypes.get(ModuleChannelTypes.I2cChannel)).toBe(ModuleSubType.genericI2C);
+      });
+
+      // Validation leaves nothing to roll back, so a write failing inside the
+      // transaction pins the rollback: two script channels with one id.
+      it('a failed write inside the save rolls it back', async () => {
+        const { repo, scriptId, scriptChannel } = await seedSavedGpioScript();
+        const before = await storedRowsOf(scriptId);
+        const twin: ScriptChannel = { ...scriptChannel, events: {} };
+        const moved = gpioPoint(scriptChannel, 3.0);
+        scriptChannel.events = { [moved.id]: moved };
+
+        const err = await repo
+          .upsertScript({
+            ...scriptWith(scriptChannel, moved),
+            scriptName: 'Renamed',
+            scriptChannels: [scriptChannel, twin],
+          })
+          .catch((e: unknown) => e);
+
+        expect((err as Error).message).toMatch(/UNIQUE constraint failed: script_channels\.id/);
+        expect(await storedRowsOf(scriptId)).toEqual(before);
+        expect((await repo.getScript(scriptId)).scriptName).toBe('Span Test Script');
+      });
     });
   });
 });

@@ -362,7 +362,8 @@ export function useWebsocket() {
       // No phase rollback — the next valid update can recover per-row
       // state. flashError persists until operator-dismiss or a
       // job-lifecycle event overwrites it (applyJobStarted clears;
-      // applyJobFailed sets a specific reason).
+      // applyJobFailed, and applyJobDone's FAILED-row scan when a row has
+      // a usable reason, set a specific one).
       if (store.flashError === null && store.phase === 'flashing') {
         store.setFlashError({
           reason: 'protocol_violation',

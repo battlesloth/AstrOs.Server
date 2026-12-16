@@ -5,6 +5,7 @@ Bench tests for the four head choreographies and the demo reel. Run after mergin
 ## Preconditions
 
 - Bench rig connected: master ESP32 with two-head rig (4 servos on the master maestro), padawan ESP32 reachable via ESP-NOW with the relay LED wired to GPIO ch0.
+- Every controller runs AstrOs.ESP 1.3.0+ with ESP T-010 (PR #66): scenarios that call `deployConfig` send 8-field Maestro entries straight to the port, past the server's firmware gate, and 1.2.x overwrites its SD Maestro config with entries it can't parse.
 - AstrOs.Server stopped (so the serial port is free for the smoke-test cockpit).
 - Smoke-test cockpit running: `cd astros_smoke_test && npm run web:dev`
 - Browser at `http://localhost:5174`, port connected, padawan discovered (status pill shows the address).

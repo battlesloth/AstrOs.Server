@@ -27,7 +27,7 @@ Run all three sections before approving the PR to `develop`.
 A second client session needs to hold the lock. The easiest reproduction without a real flash:
 
 1. Open two browser windows (Session A + Session B), both logged in.
-2. In Session A, navigate to `/firmware`, pick a GitHub release, click **Push Firmware**, dismiss the confirm modal (so the request goes through and the orchestrator acquires the lock). Leave Session A in the "flashing" state with the in-page progress visible.
+2. In Session A, navigate to `/firmware`, pick a GitHub release, tick the controllers, click **Flash firmware**, then **Push firmware** in the confirm modal (so the request goes through and the orchestrator acquires the lock; regression 1.3.0-RC.1). Leave Session A in the "flashing" state with the in-page progress visible.
 
 ### Test cases
 
@@ -35,8 +35,8 @@ A second client session needs to hold the lock. The easiest reproduction without
 |---|--------|----------|
 | 1.1 | In Session B (window 2), navigate to `/scripts`. | Lock banner appears at top of layout. "View progress" CTA visible. No flash of unlocked UI. |
 | 1.2 | In Session B, do a **hard refresh** (Cmd+Shift+R / Ctrl+F5) on `/scripts`. | Lock banner present from first paint. No window where banner is missing then appears. |
-| 1.3 | In Session B, deep-link directly to `/firmware` (paste URL in address bar). | Source strip is in the lock-suppressed state from first paint (GitHub picker disabled, file input disabled). NOT interactive even for ~1 second. |
-| 1.4 | DevTools → Network tab → reload Session B. Observe the request to `/api/firmware/lock-state`. | Returns 200 with body `{ locked: true, owner: "flashJob:...", since: "2026-..." }`. Fires on the same `onMounted` tick as `/api/system/status`. |
+| 1.3 | In Session B, deep-link directly to `/firmware` (paste URL in address bar). | The lock-conflict alert ("Firmware update in progress") shows from first paint, and the source strip, Topology and Controllers panel are **not rendered** (hidden, not disabled; see `firmware-ota-flash-ui.md` case 5). There's no moment, even ~1 second, where the strip shows. |
+| 1.4 | DevTools → Network tab → reload Session B. Observe the request to `/api/firmware/lock-state`. | Returns 200 with body `{ locked: true, owner: "<job id, a bare UUID>", since: "2026-..." }` (the orchestrator acquires the lock with the job id, with no `flashJob:` prefix). Fires on the same `onMounted` tick as `/api/system/status`. |
 | 1.5 | In Session A, wait for the flash to finish (or DELETE `/api/firmware/flash` to abort). In Session B, refresh. | Lock banner gone, source strip interactive. `/api/firmware/lock-state` returns `{ locked: false, owner: null, since: null }`. |
 
 ### Edge case
@@ -58,7 +58,7 @@ A second client session needs to hold the lock. The easiest reproduction without
 | 2.A.1 | Navigate to `/modules`. Expand a location, expand the Serial section, expand a UART module. | Module body visible with a "remove" button (trash icon). |
 | 2.A.2 | Click the remove button on the module. | Confirm modal opens with the `module_view.confirm_remove` message ("Are you sure you want to remove this module?"). |
 | 2.A.3 | Click **Confirm**. | Modal closes. Module is removed from the location's UART list. Pinia state reflects the removal (the module no longer appears in the UI after the modal closes). |
-| 2.A.4 | Open the modal again on another module. Click **Close** (the secondary button). | Modal closes. Module stays in the list. |
+| 2.A.4 | Open the modal again on another module. Click **Cancel** (the secondary button; regression 1.3.0-RC.1). | Modal closes. Module stays in the list. |
 | 2.A.5 | Open the modal again. Click outside the modal (backdrop click). | Modal closes via backdrop. Module stays in the list. |
 | 2.A.6 | Repeat 2.A.1–2.A.3 for an I2C module. | Same as 2.A.3 — Confirm actually removes. |
 
@@ -71,7 +71,7 @@ The channel-row delete control is **rendered inside the PixiJS canvas** (`pixiCh
 | 2.B.1 | Navigate to a script in `/scripter/<id>`. | Pixi timeline visible with at least one channel row in the left strip. |
 | 2.B.2 | In the left channel-list strip of the canvas, click the trash icon on a channel row. | Confirm modal opens with the configured message ("Are you sure you want to remove this channel?" or similar). |
 | 2.B.3 | Click **Confirm**. | Modal closes. Channel row is removed from the left strip. The associated event tracks disappear from the timeline. Pinia `scripterStore` reflects the change (verify via Vue DevTools → Pinia → scripter → `script.channels` no longer contains the removed channel). |
-| 2.B.4 | Trigger the trash icon on another channel. Click **Close**. | Modal closes. Channel stays. |
+| 2.B.4 | Trigger the trash icon on another channel. Click **Cancel**. | Modal closes. Channel stays. |
 
 ### Regression context
 
@@ -85,7 +85,7 @@ On `develop` before this fix, **Confirm did nothing** in both flows. The bug was
 
 ### Setup
 
-To force `systemStatus.readOnly = true` locally, the easiest path is to corrupt the migration sequence or use the integration test harness. For a quick manual flip:
+To force `systemStatus.readOnly = true` locally, the easiest path is to corrupt the migration sequence or use the integration test harness. (An *extra* applied migration now enters `DB_NEWER_THAN_SERVER`, which shows the incompatible-database notice instead of the UI under test. Inject a migration that fails instead.) For a quick manual flip:
 
 ```bash
 # Patch the systemStatus state via the API server's internal call (requires running tsx with debugging)

@@ -51,14 +51,35 @@ function createSamplePlaylist(trackCount: number = 0): Playlist {
       delayMin: 0,
       delayMax: 0,
     },
+    needsRepair: false,
   };
 }
 
 const sampleScripts: ScriptData[] = [
-  { id: uuid(), scriptName: 'Open Dome', description: 'Opens the observatory dome' },
-  { id: uuid(), scriptName: 'Close Dome', description: 'Closes the observatory dome' },
-  { id: uuid(), scriptName: 'Start Tracking', description: 'Begins telescope tracking' },
-  { id: uuid(), scriptName: 'Stop Tracking', description: 'Stops telescope tracking' },
+  {
+    id: uuid(),
+    scriptName: 'Open Dome',
+    description: 'Opens the observatory dome',
+    needsRepair: false,
+  },
+  {
+    id: uuid(),
+    scriptName: 'Close Dome',
+    description: 'Closes the observatory dome',
+    needsRepair: false,
+  },
+  {
+    id: uuid(),
+    scriptName: 'Start Tracking',
+    description: 'Begins telescope tracking',
+    needsRepair: false,
+  },
+  {
+    id: uuid(),
+    scriptName: 'Stop Tracking',
+    description: 'Stops telescope tracking',
+    needsRepair: false,
+  },
 ];
 
 const samplePlaylistsLibrary: Playlist[] = [createSamplePlaylist(), createSamplePlaylist()];

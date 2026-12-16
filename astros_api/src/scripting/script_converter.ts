@@ -17,15 +17,33 @@ import {
   GpioChannel,
   GpioModule,
   HumanCyborgRelationsCmd,
+  MaestroChannel,
+  RandomGpioEvent,
+  RandomMaestroEvent,
+  ScriptChannelState,
 } from '../models/index.js';
 import { v4 as uuid } from 'uuid';
 import { logger } from '../logger.js';
 import { ScriptRepository } from '../dal/repositories/script_repository.js';
+import { randomSpanProblems } from './random_span_validation.js';
+import { SkippedSpan, SpanSkipReason } from './span_skip_reason.js';
+import { ScriptUploadProblem, UploadProblem } from './script_upload_problem.js';
 
 interface IUartValues {
   idx: number;
   ch: number;
   baud: number;
+}
+
+// Why a random span can't be sent: the code reported in the upload reply (as
+// a SkippedSpan), and the details for the warn line only.
+interface SpanSkipCause {
+  reason: SpanSkipReason;
+  details: string[];
+}
+
+function skipCause(reason: SpanSkipReason, details: string[]): SpanSkipCause {
+  return { reason, details };
 }
 
 export interface ISingleCommand {
@@ -37,27 +55,41 @@ export interface ISingleCommand {
   event: unknown;
 }
 
+// The wire command types of .docs/protocol.md § C (the firmware's
+// MODULE_TYPE). Append only.
 export enum CommandType {
-  none,
-  maestro,
-  i2c,
-  genericSerial,
-  kangaroo,
-  gpio,
+  none = 0,
+  maestro = 1,
+  i2c = 2,
+  genericSerial = 3,
+  kangaroo = 4,
+  gpio = 5,
+  maestroRandom = 6,
+  gpioRandom = 7,
 }
 
 export class ScriptConverter {
   readonly TAG = 'ScriptConverter';
 
   locationIds: string[];
+  private readonly scriptChannelMap: Map<string, ScriptChannel>;
   scriptChannelModuleMap: Map<string, string>;
-  scriptChannerlGpioChannelMap: Map<string, number>;
+  // enabled GPIO channels only, keyed by the GPIO channel's own id (a script
+  // channel's moduleChannelId)
+  gpioChannelNumberMap: Map<string, number>;
+  // the script being converted, for log lines
+  private scriptId = '';
+  // convertScript replaces these lists rather than emptying them, so one
+  // already handed out by skippedSpans() or uploadProblems() doesn't change
+  private skipped: SkippedSpan[] = [];
+  private problems: UploadProblem[] = [];
   modulesMap: Map<string, ModuleClassType>;
 
   constructor(private readonly scriptRepo: ScriptRepository) {
     this.locationIds = [];
+    this.scriptChannelMap = new Map<string, ScriptChannel>();
     this.scriptChannelModuleMap = new Map<string, string>();
-    this.scriptChannerlGpioChannelMap = new Map<string, number>();
+    this.gpioChannelNumberMap = new Map<string, number>();
     this.modulesMap = new Map<string, ModuleClassType>();
   }
 
@@ -147,25 +179,53 @@ export class ScriptConverter {
     return script;
   }
 
+  // The random spans the last convertScript call sent as buffers. Empty when
+  // it found upload problems: nothing is sent then.
+  public skippedSpans(): readonly SkippedSpan[] {
+    return this.skipped;
+  }
+
+  // The problems the last convertScript call found (T-026), empty when the
+  // script converted. A script plays whole or not at all, so with any problem
+  // it returned no commands and the upload is refused. Every point problem is
+  // listed. A whole-channel problem (it needs repair, or its module is missing
+  // or has no location id) adds one entry with that channel's id and eventId
+  // null. A read failure or an unexpected throw adds one ConversionFailed
+  // entry with both ids null. A deleted module takes its channel rows with it;
+  // the load returns such a channel as missing, so it shows as
+  // ChannelNeedsRepair (T-037).
+  // This and skippedSpans() describe the last call on this instance: don't
+  // share one instance between concurrent conversions.
+  public uploadProblems(): readonly UploadProblem[] {
+    return this.problems;
+  }
+
   /**
    * Convert a script to a string of commands for uploading to the controllers
    * @param scriptId
-   * @returns
+   * @returns each location's command string, keyed by location id. Empty when
+   * uploadProblems() isn't: the script is refused and nothing may be sent.
    */
   public async convertScript(scriptId: string): Promise<Map<string, string>> {
     const result = new Map<string, string>();
     const eventMap = new Map<string, Map<number, Array<ScriptEvent>>>();
 
-    this.scriptChannerlGpioChannelMap.clear();
+    this.scriptId = scriptId;
+    this.skipped = [];
+    this.problems = [];
+    this.gpioChannelNumberMap.clear();
+    this.scriptChannelMap.clear();
     this.scriptChannelModuleMap.clear();
     this.modulesMap.clear();
 
     try {
       this.locationIds = await this.scriptRepo.getLocationIds();
       this.modulesMap = await this.scriptRepo.getModules();
-      const script = await this.scriptRepo.getScript(scriptId);
+      // Not getScript, which throws for a channel row that is gone: a channel
+      // that needs repair is its own problem, with its script channel id (T-037)
+      const script = await this.scriptRepo.getScriptAllowingMissing(scriptId);
 
-      this.scriptChannerlGpioChannelMap = await this.scriptRepo.getGpioChannelMap();
+      this.gpioChannelNumberMap = await this.scriptRepo.getGpioChannelMap();
 
       // sort events by the location id and time
       for (const ch of script.scriptChannels) {
@@ -184,11 +244,55 @@ export class ScriptConverter {
         }
       }
 
+      if (this.problems.length > 0) {
+        logger.warn(
+          `${this.TAG}: script ${scriptId} can't be fully converted (${this.problems.length} problem(s)): returning no commands for any controller`,
+        );
+        return this.refused();
+      }
+
       return result;
     } catch (err) {
-      logger.error(`Exception converting script${scriptId}: ${err}`);
-      return new Map<string, string>();
+      logger.error(
+        { err },
+        `Exception converting script ${scriptId}: returning no commands for any controller`,
+      );
+      this.problems.push({
+        code: ScriptUploadProblem.ConversionFailed,
+        eventId: null,
+        scriptChannelId: null,
+      });
+      return this.refused();
     }
+  }
+
+  // Nothing is sent, so the spans recorded so far weren't sent as buffers either.
+  private refused(): Map<string, string> {
+    this.skipped = [];
+    return new Map<string, string>();
+  }
+
+  // Records why an event can't be sent, logs the detail, and returns a buffer
+  // in its place so the conversion goes on and lists every problem.
+  private eventProblem(
+    code: ScriptUploadProblem,
+    evt: ScriptEvent,
+    detail: string,
+    timeTillNextEvent: number,
+  ): string {
+    this.problems.push({ code, eventId: evt.id, scriptChannelId: evt.scriptChannel });
+    logger.warn(
+      `${this.TAG}: can't convert event ${evt.id} on channel ${evt.scriptChannel} in script ${this.scriptId}: ${detail}`,
+    );
+    return this.noneAsString(timeTillNextEvent);
+  }
+
+  // A problem with a whole script channel, so with every event on it.
+  private channelProblem(code: ScriptUploadProblem, channel: ScriptChannel, detail: string): void {
+    this.problems.push({ code, eventId: null, scriptChannelId: channel.id });
+    logger.warn(
+      `${this.TAG}: can't convert channel ${channel.id} in script ${this.scriptId}: ${detail}`,
+    );
   }
 
   private mapEventsByControllerAndTime(
@@ -197,22 +301,45 @@ export class ScriptConverter {
   ): void {
     let locationId = undefined;
 
+    // Before the module lookup: a deleted module's channels are missing, and
+    // the fix is the scripter's repair wizard, not the Modules page. Named by
+    // the states that convert, so a state added later refuses until it's
+    // taught here (the wizard opens for any state but ok).
+    if (
+      channel.channelState !== ScriptChannelState.Ok &&
+      channel.channelState !== ScriptChannelState.Disabled
+    ) {
+      this.channelProblem(
+        ScriptUploadProblem.ChannelNeedsRepair,
+        channel,
+        `${channel.moduleChannelType} ${channel.moduleChannelId} is ${channel.channelState}: open the script to repair it`,
+      );
+      return;
+    }
+
     const module = this.modulesMap.get(channel.parentModuleId);
 
     if (module === undefined) {
-      logger.error(`${this.TAG}: No module found for script channel ${channel.id}`);
+      this.channelProblem(
+        ScriptUploadProblem.ChannelUnavailable,
+        channel,
+        `no module ${channel.parentModuleId} found`,
+      );
       return;
     }
 
     locationId = module.locationId;
 
     if (locationId === undefined) {
-      logger.error(
-        `${this.TAG}: No location id set in module found for script channel ${channel.id}`,
+      this.channelProblem(
+        ScriptUploadProblem.ConversionFailed,
+        channel,
+        `module ${module.id} has no location id`,
       );
       return;
     }
 
+    this.scriptChannelMap.set(channel.id, channel);
     this.scriptChannelModuleMap.set(channel.id, module.id);
 
     for (const key in channel.events) {
@@ -220,6 +347,9 @@ export class ScriptConverter {
 
       // convert from seconds to ms
       evt.time = evt.time * 1000;
+      if (evt.endTime != null) {
+        evt.endTime = evt.endTime * 1000;
+      }
 
       if (map.has(locationId)) {
         if (map.get(locationId)?.has(evt.time)) {
@@ -237,22 +367,20 @@ export class ScriptConverter {
   }
 
   private addBufferEvents(map: Map<string, Map<number, Array<ScriptEvent>>>): void {
-    // get the script duration for all locations
-    // figure out which one is the longest
+    // The script ends at the latest event start or span end across all
+    // locations; a span skipped as invalid still counts. A non-finite start
+    // is ignored, and a non-finite end, or one before the start, counts as
+    // the span's start, so one bad row can't poison or shorten every
+    // location's end buffer.
     let maxDuration = 0;
-    for (const loc of map.keys()) {
-      const locationEvents = map.get(loc);
-      if (locationEvents === undefined) {
-        continue;
-      }
-
-      const times = Array.from(locationEvents.keys());
-      const sortedTimes = times.sort((n1, n2) => n1 - n2);
-
-      if (sortedTimes.length > 0) {
-        const lastTime = sortedTimes[sortedTimes.length - 1];
-        if (lastTime > maxDuration) {
-          maxDuration = lastTime;
+    for (const locationEvents of map.values()) {
+      for (const events of locationEvents.values()) {
+        for (const evt of events) {
+          if (!Number.isFinite(evt.time)) {
+            continue;
+          }
+          const end = Number.isFinite(evt.endTime) ? Number(evt.endTime) : evt.time;
+          maxDuration = Math.max(maxDuration, evt.time, end);
         }
       }
     }
@@ -309,6 +437,7 @@ export class ScriptConverter {
       moduleType: ModuleType.none,
       moduleSubType: ModuleSubType.none,
       time,
+      endTime: null,
       event: undefined,
     };
     map.set(time, new Array<ScriptEvent>());
@@ -343,6 +472,11 @@ export class ScriptConverter {
         const timeToSend = j === 0 ? timeTill : 0;
 
         const event = events[j];
+        if (event.endTime != null) {
+          script = this.convertRandomSpanEvent(event, timeToSend) + script;
+          continue;
+        }
+
         switch (event.moduleType) {
           case ModuleType.uart:
             script = this.convertUartEvent(event, timeToSend) + script;
@@ -355,6 +489,15 @@ export class ScriptConverter {
             break;
           case ModuleType.none:
             script = this.convertBufferEvent(event, timeToSend) + script;
+            break;
+          default:
+            script =
+              this.eventProblem(
+                ScriptUploadProblem.EventInvalid,
+                event,
+                `module type ${event.moduleType} has no conversion`,
+                timeToSend,
+              ) + script;
         }
       }
 
@@ -371,7 +514,7 @@ export class ScriptConverter {
 
   //#region UART events
 
-  convertUartEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
+  private convertUartEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
     switch (evt.moduleSubType) {
       case ModuleSubType.genericSerial:
         return this.convertGenericSerialEvent(evt, timeTillNextEvent);
@@ -382,10 +525,22 @@ export class ScriptConverter {
       case ModuleSubType.maestro:
         return this.convertMaestroEvent(evt, timeTillNextEvent);
       default:
-        logger.warn('ScriptConverter: invalid subtype');
+        return this.eventProblem(
+          ScriptUploadProblem.EventInvalid,
+          evt,
+          `UART sub-type ${evt.moduleSubType} has no conversion`,
+          timeTillNextEvent,
+        );
     }
+  }
 
-    return '';
+  private noUartModule(evt: ScriptEvent, timeTillNextEvent: number): string {
+    return this.eventProblem(
+      ScriptUploadProblem.ChannelUnavailable,
+      evt,
+      'no UART module found',
+      timeTillNextEvent,
+    );
   }
 
   //#endregion
@@ -393,14 +548,13 @@ export class ScriptConverter {
 
   // |___|_________|___________|___________|___________;
   //  evt time_till serial ch   baud rate   msg
-  convertGenericSerialEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
+  private convertGenericSerialEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
     const serial = evt.event as GenericSerialEvent;
 
     const uart = this.getUartValues(evt.scriptChannel);
 
     if (uart === undefined) {
-      logger.error(`${this.TAG}: No UART module found for script channel ${evt.scriptChannel}`);
-      throw new Error(`No UART module found for script channel ${evt.scriptChannel}`);
+      return this.noUartModule(evt, timeTillNextEvent);
     }
 
     return this.genericSerialAsString(serial, uart, timeTillNextEvent);
@@ -419,14 +573,13 @@ export class ScriptConverter {
 
   // |___|_________|___________|___________|___________;
   //  evt time_till serial ch   baud rate   msg
-  convertHcrEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
+  private convertHcrEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
     const hcr = evt.event as HumanCyborgRelationsEvent;
 
     const uart = this.getUartValues(evt.scriptChannel);
 
     if (uart === undefined) {
-      logger.error(`${this.TAG}: No UART module found for script channel ${evt.scriptChannel}`);
-      throw new Error(`No UART module found for script channel ${evt.scriptChannel}`);
+      return this.noUartModule(evt, timeTillNextEvent);
     }
 
     return this.hcrAsString(hcr, uart, timeTillNextEvent);
@@ -483,12 +636,11 @@ export class ScriptConverter {
 
   // |___|_________|__________|__________|___|____|____|____;
   //  evt time_till serial ch  baud rate  ch  cmd  spd  pos
-  convertKangarooEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
+  private convertKangarooEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
     const uart = this.getUartValues(evt.scriptChannel);
 
     if (uart === undefined) {
-      logger.error(`${this.TAG}: No UART module found for script channel ${evt.scriptChannel}`);
-      throw new Error(`No UART module found for script channel ${evt.scriptChannel}`);
+      return this.noUartModule(evt, timeTillNextEvent);
     }
 
     const kangaroo = evt.event as KangarooEvent;
@@ -520,22 +672,46 @@ export class ScriptConverter {
 
   // |___|_________|_____|___|_____|____|____;
   //  evt time_till ctrl  ch  pos  speed accel
-  convertMaestroEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
+  // The UART module and disabled channel checks run before the payload checks:
+  // the Modules page is the fix to make first.
+  private convertMaestroEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
     const maestro = evt.event as MaestroEvent;
-
-    if (maestro.channel < 0) {
-      logger.error(
-        `${this.TAG}: Maestro event channel is invalid (${maestro.channel}) for script channel ${evt.scriptChannel}`,
-      );
-      throw new Error(
-        `Maestro event channel is invalid (${maestro.channel}) for script channel ${evt.scriptChannel}`,
-      );
-    }
 
     const uart = this.getUartValues(evt.scriptChannel);
     if (uart === undefined) {
-      logger.error(`${this.TAG}: No UART module found for script channel ${evt.scriptChannel}`);
-      throw new Error(`No UART module found for script channel ${evt.scriptChannel}`);
+      return this.noUartModule(evt, timeTillNextEvent);
+    }
+
+    // Since AstrOs.ESP T-015 the firmware ignores moves on a disabled channel,
+    // so the script would play without them (T-037)
+    const maestroChannel = this.getMaestroChannel(evt.scriptChannel);
+    if (maestroChannel !== undefined && !maestroChannel.enabled) {
+      return this.eventProblem(
+        ScriptUploadProblem.ChannelUnavailable,
+        evt,
+        `Maestro channel ${maestroChannel.channelNumber} (${maestroChannel.id}) is disabled`,
+        timeTillNextEvent,
+      );
+    }
+
+    if (maestro.channel < 0) {
+      return this.eventProblem(
+        ScriptUploadProblem.EventInvalid,
+        evt,
+        `Maestro channel ${maestro.channel} is below 0`,
+        timeTillNextEvent,
+      );
+    }
+
+    // a position that isn't a finite number (undefined, null, "") aborts the
+    // firmware's std::stoi and reboots the controller
+    if (!Number.isFinite(maestro.position)) {
+      return this.eventProblem(
+        ScriptUploadProblem.EventInvalid,
+        evt,
+        `position ${maestro.position} is not a number`,
+        timeTillNextEvent,
+      );
     }
 
     return this.maestroAsToString(maestro, uart, timeTillNextEvent);
@@ -550,13 +726,26 @@ export class ScriptConverter {
 
   // |___|_________|___|________;
   //  evt time_till ch   msg
-  convertI2cEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
+  private convertI2cEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
     const i2c = evt.event as I2cEvent;
 
     const i2cAddress = this.getI2cChannel(evt.scriptChannel);
     if (i2cAddress === undefined) {
-      logger.error(`${this.TAG}: No I2C module found for script channel ${evt.scriptChannel}`);
-      throw new Error(`No I2C module found for script channel ${evt.scriptChannel}`);
+      return this.eventProblem(
+        ScriptUploadProblem.ChannelUnavailable,
+        evt,
+        'no I2C module found',
+        timeTillNextEvent,
+      );
+    }
+
+    if (evt.moduleSubType !== ModuleSubType.genericI2C) {
+      return this.eventProblem(
+        ScriptUploadProblem.EventInvalid,
+        evt,
+        `I2C sub-type ${evt.moduleSubType} has no conversion`,
+        timeTillNextEvent,
+      );
     }
 
     return this.i2cAsString(i2c, i2cAddress, timeTillNextEvent);
@@ -571,13 +760,17 @@ export class ScriptConverter {
 
   // |___|_________|___|____;
   //  evt time_till ch  val
-  convertGpioEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
+  private convertGpioEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
     const gpio = evt.event as GpioEvent;
 
-    const gpioChannel = this.scriptChannerlGpioChannelMap.get(evt.scriptChannel);
+    const gpioChannel = this.getGpioChannelNumber(evt.scriptChannel);
     if (gpioChannel === undefined) {
-      logger.error(`${this.TAG}: No GPIO channel found for script channel ${evt.scriptChannel}`);
-      throw new Error(`No GPIO channel found for script channel ${evt.scriptChannel}`);
+      return this.eventProblem(
+        ScriptUploadProblem.ChannelUnavailable,
+        evt,
+        this.missingGpioChannelReason(evt.scriptChannel),
+        timeTillNextEvent,
+      );
     }
 
     return this.gpioEvtAsString(gpio, gpioChannel, timeTillNextEvent);
@@ -588,20 +781,182 @@ export class ScriptConverter {
   }
 
   //#endregion
+  //#region Random span events
+
+  // A span that can't be sent becomes a buffer with the same delay, so the
+  // events after it keep their times. Spans are best-effort (T-010), so this
+  // never throws: a throw in convertScript refuses the whole upload.
+  private convertRandomSpanEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
+    // both already ms; rounded once, so validation and the wire see the same value
+    const spanMs = Math.round(Number(evt.endTime) - evt.time);
+
+    let result: string | SpanSkipCause;
+    try {
+      result = this.randomSpanCommand(evt, spanMs, timeTillNextEvent);
+    } catch (err) {
+      // stored JSON can hold values that throw on Math.round or interpolation;
+      // logged at error with the stack in case it is a converter bug instead
+      logger.error({ err }, `${this.TAG}: converting random span ${evt.id} threw`);
+      result = skipCause(SpanSkipReason.ConversionError, [
+        `unexpected error: ${err instanceof Error ? err.message : 'unknown'}`,
+      ]);
+    }
+    if (typeof result === 'string') {
+      return result;
+    }
+
+    this.skipped.push({
+      eventId: evt.id,
+      scriptChannelId: evt.scriptChannel,
+      reason: result.reason,
+    });
+    logger.warn(
+      `${this.TAG}: skipping random span ${evt.id} on channel ${evt.scriptChannel} in script ${this.scriptId}: ${result.details.join('; ')}`,
+    );
+    return this.noneAsString(timeTillNextEvent);
+  }
+
+  // The span's command, or why it can't be sent.
+  private randomSpanCommand(
+    evt: ScriptEvent,
+    spanMs: number,
+    next: number,
+  ): string | SpanSkipCause {
+    if (evt.event === null || typeof evt.event !== 'object') {
+      return skipCause(SpanSkipReason.PayloadInvalid, [
+        `payload ${JSON.stringify(evt.event)} is not an object`,
+      ]);
+    }
+
+    switch (evt.moduleSubType) {
+      case ModuleSubType.genericGpio: {
+        const gpioChannel = this.getGpioChannelNumber(evt.scriptChannel);
+        if (gpioChannel === undefined) {
+          return skipCause(SpanSkipReason.ChannelNotFound, [
+            this.missingGpioChannelReason(evt.scriptChannel),
+          ]);
+        }
+        // module config, fixed on the Modules page like a missing channel
+        if (!(Number.isInteger(gpioChannel) && gpioChannel >= 0)) {
+          return skipCause(SpanSkipReason.ChannelNotFound, [
+            `GPIO channel ${gpioChannel} is not an integer ≥ 0`,
+          ]);
+        }
+
+        const span = evt.event as RandomGpioEvent;
+        const sent: RandomGpioEvent = {
+          minGapMs: Math.round(span.minGapMs),
+          maxGapMs: Math.round(span.maxGapMs),
+        };
+
+        const problems = randomSpanProblems(spanMs, sent, false);
+        return problems.length > 0
+          ? skipCause(SpanSkipReason.ParametersInvalid, problems)
+          : this.randomGpioAsString(sent, gpioChannel, spanMs, next);
+      }
+      case ModuleSubType.maestro: {
+        const uart = this.getUartValues(evt.scriptChannel);
+        if (uart === undefined) {
+          return skipCause(SpanSkipReason.ChannelNotFound, ['no UART module found']);
+        }
+        if (!(Number.isInteger(uart.idx) && uart.idx >= 0)) {
+          return skipCause(SpanSkipReason.ChannelNotFound, [
+            `UART idx ${uart.idx} is not an integer ≥ 0`,
+          ]);
+        }
+
+        const maestroChannel = this.getMaestroChannel(evt.scriptChannel);
+        if (maestroChannel === undefined) {
+          return skipCause(SpanSkipReason.ChannelNotFound, ['no Maestro channel found']);
+        }
+        // the firmware refuses a span on a disabled channel (DISABLED_CHANNEL)
+        if (!maestroChannel.enabled) {
+          return skipCause(SpanSkipReason.ChannelNotFound, [
+            `Maestro channel ${maestroChannel.channelNumber} (${maestroChannel.id}) is disabled`,
+          ]);
+        }
+        const isServo = maestroChannel.isServo;
+
+        // Copy each wire field by name. Without isServo, the validator knows a
+        // Maestro payload by its channel key, so naming channel here gets it
+        // checked (and failed) when the stored payload lacks it, instead of
+        // sent as "undefined". Servo or digital is the channel's current
+        // setting, not the payload's.
+        const span = evt.event as RandomMaestroEvent;
+        const sent: RandomMaestroEvent = {
+          channel: span.channel,
+          isServo,
+          minGapMs: Math.round(span.minGapMs),
+          maxGapMs: Math.round(span.maxGapMs),
+          minPos: span.minPos,
+          maxPos: span.maxPos,
+          minMove: span.minMove,
+          maxMove: span.maxMove,
+          minSpeed: span.minSpeed,
+          maxSpeed: span.maxSpeed,
+        };
+
+        const problems = randomSpanProblems(spanMs, sent, isServo);
+        return problems.length > 0
+          ? skipCause(SpanSkipReason.ParametersInvalid, problems)
+          : this.randomMaestroAsString(sent, uart, spanMs, next);
+      }
+      default:
+        return skipCause(SpanSkipReason.UnsupportedSubtype, [
+          `moduleSubType ${evt.moduleSubType} has no random span`,
+        ]);
+    }
+  }
+
+  // |___|_________|____|______|________|________;
+  //  evt time_till gpio spanMs minGapMs maxGapMs
+  randomGpioAsString(
+    evt: RandomGpioEvent,
+    gpioChannel: number,
+    spanMs: number,
+    next: number,
+  ): string {
+    return `${CommandType.gpioRandom}|${this.toMsStr(next)}|${gpioChannel}|${this.toMsStr(spanMs)}|${this.toMsStr(evt.minGapMs)}|${this.toMsStr(evt.maxGapMs)};`;
+  }
+
+  // |___|_________|____|___|______|________|________|______|______|_______|_______|________|________|_____;
+  //  evt time_till ctrl ch  spanMs minGapMs maxGapMs minPos maxPos minMove maxMove minSpeed maxSpeed accel
+  // A digital channel sends the seven fields after maxGapMs as 0. maxMove null is
+  // sent as 0, and accel is always 0 (random spans have no acceleration).
+  randomMaestroAsString(
+    evt: RandomMaestroEvent,
+    uart: IUartValues,
+    spanMs: number,
+    next: number,
+  ): string {
+    const servoFields = evt.isServo
+      ? [evt.minPos, evt.maxPos, evt.minMove, evt.maxMove ?? 0, evt.minSpeed, evt.maxSpeed, 0]
+      : [0, 0, 0, 0, 0, 0, 0];
+
+    return `${CommandType.maestroRandom}|${this.toMsStr(next)}|${uart.idx}|${evt.channel}|${this.toMsStr(spanMs)}|${this.toMsStr(evt.minGapMs)}|${this.toMsStr(evt.maxGapMs)}|${servoFields.join('|')};`;
+  }
+
+  //#endregion
   //#region Buffer event
 
   // |___|_________|____;
   //  evt time_till ch (event is at least 3 parts)
-  convertBufferEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
+  // Module type none is the converter's own buffer (addBufferEvent); a stored
+  // event can't be sent as one.
+  private convertBufferEvent(evt: ScriptEvent, timeTillNextEvent: number): string {
     if (evt.scriptChannel !== 'buffer') {
-      logger.error(
-        `${this.TAG}: Buffer event requested but script channel is incorrect: ${evt.scriptChannel}`,
-      );
-      throw new Error(
-        `Buffer event requested but script channel is incorrect: ${evt.scriptChannel}`,
+      return this.eventProblem(
+        ScriptUploadProblem.EventInvalid,
+        evt,
+        'a stored event has module type none',
+        timeTillNextEvent,
       );
     }
 
+    return this.noneAsString(timeTillNextEvent);
+  }
+
+  noneAsString(timeTillNextEvent: number): string {
     return `${CommandType.none}|${this.toMsStr(timeTillNextEvent)}|0;`;
   }
 
@@ -627,6 +982,33 @@ export class ScriptConverter {
     const val = module as UartModule;
 
     return { idx: val.idx, ch: val.uartChannel, baud: val.baudRate };
+  }
+
+  getGpioChannelNumber(scriptCh: string): number | undefined {
+    const channel = this.scriptChannelMap.get(scriptCh);
+
+    if (channel === undefined) {
+      return undefined;
+    }
+
+    return this.gpioChannelNumberMap.get(channel.moduleChannelId);
+  }
+
+  // getGpioChannelMap holds enabled channels only, so a disabled one misses too
+  private missingGpioChannelReason(scriptCh: string): string {
+    const channel = this.scriptChannelMap.get(scriptCh)?.moduleChannel;
+
+    if (channel instanceof GpioChannel && !channel.enabled) {
+      return `GPIO channel ${channel.channelNumber} (${channel.id}) is disabled`;
+    }
+
+    return `no GPIO channel found for ${channel?.id || 'an unknown channel'}`;
+  }
+
+  getMaestroChannel(scriptCh: string): MaestroChannel | undefined {
+    const channel = this.scriptChannelMap.get(scriptCh)?.moduleChannel;
+
+    return channel instanceof MaestroChannel ? channel : undefined;
   }
 
   getI2cChannel(scriptCh: string): number | undefined {

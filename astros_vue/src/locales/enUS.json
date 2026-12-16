@@ -44,7 +44,8 @@
     "modules": "Modules",
     "firmware": "Firmware",
     "utility": "Utility",
-    "logout": "Logout"
+    "logout": "Logout",
+    "mobile_view": "Mobile view"
   },
   "firmware_view": {
     "title": "Firmware",
@@ -89,7 +90,7 @@
       "master_pill": "Master",
       "downgrade_pill": "DOWNGRADE",
       "up_to_date_suffix": "· up to date",
-      "status_dot_aria": "{label} is {status}",
+      "status_dot_aria": "{label}: {status}",
       "status_up": "online",
       "status_down": "offline",
       "status_needs_synced": "needs sync",
@@ -243,7 +244,7 @@
       "cancel_button": "Cancel",
       "module_types": {
         "generic": "Generic",
-        "hcr": "Humnan Cyborg Relations",
+        "hcr": "Human Cyborg Relations",
         "kangaroo": "Kangaroo X2",
         "maestro": "Maestro",
         "pwm_board": "PWM Board"
@@ -303,14 +304,63 @@
       "event_time": "Event Time (seconds)",
       "state": "State",
       "low": "Low",
-      "high": "High"
+      "high": "High",
+      "mode_label": "Event type",
+      "mode_single": "Single",
+      "mode_random": "Random",
+      "start": "Start (seconds)",
+      "end": "End (seconds)",
+      "gap_legend": "Time between changes (seconds)",
+      "min": "Min",
+      "max": "Max",
+      "hint": "About {min}–{max} changes over {length} s.",
+      "hint_exact": "About {count} change over {length} s. | About {count} changes over {length} s.",
+      "span_errors": {
+        "start_out_of_range": "Start must be from 0 to {max} seconds.",
+        "end_not_after_start": "End must be after start.",
+        "end_out_of_range": "End must be from 0 to {max} seconds.",
+        "span_shorter_than_min_gap": "Min time can't be longer than the span.",
+        "min_gap_below_floor": "Min time must be at least {floor} seconds.",
+        "max_gap_below_min_gap": "Max time must be at least the min time.",
+        "max_gap_longer_than_span": "Max time can't be longer than the span.",
+        "overlaps_event": "This overlaps another event on this channel."
+      }
     },
     "servo_event": {
       "title": "Servo Event",
       "event_time": "Event Time (seconds)",
       "position": "Position (0 to 100%, -1 for Home)",
       "speed": "Speed (0 to 255, 0 is unlimited)",
-      "acceleration": "Accel. (0 to 255, 0 is unlimited)"
+      "acceleration": "Accel. (0 to 255, 0 is unlimited)",
+      "mode_label": "Event type",
+      "mode_single": "Single",
+      "mode_random": "Random",
+      "start": "Start (seconds)",
+      "end": "End (seconds)",
+      "gap_legend": "Time between moves (seconds)",
+      "position_legend": "Range (%)",
+      "move_legend": "Move Distance (%)",
+      "speed_legend": "Speed (1 to 255, or 0 and 0 for unlimited)",
+      "min": "Min",
+      "max": "Max",
+      "max_optional": "Max (optional)",
+      "hint": "About {min}–{max} moves over {length} s.",
+      "hint_exact": "About {count} move over {length} s. | About {count} moves over {length} s.",
+      "hint_slow": "Fewer if the servo is slow.",
+      "span_errors": {
+        "start_out_of_range": "Start must be from 0 to {max} seconds.",
+        "end_not_after_start": "End must be after start.",
+        "end_out_of_range": "End must be from 0 to {max} seconds.",
+        "span_shorter_than_min_gap": "Min time can't be longer than the span.",
+        "min_gap_below_floor": "Min time must be at least {floor} seconds.",
+        "max_gap_below_min_gap": "Max time must be at least the min time.",
+        "max_gap_longer_than_span": "Max time can't be longer than the span.",
+        "position_range_invalid": "Range must be whole numbers from 0 to 100, with min below max.",
+        "min_move_invalid": "Min move must be a whole number from 1 to the position range.",
+        "max_move_invalid": "Max move must be a whole number from the min move to the position range, or blank.",
+        "speed_range_invalid": "Speed must be 0 and 0 (unlimited), or whole numbers from 1 to 255 with min no more than max.",
+        "overlaps_event": "This overlaps another event on this channel."
+      }
     },
     "kangaroo_event": {
       "title": "Kangaroo Event",
@@ -367,7 +417,7 @@
   "i2c": {
     "address": "Address",
     "generic": "Generic I2C",
-    "hcr": "Humnan Cyborg Relations",
+    "hcr": "Human Cyborg Relations",
     "pwm_board": "PCA9685 PWM Board"
   },
   "servo": {
@@ -378,7 +428,10 @@
     "home_position": "Home µs",
     "min_pulse": "Min µs",
     "max_pulse": "Max µs",
-    "name": "Name"
+    "name": "Name",
+    "release_after": "Release after (s)",
+    "release_help": "Stays powered at least this long after each move; slower moves stay on for their travel time.",
+    "release_range_error": "Enter a time from {min} to {max} s."
   },
   "uart": {
     "channel_1": "Channel 1",
@@ -407,7 +460,7 @@
     "module_types": {
       "generic": "Generic Serial",
       "kangaroo": "Kangaroo X2",
-      "hcr": "Humnan Cyborg Relations",
+      "hcr": "Human Cyborg Relations",
       "maestro": "Pololu Maestro"
     }
   },
@@ -425,7 +478,19 @@
     "master": "Master Controller",
     "sync_successful": "Controllers sync queued!",
     "sync_failed": "Controllers sync failed.",
-    "controller_select": "Controller Select"
+    "sync_skipped_below_minimum": "{controller}: firmware {version} is older than {minimum}, update its firmware first",
+    "sync_skipped_version_unknown": "{controller} hasn't reported its firmware version. Check that it's connected, then try again.",
+    "controller_select": "Controller Select",
+    "release_ms_channel": "{location}, {module}, channel {channel}",
+    "release_ms_channel_named": "{location}, {module}, channel {channel} ({name})",
+    "release_ms_unknown_channel": "A Maestro channel",
+    "release_ms_reset": "{channel}: the stored release time wasn't valid, so it's now {default} s. Save to keep it.",
+    "save_blocked_invalid_release_ms": "Nothing was saved: fix the release times marked in red, then save again.",
+    "save_refused_release_ms": "Nothing was saved. These release times were refused:",
+    "save_refused_release_ms_unlisted": "Nothing was saved: the server refused a release time. Reload the page, then try again.",
+    "release_ms_out_of_range": "{channel}: must be from {min} to {max} s",
+    "release_ms_not_integer": "{channel}: must be a whole number of milliseconds",
+    "release_ms_refused": "{channel}: the server refused this release time. Reload the page, then try again."
   },
   "modules": {
     "firmware": {
@@ -460,7 +525,8 @@
     "config_load_failed": "Couldn't load the remote layout.",
     "toggle_to_status_connected_aria": "Connected to server. Tap to view droid status.",
     "toggle_to_status_offline_aria": "Disconnected from server. Tap to view droid status.",
-    "toggle_to_remote_aria": "Tap to return to the remote."
+    "toggle_to_remote_aria": "Tap to return to the remote.",
+    "desktop_view": "Desktop view"
   },
   "mobile_remote": {
     "region_label": "Mobile remote",
@@ -507,6 +573,10 @@
     "change_password_success": "Password updated.",
     "change_password_error": "Error changing password. Check logs."
   },
+  "scripts": {
+    "needs_repair": "Needs repair",
+    "needs_repair_hint": "Open the script to fix its channels"
+  },
   "scripts_view": {
     "title": "Scripts",
     "new": "New",
@@ -518,11 +588,20 @@
     "delete_success": "Script deleted successfully",
     "delete_error": "Failed to delete script",
     "run_success": "Script run queued!",
-    "run_error": "Error requesting upload. Check logs.",
+    "run_error": "Error starting script. Check logs.",
     "copy_success": "Script copied successfully!",
     "copy_error": "Error copying script. Check logs.",
     "upload_success": "Script upload started!",
-    "upload_error": "Error requesting upload. Check logs."
+    "upload_error": "Error requesting upload. Check logs.",
+    "upload_skipped_spans": "{count} random span(s) won't play: open the script to fix them",
+    "upload_skipped_spans_channel": "{count} random span(s) won't play: their channel is disabled or can't be found. Check the Modules page",
+    "upload_refused_channel": "Script not uploaded: {count} event(s) use a channel that is disabled or can't be found. Check the Modules page",
+    "upload_refused_event": "Script not uploaded: {count} event(s) are incomplete. Open the script to fix them",
+    "upload_refused_repair": "Script not uploaded: {count} channel(s) were deleted or changed type. Open the script to fix it",
+    "upload_refused_failed": "Script not uploaded: it couldn't be prepared. Check the server log"
+  },
+  "playlists": {
+    "needs_repair": "A script needs repair"
   },
   "playlists_view": {
     "title": "Playlists",
@@ -541,7 +620,84 @@
     "script_name": "Script Name",
     "save_success": "Script saved successfully.",
     "save_error": "Failed to save script",
-    "unsaved_changes": "You have unsaved changes. Discard them?"
+    "unsaved_changes": "You have unsaved changes. Discard them?",
+    "layer_position": "{n} of {m}",
+    "span_summary": {
+      "servo": "Random · every {minGap}–{maxGap} s / pos {minPos}–{maxPos}% · move {minMove}–{maxMove}%",
+      "servo_no_max_move": "Random · every {minGap}–{maxGap} s / pos {minPos}–{maxPos}% · move ≥{minMove}%",
+      "gpio": "Random · toggle every {minGap}–{maxGap} s",
+      "other": "Random"
+    },
+    "initializing": "Initializing...",
+    "timeline_failed": "The timeline couldn’t be drawn. If you changed anything, save it, then reload the page."
+  },
+  "scripter": {
+    "repair": {
+      "title": "Fix “{name}”",
+      "counter": "{n} of {m}",
+      "review": "Review",
+      "no_name": "{'<'}No Name{'>'}",
+      "maestro": "Maestro",
+      "maestro_channel": "{module} ch {number}",
+      "fallback_name": {
+        "none": "Channel",
+        "servo": "Servo channel",
+        "gpio": "Digital channel",
+        "audio": "Audio channel",
+        "i2c": "I2C channel",
+        "serial": "Serial channel",
+        "kangaroo": "Kangaroo X2 channel"
+      },
+      "kind": {
+        "none": "channel",
+        "servo": "servo channel",
+        "gpio": "digital channel",
+        "audio": "audio channel",
+        "i2c": "I2C channel",
+        "serial": "serial channel",
+        "kangaroo": "Kangaroo X2 channel"
+      },
+      "state": {
+        "disabled": "Disabled",
+        "missing": "Module deleted",
+        "type_changed": "Type changed",
+        "unknown": "Needs repair"
+      },
+      "why": {
+        "disabled": "This channel is disabled on the Modules page. To keep it, cancel and enable it there.",
+        "missing": "Its module was deleted.",
+        "missing_no_label": "Its module was deleted, and no name was saved for it.",
+        "servo_to_digital": "It was switched from servo to digital. Its servo events can’t play on a digital output.",
+        "digital_to_servo": "It was switched from digital to servo. Its digital events can’t play on a servo.",
+        "unknown": "This channel can’t play its events."
+      },
+      "event_count": "{count} event | {count} events",
+      "event_times": "Event times",
+      "event_time": "{time} s",
+      "event_span": "{start}–{end} s",
+      "reassign_to": "Reassign to",
+      "choose": "Choose a channel",
+      "target": "{name} ({location})",
+      "reassign": "Reassign",
+      "or": "or",
+      "remove": "Remove channel",
+      "remove_hint": "Removes {count} event from the script. | Removes {count} events from the script.",
+      "no_target": "There’s no free {kind} to move it to, so it can only be removed.",
+      "chosen": "Your choice: {choice}",
+      "back": "Back",
+      "cancel": "Cancel",
+      "apply": "Apply",
+      "summary": {
+        "heading": "Check your changes",
+        "intro": "Apply makes these changes to the script. Nothing is saved until you save it.",
+        "reassign": "Reassign to {target}",
+        "remove": "Remove, {count} event | Remove, {count} events"
+      },
+      "refused": {
+        "title": "Repairs not applied",
+        "message": "The repairs couldn’t be applied. Nothing was changed."
+      }
+    }
   },
   "playlist_settings": {
     "random_delay": "Random Delay",
@@ -599,12 +755,19 @@
       "disabled": "This action is disabled while the system is in read-only mode.",
       "requestBlocked": "The server is in read-only mode. Your change was not saved."
     },
+    "incompatibleDatabase": {
+      "title": "Incompatible database",
+      "message": "This version of AstrOs Server can't use this database. The database version is newer than this server supports, and running this version could damage it.",
+      "action": "Update AstrOs Server, or restore a database backup made by this version."
+    },
     "reasonCode": {
-      "STARTUP_OPEN_FAILED": "The database could not be opened at startup. The server is running on a temporary in-memory database with no data.",
-      "BACKUP_FAILED": "A pre-migration backup could not be written. The schema upgrade was skipped.",
+      "STARTUP_OPEN_FAILED": "The database could not be opened at startup. The server is running on a temporary in-memory database with no data. See the server log.",
+      "BACKUP_FAILED": "A pre-migration backup could not be written or protected. The schema upgrade was skipped.",
       "MIGRATION_FAILED_NO_BACKUP": "A schema migration failed and there was no prior backup to restore from. The database may be in a partially-migrated state.",
       "MIGRATION_FAILED_RESTORED": "A schema migration failed but the database was successfully rolled back to the previous version. Investigate the failed migration before redeploying.",
-      "MIGRATION_FAILED_RESTORE_FAILED": "A schema migration failed and the automatic restore also failed. Manual recovery is required.",
+      "MIGRATION_FAILED_RESTORE_FAILED": "A schema migration failed and the automatic restore also failed. See the server log, and do not delete any database, backup or migration-in-progress file.",
+      "DB_NEWER_THAN_SERVER": "The database version is newer than this server supports.",
+      "MIGRATION_INTERRUPTED": "A schema migration run did not finish cleanly. See the server log, and do not delete any database, backup or migration-in-progress file.",
       "UNKNOWN": "The database is currently unavailable for writes."
     }
   },

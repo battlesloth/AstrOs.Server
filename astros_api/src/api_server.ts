@@ -31,7 +31,7 @@ import { tmpdir } from 'node:os';
 import Express, { Router, Application, RequestHandler as ReqHandler } from 'express';
 import { WebSocketServer as Server, WebSocket } from 'ws';
 import { v4 as uuid_v4 } from 'uuid';
-import { Strategy } from 'passport-local';
+import { Strategy, type VerifyFunction } from 'passport-local';
 import { Worker } from 'worker_threads';
 
 import { pinoHttp } from 'pino-http';
@@ -46,6 +46,7 @@ import { createScriptUpload } from './models/scripts/script_upload.js';
 import { ScriptRepository } from './dal/repositories/script_repository.js';
 
 import { ScriptConverter } from './scripting/script_converter.js';
+import { SCRIPT_NOT_CONVERTED_MESSAGE } from './scripting/script_upload_problem.js';
 import {
   StatusResponse,
   ControllersResponse,
@@ -58,11 +59,19 @@ import {
 } from './models/index.js';
 import { ControllerRepository } from './dal/repositories/controller_repository.js';
 import { createConfigSync } from './models/config/config_sync.js';
+import {
+  belowMinimumControllers,
+  belowMinimumVersion,
+  freshFirmwareVersions,
+  partitionConfigSync,
+  type ReportedFirmware,
+} from './serial/config_sync_gate.js';
 import { createScriptRun } from './models/scripts/script_run.js';
 import { logger } from './logger.js';
 import { registerRemoteConfigRoutes } from './controllers/remote_config_controller.js';
 import { registerSettingsRoutes } from './controllers/settings_controller.js';
 import { ApiKeyValidator } from './guard/api_key_validator.js';
+import { JwtOrApiKey } from './guard/jwt_or_api_key.js';
 import { JobLock } from './job_lock/job_lock.js';
 import { rejectIfLocked } from './guard/ws_lock_guard.js';
 import { buildLockStateResponse } from './models/networking/lock_responses.js';
@@ -80,11 +89,12 @@ import { LocationsRepository } from './dal/repositories/locations_repository.js'
 import { ServoTest } from './models/servo_test.js';
 import { FirmwareConfig } from './models/firmware_config.js';
 import { meetsMinimum } from './utility/semver.js';
+import type { FirmwareBelowMinimumResponse } from './models/networking/firmware_gate_responses.js';
 
 import { fileURLToPath, pathToFileURL } from 'url';
 
 import { initializeDatabase } from './dal/database.js';
-import { Kysely } from 'kysely';
+import { Kysely, NoResultError } from 'kysely';
 import { Database } from './dal/types.js';
 import { SystemStatus } from './system_status.js';
 import { writeGuard } from './guard/write_guard.js';
@@ -96,6 +106,9 @@ import { registerFirmwareReleasesRoutes } from './controllers/firmware_releases_
 import { registerFirmwareLockStateRoutes } from './controllers/firmware_lock_state_controller.js';
 import {
   FIRMWARE_UPLOAD_SIZE_LIMIT_BYTES,
+  endChainIfAnswered,
+  ensureFirmwareStagingDir,
+  firmwareStagingWriteErrorHandler,
   firmwareUploadLimitHandler,
   registerFirmwareUploadRoutes,
 } from './controllers/firmware_upload_controller.js';
@@ -107,6 +120,7 @@ import { decideLateJoinSnapshot } from './firmware/late_join_snapshot.js';
 import {
   ControllerWatchdog,
   buildDownStatus,
+  STATUS_STALE_TIMEOUT_MS,
   STATUS_SWEEP_INTERVAL_MS,
 } from 'src/serial/controller_watchdog.js';
 
@@ -170,9 +184,13 @@ export interface ConfigOverrides {
   readonly firmwareCachePath?: string;
   // Explicit override for the implicit `NODE_ENV=test` skip. The harness sets
   // this `false` so vitest's default NODE_ENV doesn't suppress the serial path
-  // it's trying to exercise.
+  // it's trying to exercise. An incompatible database skips serial setup
+  // even when this is `false`.
   readonly skipSerialSetup?: boolean;
 }
+
+// passport-local's verify `done`.
+type LoginDone = Parameters<VerifyFunction>[2];
 
 // See file header for the two-mode (production / test-harness) contract.
 export class ApiServer {
@@ -204,6 +222,7 @@ export class ApiServer {
 
   private authHandler!: any;
   private apiKeyValidator!: ReqHandler;
+  private jwtOrApiKey!: ReqHandler;
 
   private db!: Kysely<Database>;
   private systemStatus = new SystemStatus();
@@ -221,6 +240,15 @@ export class ApiServer {
   // POLL_ACK-fed variant cache keyed by controller MAC. Entries never expire;
   // operator recovers stale state via syncControllers (re-poll).
   private readonly controllerVariantCache = new Map<string, string>();
+  // MAC → firmware version from that controller's last POLL_ACK, and when it
+  // arrived (the master reports the sentinel MAC). Both firmware gates trust
+  // only versions received within the watchdog timeout, and treat a missing
+  // or stale one in opposite ways: config sync (T-014) refuses the
+  // controller, the run and command gate (T-040) lets it through. An entry
+  // goes at once on a POLL_ACK without a version (older firmware). A POLL_NAK
+  // or a serial port error or close forgets it too, unless it is below the
+  // minimum (forgetFirmwareUnlessBelowMinimum).
+  private readonly controllerFirmwareCache = new Map<string, ReportedFirmware>();
 
   private readonly controllerWatchdog = new ControllerWatchdog();
 
@@ -249,6 +277,10 @@ export class ApiServer {
     return true;
   }
   private statusSweepTimer: NodeJS.Timeout | null = null;
+
+  // Connections already warned about while the database is incompatible.
+  // Weak, so closed sockets drop out without a cleanup listener.
+  private readonly wsDropNoticed = new WeakSet<WebSocket>();
 
   // Test-only: lets the harness poll-wait for a POLL_ACK to populate the cache
   // instead of sleeping an arbitrary duration before flashing.
@@ -352,10 +384,15 @@ export class ApiServer {
 
     // configOverrides.skipSerialSetup wins over NODE_ENV — vitest defaults
     // NODE_ENV=test, which would otherwise hide the serial path from the
-    // integration harness that is specifically exercising it.
+    // integration harness that is specifically exercising it. An incompatible
+    // database (DB_NEWER_THAN_SERVER) wins over both.
     const skipSerialSetup =
       this.configOverrides?.skipSerialSetup ?? process.env.NODE_ENV?.toLocaleLowerCase() === 'test';
-    if (skipSerialSetup) {
+    if (this.systemStatus.isDbIncompatible()) {
+      logger.warn(
+        'Skipping serial port setup: database version is newer than this server supports',
+      );
+    } else if (skipSerialSetup) {
       logger.warn(
         `Skipping serial port setup (configOverrides.skipSerialSetup=${String(this.configOverrides?.skipSerialSetup)}, NODE_ENV=${process.env.NODE_ENV ?? '<unset>'})`,
       );
@@ -391,25 +428,48 @@ export class ApiServer {
         {
           usernameField: 'username',
         },
-        async (username: string, password: string, done) => {
-          const repository = new UserRepository(this.db);
-
-          const user = await repository.getByUsername(username);
-
-          if (!user) {
-            return done(null, false, {
-              message: 'User not found',
-            });
-          }
-          if (!user.validatePassword(password)) {
-            return done(null, false, {
-              message: 'Password is wrong',
-            });
-          }
-          return done(null, user);
-        },
+        (username: unknown, password: unknown, done) => this.verifyLogin(username, password, done),
       ),
     );
+  }
+
+  // The passport-local verify callback. Passport doesn't await it, so a
+  // rejection here would be unhandled and exit the process (T-039).
+  // checkLogin answers every outcome itself; this catch is for a throw out of
+  // its own catch, e.g. the login handler failing after it has answered.
+  private verifyLogin(username: unknown, password: unknown, done: LoginDone): void {
+    this.checkLogin(username, password, done).catch((err) => {
+      logger.error({ err }, 'Login failed after answering the request');
+    });
+  }
+
+  private async checkLogin(username: unknown, password: unknown, done: LoginDone): Promise<void> {
+    // done() stays inside the try: done(null, user) synchronously runs the
+    // login handler, which signs the token, and a throw there must become a
+    // 500 too.
+    try {
+      // A non-string username (JSON `true`, which better-sqlite3 can't bind,
+      // or a number) is a bad credential: 401, not the 500 below.
+      if (typeof username !== 'string') {
+        return done(null, false, { message: 'User not found' });
+      }
+      const user = await new UserRepository(this.db).getByUsername(username);
+      // A non-string password (JSON `123`) would make pbkdf2Sync throw.
+      if (typeof password !== 'string' || !user.validatePassword(password)) {
+        return done(null, false, { message: 'Password is wrong' });
+      }
+      return done(null, user);
+    } catch (err) {
+      // getByUsername throws NoResultError for a missing row.
+      if (err instanceof NoResultError) {
+        return done(null, false, { message: 'User not found' });
+      }
+      logger.error({ err }, 'Login failed with an error');
+      // The login handler answers 500 with res.json(error). A fixed error
+      // keeps internals (a SqliteError's code) out of the body, and can't
+      // fail to serialise.
+      return done(new Error('Login failed'));
+    }
   }
 
   private async configApi(): Promise<void> {
@@ -452,14 +512,37 @@ export class ApiServer {
         credentials: true,
       }),
     );
+    // Built before the fileUpload mounts: the firmware route stages into
+    // its stagingDir. No Worker dependency, so it's constructed even when
+    // serial setup is skipped.
+    this.firmwareUploadStore = new FirmwareUploadStore({
+      rootDir: this.configOverrides?.firmwareCachePath,
+    });
+    // This server isn't listening yet, so none of its uploads can be in
+    // flight: clear what earlier runs left in staging/ (an upload a crashed
+    // or killed process left, temp files of refused requests; see
+    // sweepStagingAtBoot). Assumes one API process per data folder: a second
+    // process started on the same folder sweeps the live one's in-flight
+    // files before it fails to bind its port (EADDRINUSE). Never rejects (a
+    // failure is a warning, not a blocked boot).
+    await this.firmwareUploadStore.sweepStagingAtBoot();
+
     // Path-scoped `fileUpload` mounts so the firmware-route limits and
     // the firmware-themed `limitHandler` only apply to `/api/firmware/upload`.
     // A single global `app.use(fileUpload(...))` would also catch
     // `/api/audio/savefile`, where the 413 body shape (typed JSON) and copy
     // ("Firmware upload exceeds…") don't match the audio UI's contract.
     //
-    // Both routes need `useTempFiles` so `.mv()` becomes a rename rather
-    // than a buffer-to-disk write. Both impose a 50 MB ceiling — the audio
+    // Where each route stages: the firmware route writes its temp files to
+    // the store's stagingDir, on the store's filesystem, because store()
+    // promotes the staged file with a rename, which fails with EXDEV across
+    // filesystems (in the container tmpdir() is the overlay and the store
+    // the bind mount). The audio route keeps tmpdir(): its `.mv()` falls
+    // back to copy-and-delete across filesystems.
+    //
+    // Both routes need `useTempFiles` so a 50 MB body streams to disk, not
+    // into RAM; `.mv()` then moves the temp file (a rename, or
+    // copy-and-delete across filesystems). Both impose a 50 MB ceiling — the audio
     // route uses express-fileupload's default `responseOnLimit` (plain
     // text "File size limit has been reached") rather than the
     // firmware-typed JSON handler.
@@ -468,19 +551,37 @@ export class ApiServer {
     // leaves an order of magnitude of headroom while preventing an
     // authenticated operator from buffering a multi-GB POST. Audio
     // assets historically fit comfortably under the same ceiling.
-    // `abortOnLimit` rejects oversize uploads with 413 (its
-    // `closeConnection` is a no-op once `limitHandler` has sent the
-    // response body) and runs the lib's tmp-file cleanup either way.
+    // `abortOnLimit` rejects a file over the limit with 413. Once
+    // `limitHandler` has sent the body, its `closeConnection` skips only
+    // its own 413 write: it still unpipes and drains the request. Its
+    // cleanup removes only the oversized file's temp file. The limit is
+    // per file, and these mounts run before auth.
+    //
+    // Around the firmware fileUpload mount:
+    //   - ensureFirmwareStagingDir goes before it: the lib's own mkdir of a
+    //     missing tempFileDir is synchronous and unguarded, and a throw
+    //     there exits the process.
+    //   - firmwareStagingWriteErrorHandler goes directly after it: a failed
+    //     temp write into staging/ answers upload_io_failed (the errno, no
+    //     path) instead of the generic handler's message with the path.
+    //   - endChainIfAnswered follows: after next(err) the lib calls next()
+    //     again, which must not reach the route handler.
+    this.app.use('/api/firmware/upload', ensureFirmwareStagingDir(this.firmwareUploadStore));
     this.app.use(
       '/api/firmware/upload',
       fileUpload({
         useTempFiles: true,
-        tempFileDir: tmpdir(),
+        tempFileDir: this.firmwareUploadStore.stagingDir,
         limits: { fileSize: FIRMWARE_UPLOAD_SIZE_LIMIT_BYTES },
         abortOnLimit: true,
         limitHandler: firmwareUploadLimitHandler,
       }),
     );
+    this.app.use(
+      '/api/firmware/upload',
+      firmwareStagingWriteErrorHandler(this.firmwareUploadStore),
+    );
+    this.app.use('/api/firmware/upload', endChainIfAnswered);
     this.app.use(
       '/api/audio/savefile',
       fileUpload({
@@ -532,13 +633,12 @@ export class ApiServer {
     });
 
     this.apiKeyValidator = ApiKeyValidator(this.db);
+    this.jwtOrApiKey = JwtOrApiKey(this.authHandler, this.apiKeyValidator);
 
     // Firmware infrastructure has no Worker dependency — safe to construct
-    // unconditionally even when serial setup is skipped.
+    // unconditionally even when serial setup is skipped. (The upload store
+    // is built above, before the fileUpload mounts.)
     this.firmwareCache = new FirmwareCache({ rootDir: this.configOverrides?.firmwareCachePath });
-    this.firmwareUploadStore = new FirmwareUploadStore({
-      rootDir: this.configOverrides?.firmwareCachePath,
-    });
     this.githubReleaseService = new GitHubReleaseService(
       process.env.FIRMWARE_REPO ?? 'battlesloth/AstrOs.ESP',
       this.firmwareReleaseFetcher ?? fetch,
@@ -552,8 +652,8 @@ export class ApiServer {
     // belong here so they stay registered when serial is skipped (test envs,
     // future no-hardware boot modes). The flash route still lives in
     // setupSerialPort() because flashOrchestrator needs the serial Worker.
-    //   - lock-state: depends on this.jobLock (field-init, line 193)
-    //   - releases:   depends on this.githubReleaseService (configApi, line 453)
+    //   - lock-state: depends on this.jobLock (a field initializer)
+    //   - releases:   depends on this.githubReleaseService (built in configApi)
     registerFirmwareLockStateRoutes(this.router, this.jobLock);
     registerFirmwareReleasesRoutes(this.router, this.authHandler, this.githubReleaseService);
     registerFirmwareUploadRoutes(this.router, this.authHandler, this.firmwareUploadStore);
@@ -612,13 +712,15 @@ export class ApiServer {
       this.withSerialGuard((req, res, next) => this.directCommand(req, res, next)),
     );
 
+    // Both panic routes take a JWT or the API key: AstrOs.Screen can't hold a
+    // JWT (T-031).
     this.router.post(
       '/panicStop',
-      this.authHandler,
+      this.jwtOrApiKey,
       this.withSerialGuard((req, res, next) => this.panicStop(req, res, next)),
     );
 
-    this.router.post('/panicClear', this.authHandler, (req: any, res: any, next: any) => {
+    this.router.post('/panicClear', this.jwtOrApiKey, (req: any, res: any, next: any) => {
       this.animationQueue.clearPanicStop();
       res.status(200);
       res.json({ message: 'success' });
@@ -695,9 +797,7 @@ export class ApiServer {
       this.serialPort.on('error', (err: any) => {
         logger.error(`Serial port error: ${err}`);
         try {
-          for (const id of this.controllerWatchdog.markAllDown()) {
-            this.updateClients(buildDownStatus(id));
-          }
+          this.handleSerialLinkLost();
         } catch (e) {
           logger.error({ err: e }, 'markAllDown broadcast (serial error) failed');
         }
@@ -706,9 +806,7 @@ export class ApiServer {
       this.serialPort.on('close', () => {
         logger.warn('Serial port closed');
         try {
-          for (const id of this.controllerWatchdog.markAllDown()) {
-            this.updateClients(buildDownStatus(id));
-          }
+          this.handleSerialLinkLost();
         } catch (e) {
           logger.error({ err: e }, 'markAllDown broadcast (serial close) failed');
         }
@@ -918,6 +1016,17 @@ export class ApiServer {
   }
 
   handleWebsocketMessage(msg: string, conn: WebSocket): void {
+    if (this.systemStatus.isDbIncompatible()) {
+      // Once per connection: a slider client would otherwise flood the log.
+      if (!this.wsDropNoticed.has(conn)) {
+        this.wsDropNoticed.add(conn);
+        logger.warn(
+          'Dropping websocket messages: database version is newer than this server supports',
+        );
+      }
+      return;
+    }
+
     try {
       const parsed = JSON.parse(msg) as IWebSocketMessage;
 
@@ -1020,6 +1129,20 @@ export class ApiServer {
       if (typeof variant === 'string' && variant.length > 0) {
         this.controllerVariantCache.set(val.controller.address, variant);
       }
+      // Unlike the variant cache above: firmware 1.2.0+ always reports a
+      // version, so a POLL_ACK without one means older firmware on that
+      // controller (or a pre-1.2.0 master relaying it): both gates must stop
+      // trusting a version an earlier poll reported, even one below the
+      // minimum.
+      const reportedVersion = val.controller.firmwareVersion;
+      if (typeof reportedVersion === 'string' && reportedVersion.length > 0) {
+        this.controllerFirmwareCache.set(val.controller.address, {
+          version: reportedVersion,
+          receivedAt: Date.now(),
+        });
+      } else {
+        this.controllerFirmwareCache.delete(val.controller.address);
+      }
 
       // Only the master's post-deploy POLL_ACK (sentinel MAC, version
       // matches target) releases the flash lock — padawans polling during
@@ -1108,11 +1231,33 @@ export class ApiServer {
     }
   }
 
+  // The serial link to the master is gone: every controller is DOWN, and no
+  // cached firmware version can be trusted until polls resume (T-014), except
+  // one below the minimum (forgetFirmwareUnlessBelowMinimum).
+  private handleSerialLinkLost() {
+    for (const address of [...this.controllerFirmwareCache.keys()]) {
+      this.forgetFirmwareUnlessBelowMinimum(address);
+    }
+    for (const id of this.controllerWatchdog.markAllDown()) {
+      this.updateClients(buildDownStatus(id));
+    }
+  }
+
   // Master reported a padawan unreachable (POLL_NAK). Broadcast DOWN once per
   // outage: recordNak is edge-triggered, and a later POLL_ACK re-arms it. The
   // 10s watchdog stale sweep stays as the backstop for a silent master.
   async handlePollNak(msg: PollNakResponse) {
     try {
+      // First, before the flash-lock return (a padawan being re-flashed must
+      // not keep a compliant version it reported before the flash) and before
+      // the controller/location lookups, which an unregistered or unassigned
+      // controller never passes. Sync would stop trusting the version after
+      // the watchdog timeout anyway; this forgets it at once (T-014). A
+      // version below the minimum stays until it ages out or the board
+      // reports another (forgetFirmwareUnlessBelowMinimum), so a board
+      // re-flashed up from 1.2.x is refused until then.
+      this.forgetFirmwareUnlessBelowMinimum(msg.controller.address);
+
       // Suppressed during an OTA flash for the same reason as the stale
       // sweep: controllers reboot mid-flash and the firmware-stages board
       // owns status then. Dropping the edge is safe — after the lock
@@ -1249,6 +1394,60 @@ export class ApiServer {
 
   //#region
 
+  // MAC → version for the controllers that reported within the watchdog
+  // timeout: the freshness both firmware gates use.
+  private currentFirmwareVersions(): Map<string, string> {
+    return freshFirmwareVersions(this.controllerFirmwareCache, Date.now(), STATUS_STALE_TIMEOUT_MS);
+  }
+
+  // Forget a controller's version when it stops answering (a POLL_NAK, or the
+  // serial link lost). A version below the minimum is kept: a missed poll
+  // doesn't mean the board is offline, and one command reaching a 1.2.x board
+  // can pin its Maestro channels. A newer POLL_ACK replaces it, or it ages
+  // out after the watchdog timeout (Jeff, 2026-12-14, T-040 pre-push review).
+  private forgetFirmwareUnlessBelowMinimum(address: string): void {
+    const cached = this.controllerFirmwareCache.get(address);
+    if (
+      cached !== undefined &&
+      belowMinimumVersion(cached.version, FirmwareConfig.MINIMUM_FIRMWARE_VERSION) === undefined
+    ) {
+      this.controllerFirmwareCache.delete(address);
+    }
+  }
+
+  /**
+   * The run and command gate (T-040). Firmware 1.2.x (below today's 1.3.0
+   * minimum) can't read the 8-field Maestro config it was synced while on
+   * 1.3.0, and drives every Maestro channel a command reaches to 500 µs. If
+   * any of `locations` has a controller whose fresh version is below the
+   * minimum, answers 409 with the refused controllers and returns true; the
+   * caller then sends nothing.
+   */
+  private refuseBelowMinimum(res: any, locations: ControllerLocation[], what: string): boolean {
+    const minimum = FirmwareConfig.MINIMUM_FIRMWARE_VERSION;
+    const refused = belowMinimumControllers(locations, this.currentFirmwareVersions(), minimum);
+    if (refused.length === 0) {
+      return false;
+    }
+    for (const r of refused) {
+      logger.info(
+        `firmware gate: refusing ${what} for ${r.location} (${r.controllerName}): ` +
+          `firmware ${r.firmwareVersion}, minimum ${minimum}`,
+      );
+    }
+    const names = refused
+      .map((r) => `${r.location} (${r.controllerName}, ${r.firmwareVersion})`)
+      .join(', ');
+    const body: FirmwareBelowMinimumResponse = {
+      error: 'firmware_below_minimum',
+      message: `Controller firmware is below the minimum ${minimum}: ${names}`,
+      refused,
+    };
+    res.status(409);
+    res.json(body);
+    return true;
+  }
+
   //#region TO SERIAL WORKER
 
   private async syncControllers(req: any, res: any, next: any) {
@@ -1282,15 +1481,27 @@ export class ApiServer {
       }
     }
 
-    const configSync = createConfigSync(toSync);
+    // Controllers below the minimum, or with no version reported within the
+    // watchdog timeout, get nothing: firmware 1.2.x overwrites its SD Maestro
+    // config with the 8-field entries and then drops every one on parse (T-014).
+    const minimum = FirmwareConfig.MINIMUM_FIRMWARE_VERSION;
+    const gated = partitionConfigSync(toSync, this.currentFirmwareVersions(), minimum);
+    for (const skip of gated.skipped) {
+      logger.info(
+        `config sync: skipping ${skip.location} (${skip.controllerName}): ${skip.reason}, ` +
+          `firmware ${skip.firmwareVersion ?? 'unknown'}, minimum ${minimum}`,
+      );
+    }
 
-    this.serialWorker.postMessage({
-      type: SerialMessageType.DEPLOY_CONFIG,
-      data: configSync,
-    });
+    if (gated.toSync.length > 0) {
+      this.serialWorker.postMessage({
+        type: SerialMessageType.DEPLOY_CONFIG,
+        data: createConfigSync(gated.toSync),
+      });
+    }
 
     res.status(200);
-    res.json({ message: 'success' });
+    res.json({ message: 'success', skipped: gated.skipped });
   }
 
   private async uploadScript(req: any, res: any, next: any) {
@@ -1301,15 +1512,28 @@ export class ApiServer {
     const scriptRepo = new ScriptRepository(this.db);
     const locationsRepo = new LocationsRepository(this.db);
 
+    const locations = await locationsRepo.loadLocations();
+    if (this.refuseBelowMinimum(res, locations, `upload of script ${id}`)) {
+      return;
+    }
+
     const cvtr = new ScriptConverter(scriptRepo);
 
     const messages = await cvtr.convertScript(id);
 
+    // A script plays whole or not at all (T-026): refuse before anything is
+    // posted, so the controllers keep their stored copy. The converter logged
+    // each problem's detail.
+    const problems = cvtr.uploadProblems();
+    if (problems.length > 0) {
+      res.status(422);
+      res.json({ message: SCRIPT_NOT_CONVERTED_MESSAGE, problems });
+      return;
+    }
+
     if (messages.size < 1) {
       logger.warn(`No locations script values returned for ${id}`);
     }
-
-    const locations = await locationsRepo.loadLocations();
 
     logger.debug(`scripts: ${JSON.stringify(messages)}`);
 
@@ -1322,8 +1546,9 @@ export class ApiServer {
       data: msg,
     });
 
+    // Spans sent as buffers (T-010): the upload still goes out, and Vue warns.
     res.status(200);
-    res.json({ message: 'success' });
+    res.json({ message: 'success', skipped: cvtr.skippedSpans() });
   }
 
   private async runPlaylist(req: any, res: any, next: any) {
@@ -1335,7 +1560,9 @@ export class ApiServer {
     const scriptRepo = new ScriptRepository(this.db);
 
     try {
-      const playlist = await playlistRepo.getPlaylist(id);
+      // Not getPlaylist: see getStoredPlaylist's JSDoc. Play and the remote
+      // triggers both come through here.
+      const playlist = await playlistRepo.getStoredPlaylist(id);
 
       if (!playlist) {
         res.status(404);
@@ -1344,6 +1571,9 @@ export class ApiServer {
       }
 
       const locations = await locationsRepo.loadLocations();
+      if (this.refuseBelowMinimum(res, locations, `run of playlist ${id}`)) {
+        return;
+      }
       // Script tracks store duration_ds = 0 (no editor control), so feed the
       // converter the scripts' recorded durations — otherwise the queue treats
       // each script as instantaneous and a following Wait runs concurrently.
@@ -1384,8 +1614,12 @@ export class ApiServer {
     const scriptRepo = new ScriptRepository(this.db);
     const locationsRepo = new LocationsRepository(this.db);
 
-    const script = await scriptRepo.getScript(id);
     const locations = await locationsRepo.loadLocations();
+    if (this.refuseBelowMinimum(res, locations, `run of script ${id}`)) {
+      return;
+    }
+
+    const script = await scriptRepo.getScript(id);
 
     this.animationQueue.addToQueue(convertScriptToQueueItem(script, locations));
 
@@ -1450,6 +1684,14 @@ export class ApiServer {
   private async directCommand(req: any, res: any, next: any) {
     logger.info('sending direct command');
 
+    // A direct command reaches one controller: only that one is checked.
+    const target = (await new LocationsRepository(this.db).getLocations()).filter(
+      (location) => location.id === req.body.locationId,
+    );
+    if (this.refuseBelowMinimum(res, target, 'direct command')) {
+      return;
+    }
+
     const repo = new ControllerRepository(this.db);
     const controller = await repo.getControllerByLocationId(req.body.locationId);
 
@@ -1471,6 +1713,23 @@ export class ApiServer {
   private async servoMoveCommand(data: IServoTestData) {
     try {
       if (this.sendSerialUnavailable()) {
+        return;
+      }
+
+      // Dropped, not answered: T-041 disables servo test in the UI while
+      // the controller shows red. The UI allows moves this drops in two
+      // windows: a few seconds after a missed poll, while the version is
+      // kept, and after a page load until the first status arrives.
+      const minimum = FirmwareConfig.MINIMUM_FIRMWARE_VERSION;
+      const version = belowMinimumVersion(
+        this.currentFirmwareVersions().get(data.controllerAddress),
+        minimum,
+      );
+      if (version !== undefined) {
+        logger.debug(
+          `firmware gate: dropping servo test for ${data.controllerName}: ` +
+            `firmware ${version}, minimum ${minimum}`,
+        );
         return;
       }
 

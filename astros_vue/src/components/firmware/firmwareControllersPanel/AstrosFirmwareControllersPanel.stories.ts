@@ -14,14 +14,15 @@ function setupStore(opts: {
 }) {
   setActivePinia(createPinia());
   // Seed the underlying controllerStore — the firmwareStore's `controllers`
-  // computed projects from there.
+  // computed projects from there. Boards report their version without the
+  // `v` that release tags carry.
   const cs = useControllerStore();
   cs.bodyStatus = ControllerStatus.UP;
-  cs.bodyFirmware = 'v1.3.0';
+  cs.bodyFirmware = '1.3.0';
   cs.coreStatus = ControllerStatus.UP;
-  cs.coreFirmware = 'v1.4.0';
+  cs.coreFirmware = '1.4.0';
   cs.domeStatus = opts.domeStatus ?? ControllerStatus.DOWN;
-  cs.domeFirmware = 'v1.4.0';
+  cs.domeFirmware = '1.4.0';
 
   const store = useFirmwareStore();
   store.sourceMode = 'github';

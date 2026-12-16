@@ -109,6 +109,14 @@ export interface ScriptChannelsTable {
   parent_module_id: string;
   module_channel_id: string;
   module_channel_type: string;
+  // m012: the channel's label (ScriptChannelLabel). A row has a label when
+  // label_channel_name is not null; the other two can be null within one. On a
+  // database the server serves read-only without m012's columns, a selectAll()
+  // row has no such keys (an explicit select of them fails): read them through
+  // labelFromColumns, never with `=== null`.
+  label_channel_name: string | null;
+  label_location_name: string | null;
+  label_module_name: string | null;
 }
 
 export type ScriptChannel = Selectable<ScriptChannelsTable>;
@@ -126,6 +134,7 @@ export interface ScriptEventsTable {
   module_sub_type: number;
   time: number;
   data: string;
+  end_time: number | null;
 }
 
 export type ScriptEvent = Selectable<ScriptEventsTable>;
@@ -319,6 +328,7 @@ export interface MaestroChannelTable {
   max_pos: number;
   home_pos: number;
   inverted: number;
+  release_ms: number;
 }
 
 export type MaestroChannel = Selectable<MaestroChannelTable>;

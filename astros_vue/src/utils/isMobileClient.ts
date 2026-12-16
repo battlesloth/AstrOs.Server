@@ -1,5 +1,5 @@
-// Tailwind's `md` breakpoint — below this the desktop layout is too cramped,
-// so we treat the client as mobile and route it to the dedicated mobile view.
+// Tailwind's `md` breakpoint: below it the desktop pages are cramped, so the
+// navbar offers the mobile remote.
 const MOBILE_MAX_WIDTH = 768;
 
 // Common mobile/tablet UA tokens. The `Mobile` token catches most modern
@@ -8,9 +8,10 @@ const MOBILE_MAX_WIDTH = 768;
 const MOBILE_UA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i;
 
 /**
- * True when the client should get the mobile remote view: either the browser
- * reports a mobile/tablet user-agent OR the viewport is narrower than the
- * desktop breakpoint. Args default to the live `navigator`/`window` values and
+ * True when the navbar should offer the Mobile view button: the browser
+ * reports a mobile/tablet user-agent, or the window is narrower than the
+ * desktop breakpoint. It only decides whether the button shows; nothing
+ * redirects on it. Args default to the live `navigator`/`window` values and
  * are injectable for testing.
  */
 export function isMobileClient(

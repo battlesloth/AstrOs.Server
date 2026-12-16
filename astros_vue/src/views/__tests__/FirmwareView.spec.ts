@@ -34,6 +34,7 @@ vi.mock('@/composables/useWebsocket', () => ({
 import FirmwareView from '@/views/FirmwareView.vue';
 import { useFirmwareStore } from '@/stores/firmware';
 import { useJobLockStore } from '@/stores/jobLock';
+import { useControllerStore } from '@/stores/controller';
 import { Location } from '@/enums';
 
 function createTestI18n() {
@@ -331,12 +332,11 @@ describe('FirmwareView mid-flash error region', () => {
     expect(firmwareStore.flashError).toBeNull();
   });
 
-  it('shows the region in failed phase with detail even when failedControllers has entries', async () => {
-    // The panel's result-bar carries label + stage but never surfaces
-    // flashError.detail. Without this region firing on the
-    // (failed + has-detail + non-empty failedControllers) combination, the
-    // operator sees e.g. "Core failed during Verify" but misses the
-    // specific reason like "asset checksum mismatch on Core".
+  it('shows flashError.detail in failed phase when failedControllers has entries', async () => {
+    // The result bar says who failed and in which stage, never why; the
+    // region shows the detail (e.g. "asset checksum mismatch on Core").
+    // With the inverted spec below, this pins both arms of flashErrorDetail:
+    // the detail when present, else the reason's copy.
     const firmwareStore = useFirmwareStore();
     firmwareStore.setPhase('failed');
     firmwareStore.failedControllers = [{ id: Location.CORE, label: 'Core', stage: 'verify' }];
@@ -366,9 +366,9 @@ describe('FirmwareView mid-flash error region', () => {
     expect(wrapper.find('[data-test="mid-flash-error"]').exists()).toBe(false);
   });
 
-  it('hides the region in failed phase when failedControllers has entries and flashError has no detail', async () => {
-    // When the panel's result bar carries the whole story (label + stage)
-    // and there's no additional detail, the region is redundant.
+  it("shows the reason's copy in failed phase when failedControllers has entries and flashError has no detail", async () => {
+    // The panel's result bar says who failed and in which stage, never why.
+    // A reason without a detail renders its firmware_view.flash_errors copy.
     const firmwareStore = useFirmwareStore();
     firmwareStore.setPhase('failed');
     firmwareStore.failedControllers = [{ id: Location.CORE, label: 'Core', stage: 'verify' }];
@@ -377,7 +377,168 @@ describe('FirmwareView mid-flash error region', () => {
     const wrapper = mountFirmwareView();
     await wrapper.vm.$nextTick();
 
+    const region = wrapper.find('[data-test="mid-flash-error"]');
+    expect(region.exists()).toBe(true);
+    expect(region.find('.firmware-view__flash-error-title').text()).toBe('Flash failed:');
+    expect(region.find('.firmware-view__flash-error-detail').text()).toBe(
+      'The server hit an unexpected error. Check the server logs and try again.',
+    );
+  });
+
+  // Calls the store's apply* actions in the server's frame order (the WS
+  // composable is mocked here): the job starts, Body's flashControllerResult
+  // arrives FAILED with `error`, then flashJobDone (which carries no reason
+  // of its own).
+  function endJobWithBodyFailed(error: string) {
+    const bodyMac = '00:00:00:00:00:00';
+    useControllerStore().setControllerMac(Location.BODY, bodyMac);
+    const firmwareStore = useFirmwareStore();
+    firmwareStore.applyJobStarted({
+      jobId: 'job-1',
+      source: { kind: 'github', version: 'v1.3.0' },
+      controllers: [{ controllerId: bodyMac, stage: 'QUEUED' }],
+      startedAt: '2026-12-14T10:00:00Z',
+    });
+    firmwareStore.applyControllerResult({
+      jobId: 'job-1',
+      controller: { controllerId: bodyMac, stage: 'FAILED', error },
+    });
+    firmwareStore.applyJobDone({ jobId: 'job-1', endedAt: '2026-12-14T10:05:00Z' });
+  }
+
+  it('shows the post_reboot_timeout copy after a FAILED row when the job ends', async () => {
+    // Phase-C S3: the master never reports the new version, and the server
+    // ends the job with flashJobDone.
+    const wrapper = mountFirmwareView();
+    endJobWithBodyFailed('post_reboot_timeout');
+    await flushPromises();
+
+    const firmwareStore = useFirmwareStore();
+    expect(firmwareStore.phase).toBe('failed');
+    expect(firmwareStore.failedControllers.map((c) => c.label)).toEqual(['Body']);
+    const region = wrapper.find('[data-test="mid-flash-error"]');
+    expect(region.exists()).toBe(true);
+    expect(region.find('.firmware-view__flash-error-title').text()).toBe('Flash failed:');
+    expect(region.find('.firmware-view__flash-error-detail').text()).toBe(
+      'Master controller did not report a matching firmware version within 90 seconds. ' +
+        'The flash may have failed; verify the controller and retry.',
+    );
+  });
+
+  it('shows an unknown reason raw after a FAILED row when the job ends', async () => {
+    // Phase-C S2: the master's self-flash fails with ESP_FAIL, which has no
+    // copy of its own; the region shows it as the detail.
+    const wrapper = mountFirmwareView();
+    endJobWithBodyFailed('ESP_FAIL');
+    await flushPromises();
+
+    const region = wrapper.find('[data-test="mid-flash-error"]');
+    expect(region.exists()).toBe(true);
+    expect(region.find('.firmware-view__flash-error-title').text()).toBe('Flash failed:');
+    expect(region.find('.firmware-view__flash-error-detail').text()).toBe('ESP_FAIL');
+  });
+
+  it("shows a pre-streamer abort's copy in failed phase with no FAILED rows", async () => {
+    // e.g. release_not_found: the result bar names no controller and no
+    // stage, so the region is the only "why".
+    const wrapper = mountFirmwareView();
+    useFirmwareStore().applyJobFailed({
+      jobId: 'job-x',
+      endedAt: '2026-12-14T10:00:00Z',
+      reason: 'release_not_found',
+    });
+    await flushPromises();
+
+    const firmwareStore = useFirmwareStore();
+    expect(firmwareStore.phase).toBe('failed');
+    expect(firmwareStore.failedControllers).toEqual([]);
+    const region = wrapper.find('[data-test="mid-flash-error"]');
+    expect(region.exists()).toBe(true);
+    expect(region.find('.firmware-view__flash-error-detail').text()).toBe(
+      'The selected release could not be found on GitHub. Try refreshing the release list.',
+    );
+  });
+
+  it('shows a cancel driven through the store with its detail and abort reason', async () => {
+    const bodyMac = '00:00:00:00:00:00';
+    useControllerStore().setControllerMac(Location.BODY, bodyMac);
+    const wrapper = mountFirmwareView();
+    const firmwareStore = useFirmwareStore();
+    firmwareStore.applyJobStarted({
+      jobId: 'job-1',
+      source: { kind: 'github', version: 'v1.3.0' },
+      controllers: [{ controllerId: bodyMac, stage: 'SENDING' }],
+      startedAt: '2026-12-14T10:00:00Z',
+    });
+    firmwareStore.applyControllerResult({
+      jobId: 'job-1',
+      controller: { controllerId: bodyMac, stage: 'FAILED', error: 'aborted: operator' },
+    });
+    firmwareStore.applyJobFailed({
+      jobId: 'job-1',
+      endedAt: '2026-12-14T10:01:00Z',
+      reason: 'aborted',
+      detail: 'operator',
+      abortReason: 'operator',
+    });
+    await flushPromises();
+
+    const region = wrapper.find('[data-test="mid-flash-error"]');
+    expect(region.exists()).toBe(true);
+    expect(region.find('.firmware-view__flash-error-detail').text()).toBe('operator');
+    expect(region.find('[data-test="abort-reason"]').text()).toContain('operator');
+  });
+
+  it('shows the region to the operator who owns the job while the lock is held', async () => {
+    // The lock is held for the whole flash and up to 15 s after it ends, so
+    // the gate must be the lock conflict, not the lock itself.
+    const lockStore = useJobLockStore();
+    lockStore.locked = true;
+    const firmwareStore = useFirmwareStore();
+    firmwareStore.ownJobId = 'job-1';
+    const wrapper = mountFirmwareView();
+    firmwareStore.applyJobStarted({
+      jobId: 'job-1',
+      source: { kind: 'github', version: 'v1.3.0' },
+      controllers: [{ controllerId: '00:00:00:00:00:00', stage: 'QUEUED' }],
+      startedAt: '2026-12-14T10:00:00Z',
+    });
+    firmwareStore.setFlashError({
+      reason: 'protocol_violation',
+      detail: 'Malformed flashControllerUpdate from server',
+    });
+    await flushPromises();
+
+    expect(firmwareStore.phase).toBe('flashing');
+    expect(wrapper.find('.firmware-view__lock-conflict').exists()).toBe(false);
+    expect(wrapper.find('[data-test="mid-flash-error"]').exists()).toBe(true);
+
+    endJobWithBodyFailed('ESP_FAIL');
+    await flushPromises();
+
+    const region = wrapper.find('[data-test="mid-flash-error"]');
+    expect(region.exists()).toBe(true);
+    expect(region.find('.firmware-view__flash-error-detail').text()).toBe('ESP_FAIL');
+  });
+
+  it('hides the region during a lock conflict, then shows the reason once the lock is released', async () => {
+    // Phase-C S2: the job ends while the server holds the lock for up to
+    // 15 s. A tab that doesn't own the job shows only the lock notice.
+    const lockStore = useJobLockStore();
+    lockStore.locked = true;
+    const wrapper = mountFirmwareView();
+    endJobWithBodyFailed('ESP_FAIL'); // ownJobId is unset, so not our job
+    await flushPromises();
+
+    expect(wrapper.find('.firmware-view__lock-conflict').exists()).toBe(true);
     expect(wrapper.find('[data-test="mid-flash-error"]').exists()).toBe(false);
+
+    lockStore.locked = false;
+    await flushPromises();
+
+    const region = wrapper.find('[data-test="mid-flash-error"]');
+    expect(region.exists()).toBe(true);
+    expect(region.find('.firmware-view__flash-error-detail').text()).toBe('ESP_FAIL');
   });
 
   it('renders abortReason in the failed-phase flash-error region when present', async () => {

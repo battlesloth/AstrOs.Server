@@ -1,13 +1,16 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   FIRMWARE_UPLOAD_SIZE_LIMIT_BYTES,
+  endChainIfAnswered,
+  ensureFirmwareStagingDir,
+  firmwareStagingWriteErrorHandler,
   firmwareUploadLimitHandler,
   handleFirmwareUpload,
 } from './firmware_upload_controller.js';
-import {
-  FirmwareUploadValidationError,
-  type FirmwareUploadStore,
-} from '../firmware/firmware_upload_store.js';
+import { FirmwareUploadValidationError } from '../firmware/firmware_upload_store.js';
 import type { StoredUpload } from '../models/firmware/upload.js';
 import { logger } from '../logger.js';
 
@@ -22,10 +25,11 @@ function mockRes(): any {
 
 interface FakeStore {
   store: ReturnType<typeof vi.fn>;
+  stagingDir: string;
 }
 
-function fakeStore(): FakeStore {
-  return { store: vi.fn() };
+function fakeStore(stagingDir: string): FakeStore {
+  return { store: vi.fn(), stagingDir };
 }
 
 // Build a fake UploadedFile whose .mv() resolves successfully — matches the
@@ -60,7 +64,8 @@ describe('Firmware Upload Controller — POST /api/firmware/upload', () => {
   let store: FakeStore;
 
   beforeEach(() => {
-    store = fakeStore();
+    // Never touched: the handler only builds paths in it (mv is a mock).
+    store = fakeStore('/srv/astros/firmware-cache/staging');
   });
 
   it('returns 200 + StoredUpload projection on happy path; calls store() with tempPath + original filename', async () => {
@@ -70,7 +75,7 @@ describe('Firmware Upload Controller — POST /api/firmware/upload', () => {
     const req: any = { files: { file } };
     const res = mockRes();
 
-    await handleFirmwareUpload(store as unknown as FirmwareUploadStore, req, res);
+    await handleFirmwareUpload(store, req, res);
 
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith({
@@ -96,7 +101,7 @@ describe('Firmware Upload Controller — POST /api/firmware/upload', () => {
     const res = mockRes();
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await handleFirmwareUpload(store as unknown as FirmwareUploadStore, req as any, res);
+    await handleFirmwareUpload(store, req as any, res);
 
     const body = res.json.mock.calls[0][0];
     expect(Object.keys(body).sort()).toEqual(['meta', 'sha256', 'sizeBytes']);
@@ -108,7 +113,7 @@ describe('Firmware Upload Controller — POST /api/firmware/upload', () => {
     const req: any = {};
     const res = mockRes();
 
-    await handleFirmwareUpload(store as unknown as FirmwareUploadStore, req, res);
+    await handleFirmwareUpload(store, req, res);
 
     expect(res.status).toHaveBeenCalledWith(400);
     expect(res.json).toHaveBeenCalledWith({
@@ -123,7 +128,7 @@ describe('Firmware Upload Controller — POST /api/firmware/upload', () => {
     const req: any = { files: {} };
     const res = mockRes();
 
-    await handleFirmwareUpload(store as unknown as FirmwareUploadStore, req, res);
+    await handleFirmwareUpload(store, req, res);
 
     expect(res.status).toHaveBeenCalledWith(400);
     expect(store.store).not.toHaveBeenCalled();
@@ -136,7 +141,7 @@ describe('Firmware Upload Controller — POST /api/firmware/upload', () => {
     const req: any = { files: { file } };
     const res = mockRes();
 
-    await handleFirmwareUpload(store as unknown as FirmwareUploadStore, req, res);
+    await handleFirmwareUpload(store, req, res);
 
     expect(res.status).toHaveBeenCalledWith(500);
     expect(res.json).toHaveBeenCalledWith({
@@ -158,7 +163,7 @@ describe('Firmware Upload Controller — POST /api/firmware/upload', () => {
     const res = mockRes();
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await handleFirmwareUpload(store as unknown as FirmwareUploadStore, req as any, res);
+    await handleFirmwareUpload(store, req as any, res);
 
     expect(res.status).toHaveBeenCalledWith(400);
     expect(res.json).toHaveBeenCalledWith({
@@ -188,7 +193,7 @@ describe('Firmware Upload Controller — POST /api/firmware/upload', () => {
       const res = mockRes();
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      await handleFirmwareUpload(store as unknown as FirmwareUploadStore, req as any, res);
+      await handleFirmwareUpload(store, req as any, res);
 
       expect(res.status).toHaveBeenCalledWith(400);
       expect(res.json.mock.calls[0][0].error).toBe('invalid_firmware');
@@ -206,13 +211,221 @@ describe('Firmware Upload Controller — POST /api/firmware/upload', () => {
     const res = mockRes();
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await handleFirmwareUpload(store as unknown as FirmwareUploadStore, req as any, res);
+    await handleFirmwareUpload(store, req as any, res);
 
     expect(res.status).toHaveBeenCalledWith(500);
     expect(res.json).toHaveBeenCalledWith({
       error: 'upload_persist_failed',
       detail: expect.stringContaining('EACCES'),
     });
+  });
+
+  // T-042: staging in os.tmpdir() put the file on the container's overlay
+  // filesystem, and store()'s rename into the bind-mounted upload slot
+  // failed with EXDEV. The staged file must live in the store's stagingDir.
+  it("stages the upload in the store's stagingDir and hands store() that same path", async () => {
+    store.store.mockResolvedValueOnce(sampleStored);
+    const file = fakeFile();
+    const res = mockRes();
+
+    await handleFirmwareUpload(store, { files: { file } } as any, res);
+
+    expect(file.mv).toHaveBeenCalledTimes(1);
+    const [movedTo] = file.mv.mock.calls[0];
+    expect(path.dirname(movedTo)).toBe(store.stagingDir);
+    expect(path.basename(movedTo)).toMatch(/^astros-firmware-upload-.+\.bin$/);
+    expect(store.store.mock.calls[0][0]).toBe(movedTo);
+    expect(res.status).toHaveBeenCalledWith(200);
+  });
+});
+
+// T-042 review: express-fileupload creates a missing tempFileDir with a
+// synchronous mkdirSync inside busboy's 'file' event; when that throws, the
+// error goes unhandled and the process exits. This middleware runs first,
+// so the lib only ever sees an existing staging dir.
+describe('ensureFirmwareStagingDir — before the firmware fileUpload mount', () => {
+  let scratch: string;
+
+  beforeEach(() => {
+    scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'fw-upload-staging-mw-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(scratch, { recursive: true, force: true });
+    vi.restoreAllMocks();
+  });
+
+  it('creates a missing stagingDir, then calls next()', async () => {
+    const store = fakeStore(path.join(scratch, 'firmware-cache', 'staging'));
+    const res = mockRes();
+    const next = vi.fn();
+
+    await ensureFirmwareStagingDir(store)({} as never, res, next);
+
+    expect(fs.statSync(store.stagingDir).isDirectory()).toBe(true);
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(next).toHaveBeenCalledWith();
+    expect(res.status).not.toHaveBeenCalled();
+  });
+
+  it('calls next() when stagingDir already exists (every upload after the first)', async () => {
+    const store = fakeStore(path.join(scratch, 'firmware-cache', 'staging'));
+    fs.mkdirSync(store.stagingDir, { recursive: true });
+    const res = mockRes();
+    const next = vi.fn();
+
+    await ensureFirmwareStagingDir(store)({} as never, res, next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(next).toHaveBeenCalledWith();
+    expect(res.status).not.toHaveBeenCalled();
+  });
+
+  it('answers 500 upload_io_failed, logs, and stops the chain when stagingDir cannot be created', async () => {
+    // A regular file where a parent directory should be: mkdir fails ENOTDIR.
+    const blocker = path.join(scratch, 'not-a-dir');
+    fs.writeFileSync(blocker, '');
+    const store = fakeStore(path.join(blocker, 'staging'));
+    const res = mockRes();
+    const next = vi.fn();
+    const errorLog = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+
+    await ensureFirmwareStagingDir(store)({} as never, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.json).toHaveBeenCalledWith({
+      error: 'upload_io_failed',
+      detail: expect.stringContaining('ENOTDIR'),
+    });
+    // The route runs before auth: the body names the errno, never a path.
+    expect(JSON.stringify(res.json.mock.calls[0][0])).not.toContain(scratch);
+    expect(next).not.toHaveBeenCalled();
+    expect(errorLog).toHaveBeenCalledTimes(1);
+    expect(errorLog.mock.calls[0][0]).toMatchObject({
+      stagingDir: store.stagingDir,
+      err: expect.objectContaining({ code: 'ENOTDIR' }),
+    });
+  });
+});
+
+describe('ensureFirmwareStagingDir — never rejects', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  // Express 4 doesn't await a handler's promise: a rejection there would be
+  // unhandled and exit the process. A throw after the mkdir goes to next(err).
+  it('hands a throw from its failure path to next(err)', async () => {
+    const blocker = path.join(os.tmpdir(), `fw-upload-guard-${process.pid}-${Date.now()}`);
+    fs.writeFileSync(blocker, '');
+    try {
+      const boom = new Error('logger down');
+      vi.spyOn(logger, 'error').mockImplementation(() => {
+        throw boom;
+      });
+      const res = mockRes();
+      const next = vi.fn();
+
+      await expect(
+        ensureFirmwareStagingDir(fakeStore(path.join(blocker, 'staging')))({} as never, res, next),
+      ).resolves.toBeUndefined();
+
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(next).toHaveBeenCalledWith(boom);
+      expect(res.status).not.toHaveBeenCalled();
+    } finally {
+      fs.rmSync(blocker, { force: true });
+    }
+  });
+});
+
+// express-fileupload calls next(err) when its temp write into staging/
+// fails. The route answers before auth, so the body names the errno only.
+describe('firmwareStagingWriteErrorHandler — after the firmware fileUpload mount', () => {
+  const stagingDir = '/srv/astros/firmware-cache/staging';
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function errnoError(code: string): NodeJS.ErrnoException {
+    return Object.assign(new Error(`${code}: write failed, open '${stagingDir}/tmp-1-1234'`), {
+      code,
+    });
+  }
+
+  it('answers 500 upload_io_failed naming the errno (no path), logs, and stops the chain', () => {
+    const errorLog = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    const res = mockRes();
+    res.headersSent = false;
+    const next = vi.fn();
+    const err = errnoError('ENOSPC');
+
+    firmwareStagingWriteErrorHandler(fakeStore(stagingDir))(err, {} as never, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.json).toHaveBeenCalledWith({
+      error: 'upload_io_failed',
+      detail: expect.stringContaining('ENOSPC'),
+    });
+    expect(JSON.stringify(res.json.mock.calls[0][0])).not.toContain('/srv/astros');
+    expect(next).not.toHaveBeenCalled();
+    expect(errorLog).toHaveBeenCalledWith(
+      { err, stagingDir },
+      'firmware upload: staging write failed',
+    );
+  });
+
+  it('logs and passes the error on when a response was already sent', () => {
+    const errorLog = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    const res = mockRes();
+    res.headersSent = true;
+    const next = vi.fn();
+    const err = errnoError('EROFS');
+
+    firmwareStagingWriteErrorHandler(fakeStore(stagingDir))(err, {} as never, res, next);
+
+    expect(errorLog).toHaveBeenCalledTimes(1);
+    expect(res.status).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith(err);
+  });
+
+  it.each([
+    ['a busboy parse error (no code)', new Error('Unexpected end of form')],
+    [
+      'a Node ERR_* error',
+      Object.assign(new Error('Premature close'), { code: 'ERR_STREAM_PREMATURE_CLOSE' }),
+    ],
+    ['a non-Error value', 'boom'],
+  ])('passes %s on unchanged, without answering or logging', (_label, err) => {
+    const errorLog = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    const res = mockRes();
+    res.headersSent = false;
+    const next = vi.fn();
+
+    firmwareStagingWriteErrorHandler(fakeStore(stagingDir))(err, {} as never, res, next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(next.mock.calls[0][0]).toBe(err);
+    expect(res.status).not.toHaveBeenCalled();
+    expect(errorLog).not.toHaveBeenCalled();
+  });
+});
+
+// The lib calls next() again after next(err) once busboy has parsed the
+// rest of the body; that call must not reach the route handler.
+describe('endChainIfAnswered — after the staging write error handler', () => {
+  it('stops a request whose response is already sent', () => {
+    const next = vi.fn();
+    endChainIfAnswered({} as never, { headersSent: true } as never, next);
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it('passes an unanswered request on', () => {
+    const next = vi.fn();
+    endChainIfAnswered({} as never, { headersSent: false } as never, next);
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(next).toHaveBeenCalledWith();
   });
 });
 
