@@ -7,6 +7,8 @@ import enUS from '@/locales/enUS.json';
 import AstrosServoTestModal from '@/components/modals/modules/AstrosServoTestModal.vue';
 import { useJobLockStore } from '@/stores/jobLock';
 import { useSystemStatusStore } from '@/stores/systemStatus';
+import { useControllerStore } from '@/stores/controller';
+import { ControllerStatus, Location } from '@/enums';
 
 const stubSendMessage = vi.fn();
 vi.mock('@/composables/useWebsocket', () => ({
@@ -31,9 +33,9 @@ const defaultProps = {
   homePosition: 1500,
 };
 
-function mountModal(): VueWrapper {
+function mountModal(props: Record<string, unknown> = {}): VueWrapper {
   return mount(AstrosServoTestModal, {
-    props: defaultProps,
+    props: { ...defaultProps, ...props },
     global: { plugins: [createTestI18n()] },
   });
 }
@@ -223,6 +225,176 @@ describe('AstrosServoTestModal — write-blocked gating (jobLock + readOnly)', (
 
     const slider = wrapper.find('input[type="range"]');
     await slider.trigger('input');
+    expect(stubSendMessage).not.toHaveBeenCalled();
+  });
+});
+
+// T-041: the server drops SERVO_TEST to a controller below the firmware
+// minimum (T-040), so the modal won't start one and says why.
+describe('AstrosServoTestModal — controller firmware below the minimum', () => {
+  const CORE_TEXT = 'Ashoka: firmware 1.2.2 is older than 1.3.0, update its firmware first';
+
+  function coreBelowMinimum() {
+    const controllers = useControllerStore();
+    controllers.coreStatus = ControllerStatus.FIRMWARE_INCOMPATIBLE;
+    controllers.coreFirmware = '1.2.2';
+  }
+
+  function mountCore(): VueWrapper {
+    return mountModal({ location: Location.CORE, controllerName: 'Ashoka' });
+  }
+
+  const enableButton = (wrapper: VueWrapper) => wrapper.get('[data-testid="enable-test-button"]');
+  const notice = (wrapper: VueWrapper) => wrapper.find('[data-testid="firmware-refusal-notice"]');
+
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    stubSendMessage.mockClear();
+  });
+
+  it('disables Enable Test, the slider and the number input', async () => {
+    coreBelowMinimum();
+    const wrapper = mountCore();
+    await nextTick();
+
+    expect(enableButton(wrapper).attributes('disabled')).toBeDefined();
+    expect(wrapper.get('input[type="range"]').attributes('disabled')).toBeDefined();
+    expect(wrapper.get('input[type="number"]').attributes('disabled')).toBeDefined();
+  });
+
+  // Not a tooltip: one on a disabled button can't be reached by touch or
+  // keyboard, and the 300 px modal clipped it (Jeff, 2026-12-15).
+  it("shows the reason under the slider, in the Sync toast's words", async () => {
+    coreBelowMinimum();
+    const wrapper = mountCore();
+    await nextTick();
+
+    expect(notice(wrapper).text()).toBe(CORE_TEXT);
+    expect(notice(wrapper).attributes('role')).toBe('status');
+    expect(notice(wrapper).attributes('aria-live')).toBe('polite');
+  });
+
+  it('gives Enable Test the reason as its description, for screen readers', async () => {
+    coreBelowMinimum();
+    const wrapper = mountCore();
+    await nextTick();
+
+    const describedBy = enableButton(wrapper).attributes('aria-describedby');
+    expect(describedBy).toBeTruthy();
+    expect(wrapper.get(`[id="${describedBy}"]`).text()).toBe(CORE_TEXT);
+  });
+
+  // `trigger` skips a disabled element, so the attribute is removed first:
+  // this reaches enableTest's own guard, not the button's disabled state.
+  it('sends no SERVO_TEST frame, even if Enable Test is clicked', async () => {
+    coreBelowMinimum();
+    const wrapper = mountCore();
+    await nextTick();
+
+    enableButton(wrapper).element.removeAttribute('disabled');
+    await enableButton(wrapper).trigger('click');
+    expect(stubSendMessage).not.toHaveBeenCalled();
+    expect(enableButton(wrapper).text()).toContain('Enable');
+  });
+
+  // Both reasons show, and Enable's description stays the firmware one.
+  it('shows the firmware notice beside the flash-lock notice', async () => {
+    coreBelowMinimum();
+    useJobLockStore().setState({
+      locked: true,
+      owner: 'flash:job-A',
+      since: '2026-05-14T08:00:00Z',
+    });
+    const wrapper = mountCore();
+    await nextTick();
+
+    expect(wrapper.find('[data-testid="lock-active-notice"]').exists()).toBe(true);
+    expect(notice(wrapper).text()).toBe(CORE_TEXT);
+    const describedBy = enableButton(wrapper).attributes('aria-describedby');
+    expect(wrapper.get(`[id="${describedBy}"]`).text()).toBe(CORE_TEXT);
+  });
+
+  // Body's seeded controller is named 'master'; the pages call it by its role.
+  it('names the master by its role', async () => {
+    const controllers = useControllerStore();
+    controllers.bodyStatus = ControllerStatus.FIRMWARE_INCOMPATIBLE;
+    controllers.bodyFirmware = '1.2.0';
+    const wrapper = mountModal({ location: Location.BODY, controllerName: 'master' });
+    await nextTick();
+
+    expect(notice(wrapper).text()).toBe(
+      'Master Controller: firmware 1.2.0 is older than 1.3.0, update its firmware first',
+    );
+  });
+
+  // Firmware before 1.2.0 reports no version, and the server counts it
+  // incompatible. The text is Sync's for the same board.
+  it('words a controller with no version as the Sync does', async () => {
+    useControllerStore().coreStatus = ControllerStatus.FIRMWARE_INCOMPATIBLE;
+    const wrapper = mountCore();
+    await nextTick();
+
+    expect(enableButton(wrapper).attributes('disabled')).toBeDefined();
+    expect(notice(wrapper).text()).toBe(
+      "Ashoka hasn't reported its firmware version. Check that it's connected, then try again.",
+    );
+  });
+
+  it('leaves a channel enabled while only another controller is below the minimum', async () => {
+    const controllers = useControllerStore();
+    controllers.domeStatus = ControllerStatus.FIRMWARE_INCOMPATIBLE;
+    controllers.domeFirmware = '1.2.2';
+    controllers.coreStatus = ControllerStatus.UP;
+    const wrapper = mountCore();
+    await nextTick();
+
+    expect(enableButton(wrapper).attributes('disabled')).toBeUndefined();
+    expect(enableButton(wrapper).attributes('aria-describedby')).toBeUndefined();
+    expect(notice(wrapper).exists()).toBe(false);
+    await enableButton(wrapper).trigger('click');
+    expect(stubSendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops an active test when its controller reports firmware below the minimum', async () => {
+    const controllers = useControllerStore();
+    controllers.coreStatus = ControllerStatus.UP;
+    const wrapper = mountCore();
+    await enableButton(wrapper).trigger('click');
+    expect(stubSendMessage).toHaveBeenCalledTimes(1);
+    stubSendMessage.mockClear();
+
+    coreBelowMinimum();
+    await nextTick();
+    expect(notice(wrapper).text()).toBe(CORE_TEXT);
+    // The watcher stopped the test; the slider is disabled too.
+    const slider = wrapper.get('input[type="range"]');
+    slider.element.removeAttribute('disabled');
+    await slider.trigger('input');
+    expect(stubSendMessage).not.toHaveBeenCalled();
+
+    // Back on compatible firmware, the test stays off until re-enabled.
+    controllers.coreStatus = ControllerStatus.UP;
+    await nextTick();
+    await wrapper.get('input[type="range"]').trigger('input');
+    expect(stubSendMessage).not.toHaveBeenCalled();
+    expect(enableButton(wrapper).text()).toContain('Enable');
+    expect(notice(wrapper).exists()).toBe(false);
+  });
+
+  // Reaches the slider's own guard before the watcher's flush stops the test.
+  // Not a race a browser produces (no input lands between a WS store update
+  // and Vue's microtask flush), but it pins the guard.
+  it('drops a slider input that reaches the guard before the watcher runs', async () => {
+    const controllers = useControllerStore();
+    controllers.coreStatus = ControllerStatus.UP;
+    const wrapper = mountCore();
+    await enableButton(wrapper).trigger('click');
+    stubSendMessage.mockClear();
+
+    coreBelowMinimum();
+    // No await before the input: the watcher hasn't run, so the slider is
+    // still enabled and `disabled` is still false.
+    void wrapper.get('input[type="range"]').trigger('input');
     expect(stubSendMessage).not.toHaveBeenCalled();
   });
 });

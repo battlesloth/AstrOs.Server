@@ -26,9 +26,12 @@ import type {
   Channel,
   ChannelTestValue,
   RepairChoice,
+  SkippedController,
 } from '@/models';
 import { useScriptEvents } from '@/composables/useScriptEvents';
 import { useToast } from '@/composables/useToast';
+import { useFirmwareRefusal } from '@/composables/useFirmwareRefusal';
+import { firmwareRefusedControllers } from '@/utils/firmwareRefusal';
 import { useI18n } from 'vue-i18n';
 import { v4 as uuid } from 'uuid';
 import AstrosChannelSwapModal from '@/components/modals/scripter/AstrosChannelSwapModal.vue';
@@ -71,6 +74,7 @@ const selectedChannelEvents = computed<ScriptEvent[]>(() => {
 const { eventTypeToModalType, getDefaultScriptEvent } = useScriptEvents();
 
 const { success, error } = useToast();
+const warnFirmwareRefusal = useFirmwareRefusal();
 const { t } = useI18n();
 
 onBeforeRouteLeave((_to, _from, next) => {
@@ -181,10 +185,13 @@ async function doAddEvent() {
   }
 
   if (modalMode.value === ModalMode.TEST) {
-    const ok = await doChannelTest();
-    console.log(`Test command sent: ${ok}`);
-    if (ok) {
+    const result = await doChannelTest();
+    console.log(`Test command sent: ${result.success}`);
+    if (result.success) {
       success('Test command sent successfully.');
+    } else if (result.refused.length > 0) {
+      // the channel's controller is below the firmware minimum: nothing was sent (T-040)
+      warnFirmwareRefusal(result.refused);
     } else {
       error('Failed to send test command.');
     }
@@ -277,7 +284,9 @@ function testChannel(chId: string) {
   showModal.value = eventTypeToModalType(val.channelType);
 }
 
-async function doChannelTest(): Promise<boolean> {
+async function doChannelTest(): Promise<
+  { success: true } | { success: false; refused: SkippedController[] }
+> {
   return await apiService
     .post(SCRIPTS_TEST_CHANNEL, {
       locationId: channelTestValue.value!.locationId,
@@ -287,12 +296,10 @@ async function doChannelTest(): Promise<boolean> {
       channelId: channelTestValue.value!.channelId,
       event: selectedScriptEvent.value!.event,
     })
-    .then(() => {
-      return true;
-    })
+    .then(() => ({ success: true as const }))
     .catch((err) => {
       console.error('Error sending test command:', err);
-      return false;
+      return { success: false as const, refused: firmwareRefusedControllers(err) };
     });
 }
 

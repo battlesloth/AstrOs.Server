@@ -3,13 +3,7 @@ import { ref, computed } from 'vue';
 import type { AddModuleEvent, RemoveModuleEvent, ServoTestEvent } from '@/models/events';
 import { useLocationStore } from '@/stores/location';
 import { useControllerStore } from '@/stores/controller';
-import {
-  Location,
-  ModalType,
-  ControllerStatus,
-  ConfigSyncSkipReason,
-  ReleaseMsProblem,
-} from '@/enums';
+import { Location, ModalType, ControllerStatus, ReleaseMsProblem } from '@/enums';
 import { useModuleManagement } from '@/composables/useModuleManagement';
 import {
   AstrosLayout,
@@ -27,6 +21,7 @@ import { readOnlyReasonCodeFrom } from '@/api/readOnlyInterceptor';
 import { isAxiosError } from 'axios';
 import { SYNC_CONFIG } from '@/api/endpoints';
 import { useToast } from '@/composables/useToast';
+import { useFirmwareRefusal } from '@/composables/useFirmwareRefusal';
 import { provideInvalidFields } from '@/composables/useInvalidFields';
 import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
@@ -235,29 +230,8 @@ async function saveModuleSettings() {
   }
 }
 
-// Skip warnings are the only feedback when a controller is left out, and run
-// to ~90 characters: longer than the 3 s default.
-const SKIP_WARNING_MS = 10_000;
-
-function skippedMessage(skip: SkippedController): string {
-  // Body's seeded controller is named 'master'; the page calls it "Master Controller".
-  const controller =
-    skip.location === Location.BODY ? t('module_view.master') : skip.controllerName;
-  switch (skip.reason) {
-    case ConfigSyncSkipReason.FirmwareBelowMinimum:
-      return t('module_view.sync_skipped_below_minimum', {
-        controller,
-        version: skip.firmwareVersion,
-        minimum: skip.minimum,
-      });
-    case ConfigSyncSkipReason.FirmwareVersionUnknown:
-      return t('module_view.sync_skipped_version_unknown', { controller });
-    default:
-      // A reason from a newer server: still warn, with the closest text.
-      skip satisfies never;
-      return t('module_view.sync_skipped_version_unknown', { controller });
-  }
-}
+// The skip warnings are the only feedback when a controller is left out.
+const warnSkipped = useFirmwareRefusal();
 
 async function syncModuleSettings() {
   let result;
@@ -283,9 +257,7 @@ async function syncModuleSettings() {
   // Controllers the server's firmware gate left out (T-014). A server from
   // before the gate sends no `skipped`, which means all were sent.
   const skipped: SkippedController[] = Array.isArray(result.skipped) ? result.skipped : [];
-  for (const skip of skipped) {
-    warning(skippedMessage(skip), SKIP_WARNING_MS);
-  }
+  warnSkipped(skipped);
 
   // Any skip: the warnings alone, since each says what to do, and the
   // Modules page shows which controllers did sync.

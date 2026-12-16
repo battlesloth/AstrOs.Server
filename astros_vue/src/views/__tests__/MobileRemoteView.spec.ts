@@ -11,12 +11,13 @@ const pushMock = vi.fn();
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: pushMock }) }));
 
 const toastErrorMock = vi.fn();
+const toastWarningMock = vi.fn();
 vi.mock('@/composables/useToast', () => ({
   useToast: () => ({
     error: toastErrorMock,
     success: vi.fn(),
     info: vi.fn(),
-    warning: vi.fn(),
+    warning: toastWarningMock,
     addToast: vi.fn(),
     removeToast: vi.fn(),
     toasts: { value: [] },
@@ -53,6 +54,7 @@ describe('MobileRemoteView', () => {
     apiClearToken.mockReset();
     pushMock.mockReset();
     toastErrorMock.mockReset();
+    toastWarningMock.mockReset();
     // loadRemoteControl parses this as the (empty) saved config → seeds a page.
     apiGet.mockResolvedValue('[]');
     apiPost.mockResolvedValue(undefined);
@@ -158,5 +160,51 @@ describe('MobileRemoteView', () => {
     await flushPromises();
     expect(apiClearToken).toHaveBeenCalled();
     expect(pushMock).toHaveBeenCalledWith('/auth');
+  });
+
+  // T-040: a run refused while a controller reports firmware below the
+  // minimum names the controller instead of the generic failure.
+  describe('a run refused by the firmware gate', () => {
+    // The reason is written out, not read from the enum: it is a wire code.
+    const refusal = Object.assign(new Error('Request failed with status code 409'), {
+      isAxiosError: true,
+      response: {
+        status: 409,
+        data: {
+          error: 'firmware_below_minimum',
+          message: 'below',
+          refused: [
+            {
+              location: 'dome',
+              controllerName: 'Ashoka',
+              reason: 'firmware_below_minimum',
+              firmwareVersion: '1.2.2',
+              minimum: '1.3.0',
+            },
+          ],
+        },
+      },
+    });
+
+    beforeEach(() => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    });
+
+    it.each(['script', 'playlist'])(
+      'warns once per refused controller for a %s, with no error toast',
+      async (type) => {
+        const wrapper = mountView();
+        await flushPromises();
+        apiGet.mockRejectedValueOnce(refusal); // the run call is refused
+        wrapper
+          .findComponent(AstrosMobileRemote)
+          .vm.$emit('press', { id: 'x-1', name: 'Wave', type });
+        await flushPromises();
+        expect(toastWarningMock.mock.calls).toEqual([
+          ['Ashoka: firmware 1.2.2 is older than 1.3.0, update its firmware first', 10_000],
+        ]);
+        expect(toastErrorMock).not.toHaveBeenCalled();
+      },
+    );
   });
 });

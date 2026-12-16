@@ -15,8 +15,12 @@ export interface RemoveModuleEvent {
 }
 
 export interface ServoTestEvent {
+  // The controller, filled in by AstrosEspModule. `location` is the
+  // Location name ('body' | 'core' | 'dome'), which the status messages
+  // report each controller's firmware by.
   controllerAddress?: string;
   controllerName?: string;
+  location?: Location;
   moduleSubType: ModuleSubType;
   moduleIdx: number;
   channelNumber: number;

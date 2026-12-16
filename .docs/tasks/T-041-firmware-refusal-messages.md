@@ -43,6 +43,8 @@ From T-040's pre-push review (2026-12-14), for this task:
    - the slider and the number input stay disabled.
 
    This follows the firmware-lock pattern (d.7 § 3), including a reason exposed to screen readers (not only in a CSS `data-tip`).
+
+   **Amended 2026-12-15 (Jeff, from the per-commit review):** the reason shows as a line under the slider, like the modal's flash-lock notice (`role="status"`), and Enable's `aria-describedby` points at it. There is no tooltip: DaisyUI's 20rem tooltip, centred on Enable, overflowed the 300 px modal and was clipped (it cut the controller's name), and a tooltip on a disabled button can't be reached by touch or keyboard.
 4. **Unit tests** for the helper, for each store's mapping, and for the modal's disabled state.
 5. **QA plan.** Add the UI half to `.docs/qa/firmware-version-gating.md`, the same cases T-040 adds: the toasts each screen shows, and servo test disabled.
 
@@ -59,7 +61,7 @@ From T-040's pre-push review (2026-12-14), for this task:
 - [ ] Any other failure on those screens behaves as before.
 - [ ] Servo test on a channel whose controller reports `firmwareCompatible: false`:
   - [ ] Enable Test is disabled;
-  - [ ] the reason is in the tooltip and reachable by a screen reader;
+  - [ ] the reason shows under the slider and is Enable's description for a screen reader (amended 2026-12-15, Task item 3);
   - [ ] no `SERVO_TEST` frame is sent.
 - [ ] ModulesView's sync toasts are unchanged, and its existing tests still pass.
 - [ ] `firmware-version-gating.md` has the UI cases.
@@ -83,10 +85,10 @@ From T-040's pre-push review (2026-12-14), for this task:
 
 ## Implementation checklist
 
-- [ ] Shared module `utils/firmwareRefusal.ts`: `firmwareRefusedControllers(error)` (409 + `firmware_below_minimum` only; `playlist_cycle` is also a 409) and the skip formatter moved from ModulesView; `composables/useFirmwareRefusal.ts` shows one warning per controller (ModulesView's 10 s). ModulesView uses both, behaviour unchanged. Tests first.
-- [ ] Stores: `scriptsStore.runScript` / `uploadScript` and `playlistsStore.runPlaylist` add `refused` to the failure only when the list is non-empty; `useRemoteCommands` passes it through. Tests first.
-- [ ] Callers: ScriptsView Run and Upload, Script Test modal Upload and Run, PlaylistsView Play, MobileRemoteView, ScripterView channel Test warn per controller instead of the generic failure. View tests where a spec exists.
-- [ ] Servo test: `ServoTestEvent` gains the `location` (`AstrosEspModule` fills it, beside the address and name); the modal reads that location's status from the controller store and disables Enable Test, the slider and the number input while it is `FIRMWARE_INCOMPATIBLE`, with the reason in a tooltip and an `aria-describedby` sr-only copy. Tests first.
-- [ ] The Vue `SkippedController` comments name the 409 as well as the sync skip.
-- [ ] QA plan: the UI cases in `.docs/qa/firmware-version-gating.md`.
-- [ ] Verification: unit tests, build, format, lint; mutation (one store's 409 mapped to the generic path fails its spec).
+- [x] Shared module `utils/firmwareRefusal.ts`: `firmwareRefusedControllers(error)` (409 + `firmware_below_minimum` only; `playlist_cycle` is also a 409) and the skip formatter moved from ModulesView; `composables/useFirmwareRefusal.ts` shows one warning per controller (ModulesView's 10 s). ModulesView uses both, behaviour unchanged. Tests first.
+- [x] Stores: `scriptsStore.runScript` / `uploadScript` and `playlistsStore.runPlaylist` add `refused` to the failure only when the list is non-empty; `useRemoteCommands` passes it through. Tests first.
+- [x] Callers: ScriptsView Run and Upload, Script Test modal Upload and Run, PlaylistsView Play, MobileRemoteView, ScripterView channel Test warn per controller instead of the generic failure. View tests where a spec exists.
+- [x] Servo test: `ServoTestEvent` gains the `location` (`AstrosEspModule` fills it, beside the address and name); the modal reads that location's status from the controller store and disables Enable Test, the slider and the number input while it is `FIRMWARE_INCOMPATIBLE`, with the reason in a notice under the slider that `aria-describedby` points at (amended, see Task item 3). Tests first.
+- [x] The Vue `SkippedController` comments name the 409 as well as the sync skip.
+- [x] QA plan: the UI cases in `.docs/qa/firmware-version-gating.md`.
+- [x] Verification: unit tests, build, format, lint; mutation (one store's 409 mapped to the generic path fails its spec). 106 files / 2241 tests, both builds, prettier and lint clean (2026-12-15). Mutations caught: either store's `refusedField` dropped, the error-code check, the servo modal's watcher, Enable's and the slider's guards. The bench items run at the RC.2 regression.

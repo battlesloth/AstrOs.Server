@@ -5,6 +5,7 @@ import { AstrosLayout, AstrosScriptRow } from '@/components';
 import { useToast } from '@/composables/useToast';
 import { useSkippedSpansWarning } from '@/composables/useSkippedSpansWarning';
 import { useUploadRefusal } from '@/composables/useUploadRefusal';
+import { useFirmwareRefusal } from '@/composables/useFirmwareRefusal';
 import { useScriptsStore } from '@/stores/scripts';
 import { UploadStatus, Location } from '@/enums';
 import AstrosFieldFilter from '@/components/common/fields/AstrosFieldFilter.vue';
@@ -16,6 +17,7 @@ const { t } = useI18n();
 const { success, error } = useToast();
 const warnSkippedSpans = useSkippedSpansWarning();
 const showUploadRefusal = useUploadRefusal();
+const warnFirmwareRefusal = useFirmwareRefusal();
 
 const scriptStore = useScriptsStore();
 
@@ -76,6 +78,9 @@ const runScript = async (id: string) => {
   const result = await scriptStore.runScript(id);
   if (result.success) {
     success(t('scripts_view.run_success'));
+  } else if (result.refused) {
+    // a controller below the firmware minimum: nothing ran (T-040)
+    warnFirmwareRefusal(result.refused);
   } else {
     error(t('scripts_view.run_error'));
   }
@@ -96,6 +101,9 @@ const uploadScript = async (id: string) => {
     setUploadingStatus(id);
     success(t('scripts_view.upload_success'));
     warnSkippedSpans(result.skipped);
+  } else if (result.refused) {
+    // a controller below the firmware minimum: nothing was sent (T-040)
+    warnFirmwareRefusal(result.refused);
   } else if (result.problems.length > 0) {
     // refused: nothing was sent, and the controllers keep their copy (T-026)
     showUploadRefusal(result.problems);

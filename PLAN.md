@@ -266,6 +266,13 @@ From the 1.3.0-RC.1 release regression (2026-12-14):
   - The app has no `<main>` landmark and no skip link (CLAUDE.md's a11y rules ask for both).
   - The home page has no `<h1>`.
 
+From T-041's per-commit review (2026-12-15):
+
+- **The servo test modal's other reasons are clipped or faint** (pre-existing; for the a11y pass).
+  - `AstrosWriteButton`'s tooltips sit on Enable in the 300 px modal and clip as T-041's did: the read-only one was rendered with "This a" cut off, and the flash-lock one is in the same spot. Read-only has no visible notice in the modal (its comment says the tooltip is the only place), so that reason is lost.
+  - The flash-lock notice (`lock-active-notice`) is `text-warning` on white, about 1.4:1 in the winter theme. T-041's firmware notice uses `alert alert-warning` instead (13.5:1).
+  - Both notices are `role="status"` regions inserted with their text by `v-if`, which many screen readers don't announce. An always-present region with only its text conditional would be.
+
 From the scripter repair wizard's seam session (2026-12-11):
 
 - **Remote triggers run a script that needs repair.** T-038 disables the Scripts page's Run for a flagged script, but AstrOs.Screen, the mobile remote and a playlist's run still trigger it, and the controllers play their stored copy: a type-changed channel's servo moves go to what is now a digital output, and a disabled Maestro channel's moves are dropped (AstrOs.ESP T-015). Options: refuse at the animation queue (`runScript`, the remote routes) for a script whose `needsRepair` is true, with a log line; or warn on the remote config pages. A refusal at the queue can read each loaded lane's `channelState`, or the script's `needsRepair`; even `scriptChannelState` on a loaded lane is safe now: a missing lane's placeholder is a `MissingChannel`, which reads as missing (Jeff, 2026-12-14; as a plain `BaseChannel` it read as `ok`).
@@ -449,7 +456,7 @@ From the T-014 bench (2026-11-30):
 
 From the T-014 pre-push review (2026-11-30; Jeff: Backlog):
 
-- **A connected controller older than 1.2.0 gets the "check that it's connected" Sync warning**, though it needs flashing (its POLL_ACK carries no version, so it's skipped as `firmware_version_unknown`; the Modules tooltip does say "Firmware unknown (minimum 1.3.0 required)"). A proper message needs a third skip reason; an unparseable version (reported as "older than") would fit the same change.
+- **A connected controller older than 1.2.0 gets the "check that it's connected" Sync warning**, though it needs flashing (its POLL_ACK carries no version, so it's skipped as `firmware_version_unknown`; the Modules tooltip does say "Firmware unknown (minimum 1.3.0 required)"). A proper message needs a third skip reason; an unparseable version (reported as "older than") would fit the same change. Since T-041 the servo test modal shows the same text for such a board (it disables the test because the board is red, though the server doesn't drop its moves), so the same change should cover it (T-041's per-commit review, 2026-12-15).
 - **Double-clicking Sync sends two `DEPLOY_CONFIG`s** and shows every warning twice: no in-flight guard on the button.
 - **A crashed serial worker leaves Sync answering success**: the worker's `exit` handler only logs, `serialWorker` stays set, so `withSerialGuard` never answers 503 and `postMessage` to the dead worker drops the message (pre-existing).
 - **Every poll from a controller with no location logs two errors** (about every 4 s): `handlePollResponse`'s `getLocationByController` uses `executeTakeFirstOrThrow`, so it throws into the catch, and the `location === null` branch after it is dead. Use the `find*` variant, as `handlePollNak` does (PR #143 review).

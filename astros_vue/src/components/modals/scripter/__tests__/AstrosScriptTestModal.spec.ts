@@ -23,7 +23,7 @@ import { useScripterStore } from '@/stores/scripter';
 import { useLocationStore } from '@/stores/location';
 import { Location, UploadStatus } from '@/enums';
 import { TransmissionStatus } from '@/enums/transmissionStatus';
-import { SCRIPTS_UPLOAD } from '@/api/endpoints';
+import { SCRIPTS_RUN, SCRIPTS_UPLOAD } from '@/api/endpoints';
 import { WebsocketMessageType } from '@/enums/WebsocketMessageType';
 import type { ControllerLocation, Script, ScriptStatus } from '@/models';
 import type { GpioModule } from '@/models/controllers/modules/gpio/gpioModule';
@@ -486,5 +486,84 @@ describe('AstrosScriptTestModal', () => {
     expect(second.text()).toContain('Core: Uploading');
     expect(second.get('[data-testid="run-button"]').attributes('disabled')).toBeDefined();
     expect(apiGet).toHaveBeenCalledTimes(2);
+  });
+
+  // T-040: the server refuses an upload or run while a controller reports
+  // firmware below the minimum, and sends nothing.
+  describe('refused by the firmware gate', () => {
+    // The reason is written out, not read from the enum: it is a wire code.
+    const refusal = Object.assign(new Error('Request failed with status code 409'), {
+      isAxiosError: true,
+      response: {
+        status: 409,
+        data: {
+          error: 'firmware_below_minimum',
+          message: 'below',
+          refused: [
+            {
+              location: 'core',
+              controllerName: 'Ashoka',
+              reason: 'firmware_below_minimum',
+              firmwareVersion: '1.2.2',
+              minimum: '1.3.0',
+            },
+          ],
+        },
+      },
+    });
+    const CORE_TEXT = 'Ashoka: firmware 1.2.2 is older than 1.3.0, update its firmware first';
+
+    beforeEach(() => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    });
+
+    it('Upload shows Failed and warns once per refused controller', async () => {
+      scripterStore.script = makeScript({});
+      apiGet.mockRejectedValue(refusal);
+
+      const wrapper = mountModal();
+      await flushPromises();
+
+      expect(wrapper.text()).toContain('Body: Failed');
+      expect(wrapper.text()).toContain('Core: Failed');
+      expect(wrapper.get('[data-testid="run-button"]').attributes('disabled')).toBeDefined();
+      expect(toast.warning.mock.calls).toEqual([[CORE_TEXT, 10_000]]);
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    // Upload, ack both assigned locations, then press Run with `runReply`.
+    async function pressRun(runReply: Error) {
+      scripterStore.script = makeScript({});
+      apiGet.mockImplementation(async (url: string) => {
+        if (url === SCRIPTS_RUN) throw runReply;
+        return { message: 'success', skipped: [] };
+      });
+      const wrapper = mountModal();
+      await flushPromises();
+      ack(scripterStore, Location.BODY);
+      ack(scripterStore, Location.CORE);
+      await flushPromises();
+      await wrapper.get('[data-testid="run-button"]').trigger('click');
+      await flushPromises();
+      return wrapper;
+    }
+
+    it('Run warns once per refused controller and closes', async () => {
+      const wrapper = await pressRun(refusal);
+
+      expect(apiGet).toHaveBeenCalledWith(SCRIPTS_RUN, { id: SCRIPT_ID });
+      expect(toast.warning.mock.calls).toEqual([[CORE_TEXT, 10_000]]);
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(wrapper.emitted('close')).toHaveLength(1);
+    });
+
+    // As before T-041: Run shows nothing for any other failure.
+    it('Run still closes without a toast for any other failure', async () => {
+      const wrapper = await pressRun(new Error('Request failed with status code 500'));
+
+      expect(toast.warning).not.toHaveBeenCalled();
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(wrapper.emitted('close')).toHaveLength(1);
+    });
   });
 });

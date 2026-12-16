@@ -7,6 +7,7 @@ import apiService from '@/api/apiService';
 import { useToast } from '@/composables/useToast';
 import { useWebsocket } from '@/composables/useWebsocket';
 import { useRemoteCommands } from '@/composables/useRemoteCommands';
+import { useFirmwareRefusal } from '@/composables/useFirmwareRefusal';
 import { useControllerStore } from '@/stores/controller';
 import { useRemoteControlStore } from '@/stores/remoteControl';
 import { usePanicStateStore } from '@/stores/panicState';
@@ -20,6 +21,7 @@ const router = useRouter();
 const toast = useToast();
 const { t } = useI18n();
 const commands = useRemoteCommands();
+const warnFirmwareRefusal = useFirmwareRefusal();
 
 const { wsIsConnected } = useWebsocket();
 const { domeStatus, coreStatus, bodyStatus } = storeToRefs(useControllerStore());
@@ -48,13 +50,17 @@ function toggleScreen() {
 
 // The remote grid shows an optimistic "sent" toast on press, so a swallowed
 // command failure would falsely tell the operator the droid got the command.
-// Surface failures as an error toast.
+// Surface failures as an error toast, or, for a run refused while a controller
+// reports firmware below the minimum (T-040), a warning naming each one.
 async function onPress(button: AstrosMobileRemotePressEvent) {
   const result =
     button.type === 'script'
       ? await commands.runScript(button.id)
       : await commands.runPlaylist(button.id);
-  if (!result.success) {
+  if (result.success) return;
+  if (result.refused) {
+    warnFirmwareRefusal(result.refused);
+  } else {
     toast.error(t('mobile.command_failed', { name: button.name }));
   }
 }

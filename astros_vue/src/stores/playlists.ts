@@ -9,6 +9,8 @@ import {
 import { PlaylistType } from '@/enums/playlists/playlistType';
 import type { Playlist } from '@/models/playlists/playlist';
 import type { ScriptData } from '@/models/playlists/scriptData';
+import type { SkippedController } from '@/models';
+import { refusedField } from '@/utils/firmwareRefusal';
 import { generateShortId } from '@/utils/shortId';
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
@@ -132,13 +134,21 @@ export const usePlaylistsStore = defineStore('playlists', () => {
     }
   }
 
-  async function runPlaylist(playlistId: string) {
+  async function runPlaylist(playlistId: string): Promise<
+    | { success: true }
+    // `refused`: a controller below the firmware minimum (T-040); nothing ran.
+    | { success: false; error: string; refused?: SkippedController[] }
+  > {
     try {
       await apiService.get(PLAYLISTS_RUN, { id: playlistId });
       return { success: true };
     } catch (error) {
       console.error('Failed to run playlist:', error);
-      return { success: false, error: error instanceof Error ? error.message : String(error) };
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : String(error),
+        ...refusedField(error),
+      };
     }
   }
 
