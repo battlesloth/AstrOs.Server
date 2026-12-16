@@ -83,4 +83,10 @@ From T-040's pre-push review (2026-12-14), for this task:
 
 ## Implementation checklist
 
-<!-- Added when work starts. -->
+- [ ] Shared module `utils/firmwareRefusal.ts`: `firmwareRefusedControllers(error)` (409 + `firmware_below_minimum` only; `playlist_cycle` is also a 409) and the skip formatter moved from ModulesView; `composables/useFirmwareRefusal.ts` shows one warning per controller (ModulesView's 10 s). ModulesView uses both, behaviour unchanged. Tests first.
+- [ ] Stores: `scriptsStore.runScript` / `uploadScript` and `playlistsStore.runPlaylist` add `refused` to the failure only when the list is non-empty; `useRemoteCommands` passes it through. Tests first.
+- [ ] Callers: ScriptsView Run and Upload, Script Test modal Upload and Run, PlaylistsView Play, MobileRemoteView, ScripterView channel Test warn per controller instead of the generic failure. View tests where a spec exists.
+- [ ] Servo test: `ServoTestEvent` gains the `location` (`AstrosEspModule` fills it, beside the address and name); the modal reads that location's status from the controller store and disables Enable Test, the slider and the number input while it is `FIRMWARE_INCOMPATIBLE`, with the reason in a tooltip and an `aria-describedby` sr-only copy. Tests first.
+- [ ] The Vue `SkippedController` comments name the 409 as well as the sync skip.
+- [ ] QA plan: the UI cases in `.docs/qa/firmware-version-gating.md`.
+- [ ] Verification: unit tests, build, format, lint; mutation (one store's 409 mapped to the generic path fails its spec).
