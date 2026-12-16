@@ -145,62 +145,85 @@ Discovery mode stops all polling: the master sends no POLL_ACK of its own and no
 
 Restore: hold the master's button for 3–10 s again (not longer) to leave discovery mode, wait for the green checks, and sync.
 
-### 15. Runs and commands refused while a controller reports 1.2.2 (T-040)
+### 15. Runs and commands refused while a controller reports 1.2.2 (T-040, T-041)
 
-Use the bench's padawan (core, controller **Ashoka**). The bench DB's `RC reg spans core` script has a core Maestro row, **RC Core Servo 1** (on the RC Core Maestro module), `RC ch1 single move` has only a body Maestro row, **Right Pan**, and the `Seq AB` playlist plays two body scripts. The `/mobile` remote's first page has a **Servo Test** script button and a **Seq Test** playlist button. Keep the browser's DevTools Network tab open, plus the API log, the master's serial console and the padawan's. Set `API` for the curl steps: `http://localhost:3000/api` in dev, `http://<host>:8080/api` on the container.
+Uses the bench's padawan: core, controller **Ashoka**.
 
-Each toast below is the warning toast (not the red error one) `Ashoka: firmware 1.2.2 is older than 1.3.0, update its firmware first`, once per click, and no error toast with it.
+| Name | What it is |
+|---|---|
+| `RC reg spans core` | Script with a core Maestro row, **RC Core Servo 1** (RC Core Maestro module) |
+| `RC ch1 single move` | Script with only a body Maestro row, **Right Pan** |
+| `Seq AB` | Playlist of two body scripts |
+| **Servo Test**, **Seq Test** | The `/mobile` remote's script and playlist buttons (page 1) |
 
-1. While both boards are still on 1.3.0, open a second tab on the scripter with `RC ch1 single move`, click **Test** (top right, beside **Save**), wait for `Upload Complete.`, and leave the modal open: step 4 runs it after the downgrade. Then stop anything playing: a looping playlist that's already queued keeps sending runs after the downgrade (`PLAN.md` Backlog, "A queued run isn't re-checked"). On `/mobile` hold **Stop All**, then hold **Clear Panic**. Then, on the Firmware page, pick the v1.2.2 release, turn on **Allow downgrades**, tick the padawan, click **Flash firmware**, tick the downgrade acknowledgement in the confirm dialog, and click **Push firmware**. Wait for one poll cycle: core shows the red warning on the Modules page (case 3). Don't sync.
-2. In the scripter, open `RC reg spans core`. In the **RC Core Servo 1** row's header, at the left of the timeline, click the play icon: the middle of its three icons, between the bin and the swap icon. Set a position in the dialog that opens, and click the dialog's **Test**. Not the **Test** button beside **Save** at the top right: that saves the script and uploads it to every controller, which the gate refuses as an upload (step 4's last bullet).
-   - **Pass:** `POST /api/directcommand` answers **409**, with `error: "firmware_below_minimum"` and a `refused` entry for Ashoka (`location: "core"`, `firmwareVersion: "1.2.2"`, `minimum: "1.3.0"`).
-   - **Pass:** the API log has `firmware gate: refusing direct command for core (Ashoka): firmware 1.2.2, minimum 1.3.0`.
-   - **Pass:** the padawan's console shows no `Queueing servo command` or `Setting servo` line, and the channel doesn't move.
-   - **Pass:** the toast, and no `Failed to send test command.`
-3. Do the same in `RC ch1 single move` with its **Right Pan** row's play icon. **Pass:** `POST /api/directcommand` answers `200`: the gate lets a body channel through. Until the `PLAN.md` Backlog item "The scripter's channel Test never moves a Maestro channel" is fixed, the channel doesn't move and the master logs `Invalid channel -1`; once it is, the channel moves.
-4. On the Scripts page, **Run** `RC ch1 single move`, then **Upload** it. It has no core lane, but a run or upload messages every controller.
-   - **Pass:** `GET /api/scripts/run` and `GET /api/scripts/upload` each answer **409** with the same `refused` entry.
-   - **Pass:** nothing plays on either board, and the master's console shows no `DEPLOY_SCRIPT` or run received.
-   - **Pass:** the toast for each click, and neither `Error starting script. Check logs.` nor `Error requesting upload. Check logs.`
-   - In the second tab (step 1), click the Script Test modal's **Run**. **Pass:** `GET /api/scripts/run` answers **409**, the toast shows, and the modal closes.
-   - In the scripter (either tab), open `RC ch1 single move` and click **Test** beside **Save**. **Pass:** the modal shows `Body: Failed` and `Core: Failed`, **Run** stays disabled, and the toast shows.
-5. On the Playlists page, **Play** `Seq AB`. **Pass:** `GET /api/playlists/run` answers **409**, nothing plays, and the toast shows, not `Error starting playlist. Check logs.`
-6. Send remote-control runs. `/api/remotecontrol` takes the API key, not a login token: set `KEY` to the key shown on the Utility page (as in `panic-state.md`).
-   ```bash
-   curl -s -w ' [%{http_code}]\n' -H "x-token: $KEY" "$API/remotecontrol?id=s1797262RCb"
-   curl -s -w ' [%{http_code}]\n' -H "x-token: $KEY" "$API/remotecontrol?id=p1790643LLb"
-   ```
-   **Pass:** both print the 409 body naming Ashoka.
-   On `/mobile` (a window under 768 px with DevTools open, apart from the desktop tabs; a wider one redirects), press the **Servo Test** button, then the **Seq Test** button. Each press first shows the remote's own `Sent: <name>` toast, which only means it was pressed. **Pass:** `GET /api/scripts/run` and `GET /api/playlists/run` answer **409**, nothing plays, and each press shows the toast for about 3 s (not 10 s), not `Couldn't send "<name>" — check the connection.`
-7. On the Modules page, open servo test on a core Maestro channel (RC Core Maestro).
-   - **Pass:** **Enable** is disabled, and so are the slider and the number box.
-   - **Pass:** under the slider, in a box the colour of the warning toasts, `Ashoka: firmware 1.2.2 is older than 1.3.0, update its firmware first`, whole, readable, and inside the dialog.
-   - **Pass:** in DevTools' Accessibility pane, the **Enable** button's description is the same text.
-8. Open servo test on a body channel, click **Enable** and move the slider. **Pass:** it moves, and no firmware line shows.
-9. On `/mobile` (a mobile browser, or a window under 768 px), hold **Stop All** (about 600 ms). **Pass:** `POST /api/panicStop` answers `200`, and the master's console shows the stop sent to both controllers. Then hold **Clear Panic**, so the panic state doesn't block case 16.
-10. **Fail:** any other answer than `409` from `POST /api/directcommand` in step 2, from `GET /api/scripts/run`, `/api/scripts/upload` or `/api/playlists/run` in steps 4–6, or from the curl requests in step 6; a padawan `Setting servo … to 500` line; or a generic error toast in place of the warning. Other requests on those pages (the scripter's Save, loading `/mobile`) answer `200` as usual.
+Watch the DevTools Network tab for the page checks, and the API log and both boards' serial consoles for the log checks. The curl steps use `API` (`http://localhost:3000/api` in dev, `http://<host>:8080/api` on the container) and `KEY`, the API key shown on the Utility page (as in `panic-state.md`; `/api/remotecontrol` takes it, not a login token).
+
+**The toast**, below, is the warning toast `Ashoka: firmware 1.2.2 is older than 1.3.0, update its firmware first`, once per click, with no red error toast.
+
+1. With both boards still on 1.3.0, open a second tab on the scripter with `RC ch1 single move`. Click **Test** (top right, beside **Save**), wait for `Upload Complete.`, and leave the modal open: step 13 runs it after the downgrade.
+2. On `/mobile`, hold **Stop All**, then hold **Clear Panic**. A looping playlist already queued would keep sending runs after the downgrade (`PLAN.md` Backlog, "A queued run isn't re-checked").
+3. On the Firmware page, pick the v1.2.2 release, turn on **Allow downgrades**, tick the padawan and click **Flash firmware**. In the confirm dialog, tick the downgrade acknowledgement and click **Push firmware**.
+4. **Pass:** after one poll cycle, core shows the red warning on the Modules page (case 3). Don't sync.
+5. In the scripter, open `RC reg spans core`. In the **RC Core Servo 1** row's header, left of the timeline, click the play icon (the middle one, between the bin and the swap icon). Set a position, and click the dialog's **Test**. Not **Test** beside **Save**: step 15 covers that.
+6. **Pass:** the toast, not `Failed to send test command.` `POST /api/directcommand` answers **409**, with `error: "firmware_below_minimum"` and a `refused` entry for Ashoka (`location: "core"`, `firmwareVersion: "1.2.2"`, `minimum: "1.3.0"`).
+7. **Pass (logs):** the API log has `firmware gate: refusing direct command for core (Ashoka): firmware 1.2.2, minimum 1.3.0`. The padawan logs no `Queueing servo command` or `Setting servo` line, and the channel doesn't move.
+8. Do the same in `RC ch1 single move`, with the **Right Pan** row's play icon.
+9. **Pass:** `POST /api/directcommand` answers `200`: the gate lets a body channel through. Until the `PLAN.md` Backlog item "The scripter's channel Test never moves a Maestro channel" is fixed, the channel doesn't move and the master logs `Invalid channel -1`.
+10. On the Scripts page, **Run** `RC ch1 single move`, then **Upload** it. It has no core lane, but a run or upload messages every controller.
+11. **Pass:** `GET /api/scripts/run` and `GET /api/scripts/upload` each answer **409** with the same `refused` entry. Each click shows the toast, not `Error starting script. Check logs.` or `Error requesting upload. Check logs.`
+12. **Pass (logs):** nothing plays on either board, and the master's console shows no `DEPLOY_SCRIPT` or run received.
+13. In the second tab (step 1), click the Script Test modal's **Run**.
+14. **Pass:** `GET /api/scripts/run` answers **409**, the toast shows, and the modal closes.
+15. In the scripter, with `RC ch1 single move` open, click **Test** beside **Save**.
+16. **Pass:** the modal shows `Body: Failed` and `Core: Failed`, **Run** stays disabled, and the toast shows.
+17. On the Playlists page, **Play** `Seq AB`.
+18. **Pass:** `GET /api/playlists/run` answers **409**, nothing plays, and the toast shows, not `Error starting playlist. Check logs.`
+19. Send two remote-control runs:
+    ```bash
+    curl -s -w ' [%{http_code}]\n' -H "x-token: $KEY" "$API/remotecontrol?id=s1797262RCb"
+    curl -s -w ' [%{http_code}]\n' -H "x-token: $KEY" "$API/remotecontrol?id=p1790643LLb"
+    ```
+    **Pass:** both print the 409 body naming Ashoka.
+20. Open `/mobile` in a window under 768 px with DevTools open, apart from the desktop tabs (a wider one redirects). Press **Servo Test**, then **Seq Test**. Each press first shows the remote's own `Sent: <name>` toast, which only means it was pressed.
+21. **Pass:** `GET /api/scripts/run` and `GET /api/playlists/run` answer **409** and nothing plays. Each press shows the toast for about 3 s (not 10 s), not `Couldn't send "<name>" — check the connection.`
+22. On the Modules page, open servo test on a core Maestro channel (RC Core Maestro).
+23. **Pass:** **Enable**, the slider and the number box are disabled. Under the slider, in a box the colour of the warning toasts: `Ashoka: firmware 1.2.2 is older than 1.3.0, update its firmware first`, whole, readable, and inside the dialog. In DevTools' Accessibility pane, **Enable**'s description is the same text.
+24. Open servo test on a body channel, click **Enable**, and move the slider.
+25. **Pass:** it moves, and no firmware notice shows.
+26. On `/mobile`, hold **Stop All** (about 600 ms).
+27. **Pass:** `POST /api/panicStop` answers `200`, and the master's console shows the stop sent to both controllers.
+28. Hold **Clear Panic**, so the panic state doesn't block case 16.
+29. **Fail:** any answer other than `409` in steps 6, 11, 14, 18, 19 and 21; a padawan `Setting servo … to 500` line; or a generic error toast in place of the warning. Other requests on those pages (the scripter's Save, loading `/mobile`) answer `200` as usual.
 
 ### 16. A missed poll keeps the refusal; an offline board isn't refused
 
-1. With core still on 1.2.2, put the Modules page and the Scripts page (on `RC ch1 single move`) side by side. Unplug the padawan. Core turns DOWN (grey) about 6 s after its last poll answer, when the master's POLL_NAK arrives, and its version goes stale 4 s after that. Click **Run** within about 3 s of core turning grey. **Pass:** `409`: the POLL_NAK didn't forget a version below the minimum; the toast still names Ashoka. Servo test on a core channel is enabled again while core is grey, and the server drops its moves until the version goes stale: expected, not a fail. A `200` more than about 4 s after the grey is expected, not a fail; retry the unplug if you were late. Without a second window, a loop shows the switch instead (`KEY` and `API` as in case 15):
+Core turns DOWN (grey) about 6 s after its last poll answer, when the master's POLL_NAK arrives, and its version goes stale 4 s after that. While core is grey, servo test on a core channel is enabled again, and the server drops its moves until the version goes stale: expected, not a fail.
+
+1. With core still on 1.2.2, put the Modules page and the Scripts page (on `RC ch1 single move`) side by side.
+2. Start this loop (`KEY` and `API` as in case 15). It prints each answer until the first `200`:
    ```bash
    while :; do c=$(curl -s -o /dev/null -w '%{http_code}' -H "x-token: $KEY" "$API/remotecontrol?id=s1797263C1M"); echo "$(date +%T) $c"; [ "$c" = 200 ] && break; sleep 0.5; done
    ```
-   Start it before the unplug. **Pass:** it prints `409` until about 4 s after core turns grey, then one `200` (which runs the script once), and stops.
-2. Wait at least 10 s more, and **Run** it again. **Pass:** `200`, and body's channel moves.
-3. Plug the padawan back in, and wait for its red warning (its first poll, a few seconds). **Run** again. **Pass:** `409`, as in case 15.
+3. Unplug the padawan. Within about 3 s of core turning grey, click **Run**.
+4. **Pass:** `409`, and the toast still names Ashoka: the POLL_NAK didn't forget a version below the minimum. A `200` more than about 4 s after the grey is expected, not a fail; retry the unplug if you were late.
+5. **Pass (logs):** the loop prints `409` until about 4 s after core turns grey, then one `200` (which runs the script once), and stops.
+6. Wait at least 10 s more, and **Run** it again.
+7. **Pass:** `200`, and body's channel moves.
+8. Plug the padawan back in, and wait for its red warning (its first poll, a few seconds). **Run** again.
+9. **Pass:** `409`, as in case 15.
 
 ### 17. Recovery after updating the board
 
-1. Flash the padawan back to the release under test (1.3.0 or the RC) and wait for core's green check. Leave the server running, and don't sync: the config 1.3.0 reads is still on the board.
-2. Repeat case 15 steps 2 and 4–7, skipping step 4's second-tab bullet (that modal closed in case 15). **Pass:**
-   - each HTTP request answers `200`;
-   - **Test** beside **Save** shows `Body: Success` and `Core: Success`, and **Run** enables; click **Run**: its `GET /api/scripts/run` answers `200`, and the modal closes;
-   - `RC ch1 single move` and `Seq AB` play on body, and the remote-control run of `RC reg spans core` plays on the padawan;
-   - the channel Test's `200` reaches the padawan as a `RUN_COMMAND`; core's channel moves only once the `PLAN.md` Backlog item "The scripter's channel Test never moves a Maestro channel" is fixed;
-   - servo test on core has **Enable** enabled, with no firmware line, and moves core's servo;
-   - each page shows its usual success toast, and no warning toast.
-3. **Fail:** any `409`, which would mean the server kept the old version.
+1. Flash the padawan back to the release under test (1.3.0 or the RC), and wait for core's green check. Leave the server running, and don't sync: the config 1.3.0 reads is still on the board.
+2. Repeat case 15's steps 5, 10, 15, 17, 19, 20 and 22.
+3. **Pass:** each HTTP request answers `200`, and each page shows its usual success toast and no warning toast.
+4. **Pass:** `RC ch1 single move` and `Seq AB` play on body, and the remote-control run of `RC reg spans core` plays on the padawan.
+5. **Pass:** the Script Test modal (step 15) shows `Body: Success` and `Core: Success`, and **Run** enables.
+6. Click that modal's **Run**.
+7. **Pass:** `GET /api/scripts/run` answers `200`, and the modal closes.
+8. **Pass (logs):** the channel Test's `200` reaches the padawan as a `RUN_COMMAND`. Core's channel moves only once the `PLAN.md` Backlog item "The scripter's channel Test never moves a Maestro channel" is fixed.
+9. **Pass:** servo test on core has **Enable** enabled, shows no firmware notice, and moves core's servo.
+10. **Fail:** any `409`, which would mean the server kept the old version.
 
 Restore: turn **Allow downgrades** off.
 
