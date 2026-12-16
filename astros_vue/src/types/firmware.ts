@@ -75,7 +75,11 @@ export interface FirmwareControllerView {
   label: string;
   /** Single-letter badge glyph: 'B', 'C', 'D'. */
   glyph: string;
-  /** Semver tag currently running on the controller, e.g. 'v1.4.0'. */
+  /**
+   * The version the board reports, without a `v` (e.g. '1.4.0'), or '—' when
+   * unknown. '—' never parses, so `compareTags` returns NaN for it. Compare
+   * with `isSameVersion` or `compareTags`, never `===`: release tags carry a `v`.
+   */
   current: string;
   status: ControllerOnlineStatus;
   isMaster: boolean;
@@ -117,9 +121,13 @@ export type FirmwareStageLabelKey = `firmware_view.stages.${FirmwareStage}.label
 
 /**
  * Unified mirror of every server-emitted error code that lands on a
- * flash-error envelope (HTTP body or WS `flashJobFailed`). Server side,
- * the codes originate in three distinct authoring surfaces — keep both
- * sides updated together when adding to any of them:
+ * flash-error envelope (HTTP body, WS `flashJobFailed`, or a FAILED
+ * row's `error` when `flashJobDone` ends the job). On the FAILED-row
+ * path only the codes the orchestrator writes itself count
+ * (`FAILED_ROW_REASONS`); every other row error is a firmware name and
+ * passes through raw. Server side, the codes
+ * originate in four authoring surfaces — keep both sides updated
+ * together when adding to any of them:
  *
  *   1. `FlashOrchestratorErrorReason`
  *      (`astros_api/src/firmware/flash_orchestrator.ts`) — pre-streamer
@@ -141,15 +149,23 @@ export type FirmwareStageLabelKey = `firmware_view.stages.${FirmwareStage}.label
  *      `payload_too_large` emitted by `firmwareUploadLimitHandler`
  *      inside express-fileupload's `limitHandler`. Independent of the
  *      orchestrator union.
+ *   4. The per-controller `Failed` error the orchestrator writes itself:
+ *      `completePendingResolution`'s `'post_reboot_timeout'`
+ *      (`flash_orchestrator.ts`), a bare literal in none of the unions
+ *      above.
  *
- * Plus two client-side reasons the server never emits: `network_error`
- * (transport-layer failures) and `internal_server_error` (catch-all
- * fallback when the wire reason doesn't appear in this tuple).
+ * Plus `network_error`, which only the client sets (transport-layer
+ * failures), and `internal_server_error`: the server's generic 500 body,
+ * and the client's catch-all when a wire reason isn't in this tuple.
  *
- * The HTTP envelope and the WS `flashJobFailed` event share this
- * surface — the same reason lands on either path and the operator sees
- * the same `firmware_view.flash_errors.*` copy regardless of which one
- * fired.
+ * The three paths share this reason vocabulary, and each reason has one
+ * `firmware_view.flash_errors.*` copy. The panel's select-phase banner
+ * shows that copy (`job_already_running` with a `currentJobId` uses the
+ * `job_already_running_with_id` variant), never the detail. The page's
+ * error region shows the copy only when the
+ * envelope has no `detail`; otherwise it shows the detail (the server's
+ * detail, or a raw FAILED-row error such as `ESP_FAIL` under
+ * `internal_server_error`).
  *
  * The tuple is the single source of truth: the `FlashErrorReason` union
  * is derived from it, and `KNOWN_FLASH_ERROR_REASONS` is the
@@ -157,7 +173,7 @@ export type FirmwareStageLabelKey = `firmware_view.stages.${FirmwareStage}.label
  * this one list. A locale-coverage test pins that every reason has a
  * matching `firmware_view.flash_errors.<reason>` key. Drift between the
  * server surfaces and this tuple is NOT compile-time enforced today
- * (see `.docs/plans/20260518-0926-firmware-type-design-orphaned-followups.md`
+ * (see `.docs/completed_plans/2026/05/18/20260518-0926-firmware-type-design-orphaned-followups.md`
  * Type I6 for the planned tether).
  */
 export const FLASH_ERROR_REASONS = [
@@ -181,9 +197,12 @@ export const FLASH_ERROR_REASONS = [
   'protocol_violation',
   'streamer_unknown_error',
   // Phase C: server-emitted when a Finalizing row's 90s safety timer
-  // fires before the master's post-reboot heartbeat arrives. The
-  // operator's per-row error renders the firmware_view.flash_errors.
-  // post_reboot_timeout copy.
+  // fires before the master's post-reboot heartbeat arrives. It arrives
+  // on the master's FAILED row, before flashJobDone; applyJobDone puts
+  // it in flashError (replacing an earlier mid-job warning), and the
+  // page's error region renders the
+  // firmware_view.flash_errors.post_reboot_timeout copy (the row's pill
+  // says only "Failed"). The one entry in FAILED_ROW_REASONS.
   'post_reboot_timeout',
   // Server deploy-phase inactivity watchdog: no deploy events (FW_PROGRESS /
   // FW_DEPLOY_DONE) from the master for the configured window (default 90s)
@@ -220,9 +239,31 @@ export const KNOWN_FLASH_ERROR_REASONS: ReadonlySet<FlashErrorReason> = new Set(
   FLASH_ERROR_REASONS,
 );
 
+/**
+ * The reasons the orchestrator itself writes onto a FAILED row before
+ * `flashJobDone` (today only `post_reboot_timeout`). `applyJobDone`'s
+ * scan gives only these their copy. Every other FAILED-row error comes
+ * from the firmware: `ESP_FAIL`, or a padawan's `hash_mismatch` /
+ * `begin_rejected`, which share a streamer code's name but not its
+ * meaning (their copy is about the master's serial transfer), so the
+ * scan shows them raw instead.
+ */
+export const FAILED_ROW_REASONS: ReadonlySet<FlashErrorReason> = new Set<FlashErrorReason>([
+  'post_reboot_timeout',
+]);
+
 export interface FlashErrorEnvelope {
   reason: FlashErrorReason;
+  /**
+   * Shown as is, not localized, by FirmwareView's error region in place
+   * of the reason's copy; the panel's select-phase banner ignores it.
+   * Either prose (the server's detail, a client breadcrumb) or, under
+   * `internal_server_error` from `applyJobDone`'s scan, a raw controller
+   * error name such as `ESP_FAIL`. Omit it rather than pass a blank
+   * string: the region would show an empty message.
+   */
   detail?: string;
+  /** Read only together with `job_already_running`. */
   currentJobId?: string;
 }
 

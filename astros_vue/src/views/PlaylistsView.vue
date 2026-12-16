@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useToast } from '@/composables/useToast';
+import { useFirmwareRefusal } from '@/composables/useFirmwareRefusal';
 import { usePlaylistsStore } from '@/stores/playlists';
 import { ref, onMounted, computed } from 'vue';
 import { useRouter } from 'vue-router';
@@ -11,6 +12,7 @@ import AstrosWriteButton from '@/components/common/AstrosWriteButton.vue';
 const router = useRouter();
 const { t } = useI18n();
 const { success, error } = useToast();
+const warnFirmwareRefusal = useFirmwareRefusal();
 
 const playlistStore = usePlaylistsStore();
 
@@ -69,6 +71,9 @@ const runPlaylist = async (id: string) => {
   const result = await playlistStore.runPlaylist(id);
   if (result.success) {
     success(t('playlists_view.run_success'));
+  } else if (result.refused) {
+    // a controller below the firmware minimum: nothing ran (T-040)
+    warnFirmwareRefusal(result.refused);
   } else {
     error(t('playlists_view.run_error'));
   }

@@ -9,10 +9,12 @@ import { useI18n } from 'vue-i18n';
 import AstrosWriteButton from '@/components/common/AstrosWriteButton.vue';
 import { useSkippedSpansWarning } from '@/composables/useSkippedSpansWarning';
 import { useUploadRefusal } from '@/composables/useUploadRefusal';
+import { useFirmwareRefusal } from '@/composables/useFirmwareRefusal';
 
 const { t } = useI18n();
 const warnSkippedSpans = useSkippedSpansWarning();
 const showUploadRefusal = useUploadRefusal();
+const warnFirmwareRefusal = useFirmwareRefusal();
 
 interface Caption {
   str: string;
@@ -221,8 +223,14 @@ onMounted(async () => {
       warnSkippedSpans(result.skipped);
     } else {
       markUploadFailed(bodyAssigned, coreAssigned, domeAssigned);
-      // a refusal says why (T-026); any other failure has only the captions
-      showUploadRefusal(result.problems);
+      // A refusal says why: a controller below the firmware minimum (T-040)
+      // or a script the server can't convert (T-026). Any other failure has
+      // only the captions.
+      if (result.refused) {
+        warnFirmwareRefusal(result.refused);
+      } else {
+        showUploadRefusal(result.problems);
+      }
     }
   } else {
     markUploadFailed(bodyAssigned, coreAssigned, domeAssigned);
@@ -231,7 +239,12 @@ onMounted(async () => {
 
 const runClicked = async () => {
   console.log(`Running script: ${props.scriptId}`);
-  await scriptStore.runScript(props.scriptId!);
+  const result = await scriptStore.runScript(props.scriptId!);
+  // A controller below the firmware minimum (T-040): say which. Any other
+  // failure shows nothing here.
+  if (!result.success && result.refused) {
+    warnFirmwareRefusal(result.refused);
+  }
   closeModal();
 };
 

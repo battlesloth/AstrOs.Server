@@ -1,6 +1,6 @@
 # QA — Firmware OTA Phase C (server-side)
 
-Manual bench plan for the Finalizing state, 90 s `finalizeTimer`, and "Finalizing…" UI pill introduced by Phase C server-side work. Mirrors the firmware-side C.1–C.3 test scenarios from the server viewpoint and adds server-specific cases (cancel during Finalizing, late-join mid-Finalizing, test-override observable in < 1 s). Run end-to-end against the bench rig before opening the Phase C server PR against `develop`.
+Manual bench plan for the Finalizing state and 90 s `finalizeTimer` introduced by Phase C server-side work (its "Finalizing…" UI pill is not reachable today: see the note before S1). Mirrors the firmware-side C.1–C.3 test scenarios from the server viewpoint and adds server-specific cases (cancel during Finalizing, late-join mid-Finalizing, test-override observable in < 1 s). Run end-to-end against the bench rig before opening the Phase C server PR against `develop`.
 
 ## Preconditions
 
@@ -14,12 +14,18 @@ Manual bench plan for the Finalizing state, 90 s `finalizeTimer`, and "Finalizin
   ```bash
   TOKEN=$(curl -s -X POST http://localhost:3000/api/login \
     -H 'Content-Type: application/json' \
-    -d '{"username":"<op>","password":"<pw>"}' | jq -r .token)
+    -d '{"username":"admin","password":"<pw>"}' | jq -r .token)
   ```
 - WebSocket inspector connected to `ws://localhost:5000`. Browser devtools console works (`new WebSocket('ws://localhost:5000')`, attach `onmessage` printing `JSON.parse(e.data)`), or use `wscat`.
 - Devtools Network and Console tabs open for HTTP + WS observation.
 
 ## Test cases
+
+> **What the page shows during Finalizing (RC.1 bench, 2026-12-14).** The server sends no live frame when the master enters Finalizing (`flash_orchestrator.ts`, by design). The operator's tab shows the master row as "Updating" with the **Reboot** stage for the whole window, and the "Finalizing…" pill never appears (regression issue 38; Jeff, 2026-12-14: Backlog). To see when the window starts:
+> - `GET /api/firmware/flash` returns the job with the master's `stage: "FINALIZING"`.
+> - The API log says `flash orchestrator: controllerId=00:00:00:00:00:00 entered Finalizing for job=…; awaiting post-reboot heartbeat`.
+>
+> **Debug builds (S2, S3).** Build them from the release tag with one throwaway commit (never pushed). `scripts/version_gen.py` then stamps `<VERSION>-dev.1`, which differs from the release. S3 needs that difference: with the release's own version, the rolled-back master's heartbeat would match and the job would end Done. Flash them with the Upload source, or over USB where a step says so.
 
 ### S1 — Master self-flash happy path (mirrors firmware C.1)
 
@@ -29,75 +35,81 @@ Manual bench plan for the Finalizing state, 90 s `finalizeTimer`, and "Finalizin
 3. Pick a firmware source (GitHub release or uploaded binary).
 4. Click "Flash firmware", confirm in the modal.
 5. Observe the padawan row: `Queued → UploadingToMaster → Sending → Verifying → Flashing → Rebooting → VersionConfirmed`.
-6. When the master emits DEPLOY_DONE (all padawan rows are terminal), observe the master row.
-7. After the master's post-reboot POLL_ACK arrives (typically 10–30 s after DEPLOY_DONE), observe both tabs.
-8. Confirm the job-wide affordance fires.
+6. When the master emits DEPLOY_DONE (all padawan rows are terminal), observe the master row, and poll `GET /api/firmware/flash`.
+7. After the master's post-reboot POLL_ACK arrives, observe the page.
 
 **Expected:**
-- Step 5: Padawan row pill cycles through stages and lands on green "Done". The master row shows "Queued" throughout the padawan flash.
-- Step 6: Master row pill shows **"Finalizing…"** (indigo pill). NO job-complete banner or modal fires yet. The job is held open — `flashJobDone` has NOT been emitted.
-- Step 7: Master row pill flips to green "Done". The job-wide "flash complete" affordance fires (banner, result bar, etc.). `lockStateChanged { locked: false }` arrives on WS.
-- Step 8: `GET /api/firmware/flash` returns `null`. Subsequent POST flash returns 200 (lock cleanly released).
-- Total elapsed: roughly 30 s for padawan flash + 10–30 s for the Finalizing window, depending on master reboot speed.
+- Step 5: The padawan row's stages run Download → Transfer → Verify → Flash → Reboot and it lands on green "Done". The master row shows "Updating" with the Download, then Transfer, stage while the padawan flashes (the master holds the file).
+- Step 6: The master row shows "Updating" with the Reboot stage. `GET /api/firmware/flash` shows the master `FINALIZING`. No job-complete banner yet: `flashJobDone` has NOT been emitted.
+- Step 7: The master row flips to green "Done" (`flashControllerResult` VERSION_CONFIRMED with `finalVersion`), then `flashJobDone` and `lockStateChanged { locked: false }` arrive. The result bar reads all updated.
+- `GET /api/firmware/flash` returns `null`; a new POST flash is accepted.
+- Timing on the bench (metro_s3, 1.29 MB image): about 2.5 min to send the file to the master, 3.5 more min to the padawan, and a Finalizing window of about 4 s.
 
 ### S2 — Master self-flash failure (mirrors firmware C.2)
 
 **Steps:**
-1. Use a debug firmware build that forces the master flash to fail (e.g., `ESP_FAIL` return from `esp_ota_end()` — per firmware C.2 debug instructions).
-2. Deploy spare master + one padawan.
-3. Observe the master row after DEPLOY_DONE arrives.
+1. Build a debug master that forces its self-flash to fail: in `lib/OtaWriter/src/OtaWriter.cpp`, `handleLocalFlashReq`, set `err = ESP_FAIL;` right after `err = esp_ota_end(otaHandle_);`. (`handleEnd` is the padawan wire path; editing it leaves the master's self-flash working.)
+2. USB-flash it onto the spare master and check the master reports `<VERSION>-dev.1`.
+3. Deploy any valid image to the spare master (a padawan may ride along).
+4. Observe the master row after DEPLOY_DONE arrives.
+5. Put the master back on the release over USB.
 
 **Expected:**
-- Master row pill renders immediately as **red "Failed"** with the reason from the DEPLOY_DONE payload (e.g., "ESP_FAIL").
-- NO "Finalizing…" pill — a failed DEPLOY_DONE outcome skips the resolution window entirely.
-- The job-wide failure banner shows the reason and marks the job terminal.
-- `lockStateChanged { locked: false }` arrives within the existing 15 s rebootTimer window (unchanged behavior from Phase B).
+- The master console logs `handleLocalFlashReq: esp_ota_end failed: ESP_FAIL`, and the server sends `flashControllerResult` FAILED `error: "ESP_FAIL"` at DEPLOY_DONE, then `flashJobDone`.
+- The master row's pill turns **red "Failed"** at once. The pill shows only "Failed", not the reason.
+- NO Finalizing: `GET /api/firmware/flash` never shows `FINALIZING`. The result bar reads "⚠ Body failed during Flash".
+- The page's error region (red, above the topology and the controllers panel) reads "Flash failed: ESP_FAIL", with a Dismiss button. `ESP_FAIL` has no copy of its own, so the region shows it raw.
+- `lockStateChanged { locked: false }` arrives 15 s after `flashJobDone` (the rebootTimer window, unchanged from Phase B).
 - `GET /api/firmware/flash` returns `null` after lock release.
 
 ### S3 — Post-reboot timeout (mirrors firmware C.3 with auto-rollback)
 
 **Steps:**
-1. Use a debug firmware build that crashes immediately on boot (e.g., `abort()` at the top of `app_main` — per firmware C.3 debug instructions). The ESP-IDF rollback mechanism will revert to the old image.
-2. Deploy spare master only.
+1. Build a debug image that crashes immediately on boot: `abort();` as the first line of `app_main` in `src/main.cpp`. Its version must differ from the master's (the `-dev.1` stamp does).
+2. Deploy it to the spare master only (Upload source).
 3. Observe the master row after DEPLOY_DONE arrives with `master=PENDING`.
-4. Watch for POLL_ACK heartbeats from the master as it rolls back and boots into the old image.
+4. Watch the master console and the API log as the master crashes and rolls back.
 5. Wait out the full 90 s finalizeTimer window without taking any action.
 
 **Expected:**
-- Step 3: Master row pill shows "Finalizing…" (indigo).
-- Step 4: Old-version POLL_ACKs arrive. `decidePostDeployHeartbeat` returns `version_mismatch` (silent server-side log); the Finalizing row remains unchanged — version-mismatch heartbeats do not resolve the window.
-- Step 5: At ~90 s after DEPLOY_DONE arrival, the finalizeTimer fires. Master row pill flips to **red "Failed"** with error `post_reboot_timeout`. Operator banner reads: "Master controller did not report a matching firmware version within 90 seconds. The flash may have failed; verify the controller and retry."
-- `lockStateChanged { locked: false }` arrives. Master is still functional on the old image.
+- Step 3: The master row shows "Updating" with the Reboot stage (see the note above); `GET /api/firmware/flash` shows `FINALIZING`.
+- Step 4: The console shows the crash image's `abort() was called`, then the bootloader loading the other OTA slot (`Loaded app from partition at offset …`) on the old version, and `Master OTA rollback cancelled — running image is now valid`. The API logs `flash heartbeat: master POLL_ACK firmwareVersion=<old> does not match expected <new> … ignoring` every ~4 s; mismatched heartbeats don't resolve the window.
+- Step 5: At 90 s after the master entered Finalizing, the API logs `finalizeTimer expired after 90000ms`, and the server sends `flashControllerResult` FAILED `error: "post_reboot_timeout"`, then `flashJobDone`. The master row's pill flips to **red "Failed"** (the pill shows only "Failed"), and the result bar reads "⚠ Body failed during Reboot". The page's error region (red, above the topology and the controllers panel) reads "Flash failed: Master controller did not report a matching firmware version within 90 seconds. The flash may have failed; verify the controller and retry.", with a Dismiss button.
+- `lockStateChanged { locked: false }` follows at once (the timeout path releases the lock in `completePendingResolution`, with no 15 s rebootTimer). Master is still functional on the old image.
 - `GET /api/firmware/flash` returns `null`.
 
 ### S4 — Cancel during Finalizing
 
+The Firmware page has no Cancel during a flash (`firmware-ota-flash-ui.md` § Known limitations; regression issue 36, Backlog), so this case cancels through the API.
+
 **Steps:**
-1. Deploy spare master + one padawan as in S1.
-2. Once the master row enters Finalizing (pill shows "Finalizing…"), click "Cancel" before the master's post-reboot heartbeat arrives.
-
-   > **Timing note:** The Finalizing window is normally 10–30 s (master reboot speed). To reliably hit it, either (a) hold the spare master in reset after DEPLOY_DONE by pulling the reset line / grounding EN for the duration of the test, or (b) use a server dev build that sets `finalizeTimeoutMs` to a longer value (e.g., 120 000 ms) so there is more time to click Cancel.
-
+1. Deploy the S3 crash-on-boot image to the spare master. Its Finalizing window lasts the full 90 s, so there is time to cancel.
+2. Once `GET /api/firmware/flash` shows the master `FINALIZING`, cancel:
+   ```bash
+   curl -X DELETE http://localhost:3000/api/firmware/flash \
+     -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+     -d '{"reason":"qa-cancel"}'
+   ```
+   Without a body the reason is `http`.
 3. After cancelling, wait past the original 90 s timeout window and observe the UI and server logs.
 
 **Expected:**
-- Cancel fires. Master row pill flips to red "Failed" with the abort reason shown.
-- `flashJobFailed { abortReason }` arrives on WS. Lock released.
-- The finalizeTimer is disposed and does **not** fire later — after waiting past the timeout window, confirm no further `flashControllerResult`, `flashJobFailed`, or `lockStateChanged` events appear in the WS inspector or server logs.
-- `GET /api/firmware/flash` returns `null` immediately after cancel.
+- The DELETE answers 200 `{ jobId, cancelled: true }`, and `GET /api/firmware/flash` returns `null` right after it.
+- The master row flips to red "Failed" (`flashControllerResult` FAILED `error: "aborted: qa-cancel"`), and `flashJobFailed { reason: "aborted", abortReason: "qa-cancel" }` arrives. The page's error region shows the abort reason. Lock released.
+- The finalizeTimer is disposed and does **not** fire later. After waiting past the timeout window, there is no further `flashControllerResult`, `flashJobFailed` or `lockStateChanged` for the job, and no `finalizeTimer expired` line in the API log.
 
-### S5 — Late-join WebSocket connect mid-Finalizing
+### S5 — Second tab during Finalizing
 
 **Steps:**
-1. Deploy spare master + one padawan as in S1.
-2. Once the master row enters Finalizing (pill shows "Finalizing…"), open a **second browser tab** (or incognito window) and navigate to the same `/firmware` URL, logging in if prompted.
+1. Deploy to the spare master (S1's flow, or S3's image for a 90 s window).
+2. Once `GET /api/firmware/flash` shows the master `FINALIZING`, open a **second browser tab** (or incognito window) on `/firmware`, logging in if prompted.
 3. Observe the second tab's initial render.
-4. Wait for the master's post-reboot heartbeat to arrive.
+4. Wait for the job to end.
 
 **Expected:**
-- Step 3: The second tab immediately renders the FlashJobState snapshot with the master row showing "Finalizing…" — proving `decideLateJoinSnapshot` returns the in-flight snapshot correctly. The padawan row shows its terminal state (green "Done").
-- Step 4: When the master's heartbeat arrives, **both tabs** update the master row to green "Done" simultaneously. The `flashControllerResult` WS event broadcasts to all connected clients.
-- No stale-snapshot artifacts (second tab must not show all controllers as "Queued").
+- Step 3: The second tab shows the lock-conflict notice ("Firmware update in progress / Another operator started a firmware update at {since}") and no controller rows, as `firmware-ota-flash-ui.md` case 5 designs. A tab opened by the same user gets the same notice (§ Known limitations: `ownJobId` isn't persisted). The in-flight snapshot is in `GET /api/firmware/flash` and the late-join `flashJobStarted` frame, not on screen.
+- Step 4: When the job ends, the second tab's notice clears and both tabs show the same terminal state for the master (green "Done" for S1; red "Failed" for S3, with the page's error region showing the `post_reboot_timeout` message above the panel). The `flashControllerResult` broadcast reaches every client.
+- No stale-snapshot artifacts (the second tab must not show all controllers as "Queued").
 
 ### S6 — Test override observable in < 1 s
 

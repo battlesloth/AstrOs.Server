@@ -66,8 +66,8 @@ that its table fits at any desktop width (no horizontal scrollbar in case
 10. **Narrow window.** Load the page in a window about 800 px wide, with
     enough scripts to run past the bottom of the window. The table needs
     about 930 px (890 px plus padding), more with a long list's scrollbar.
-    A window under 768 px gets the mobile view when the page loads or you
-    navigate to it; resizing an open page below 768 px does not switch it.
+    Since T-045 no width switches to the mobile view: under 768 px the page
+    stays, and the navbar adds a Mobile view button.
     Expected: the horizontal scrollbar is at the bottom edge of the window
     without scrolling down first, and the vertical scrollbar at its right
     edge. Scrolling sideways moves only the table, and the window itself
@@ -112,31 +112,41 @@ that need repair (T-037)'s preconditions, below.
 built API against it: `cd astros_api && npm run build &&
 DATABASE_PATH=<the copy's directory> npm run start` (`start:tsx` can't load the
 serial worker, and without the override the API reads another database, so
-every `sqlite3` step does nothing). Use the `T-008 QA` script of
-`random-span-events.md` case 8: its `QA gpio` point at 1.0 s on core and a
-Maestro servo channel on body. In the scripter, add a Maestro point at 15.0 s
-on that channel and save: after the Maestro span's 14.0 s end, since an event
-may not sit inside a span. Upload it once and **Run** it
+every `sqlite3` step does nothing). Use a script with a GPIO **point** event
+(not a span) on core and a Maestro servo **point** event on body: the kinds the
+converter refuses when the point's channel is disabled
+(`SCRIPT_CHANNEL_UNAVAILABLE`) or its position isn't a number
+(`SCRIPT_EVENT_INVALID`). An event may not sit inside a span on its lane.
+`random-span-events.md` case 8's `T-008 QA` fits once you add a Maestro point
+at 15.0 s on its Maestro channel and save (after the Maestro span's 14.0 s
+end); any script with both kinds of point and no repair badge works
+(regression 1.3.0-RC.1: a regression database need not hold `T-008 QA`).
+Below, `QA gpio` stands for the GPIO point's channel name (Modules page), and
+N for the number of point events the script has on that channel: each one
+counts in the channel toast, spans don't. N is 1 for `T-008 QA`:
+`sqlite3 $DB "SELECT count(*) FROM script_events e JOIN script_channels c ON c.id = e.script_channel_id JOIN gpio_channels g ON g.id = c.module_channel_id WHERE e.script_id = '<script id>' AND g.name = 'QA gpio' AND e.end_time IS NULL"`.
+Upload it once and **Run** it
 from its row, and note how it plays. On the master's ESP console, the upload
 logged `Saved /sdcard/scripts/<script id>`. Note the Maestro point's id and
-position:
+position (any one, if the query lists several):
 `sqlite3 $DB "SELECT id, json_extract(data, '$.position') FROM script_events WHERE script_id = '<script id>' AND module_sub_type = 104 AND end_time IS NULL"`.
 
 16. **A disabled channel refuses the upload.** Disable the GPIO point's channel:
     `sqlite3 $DB "UPDATE gpio_channels SET enabled = 0 WHERE name = 'QA gpio'"`.
     Upload the script from its row. Expected:
-    - one red toast for 10 s: "Script not uploaded: 1 event(s) use a channel
-      that is disabled or can't be found. Check the Modules page";
+    - one red toast for 10 s: "Script not uploaded: N event(s) use a channel
+      that is disabled or can't be found. Check the Modules page" (N from the
+      preconditions);
     - no green "Script upload started!", no "Error requesting upload", and the
       row's status badges don't change;
-    - in the Network tab, `422` with `"message":"script_not_converted"` and one
-      `SCRIPT_CHANNEL_UNAVAILABLE` problem naming the point's `eventId`, and no
-      `skipped`;
-    - in the API log, the converter's `can't convert event … GPIO channel 0 (…)
-      is disabled` warn and its `can't be fully converted (1 problem(s))`
-      line. The GPIO span on the same channel also logs its `skipping random
-      span qa-t008-gpio-span …` warn; the refused reply still has no
-      `skipped`;
+    - in the Network tab, `422` with `"message":"script_not_converted"` and N
+      `SCRIPT_CHANNEL_UNAVAILABLE` problems, each naming one point's `eventId`,
+      and no `skipped`;
+    - in the API log, the converter's `can't convert event … GPIO channel <n> (…)
+      is disabled` warn for each point and its `can't be fully converted (N
+      problem(s))` line. A GPIO span on the same channel (`T-008 QA` has
+      `qa-t008-gpio-span`) also logs its `skipping random span <span id> …`
+      warn; the refused reply still has no `skipped`;
     - no new `Saved /sdcard/scripts/<script id>` on any ESP console: nothing
       was sent. (The API log can't show this: the `DEPLOY_SCRIPT` payload is
       logged at debug, which never reaches the log.)
@@ -154,8 +164,8 @@ position:
     problem in the reply. The log warn says `position null is not a number`.
     Before T-026 the point was sent as a no-op and the rest played.
 18. **Both groups.** Disable `QA gpio` again, keeping the cleared position, and
-    upload. Expected: two red toasts, the channel one and the event one, each
-    counting 1.
+    upload. Expected: two red toasts, the channel one counting N and the event
+    one counting 1.
 19. **Restored.** Re-enable `QA gpio`, then set the position back:
     `sqlite3 $DB "UPDATE gpio_channels SET enabled = 1 WHERE name = 'QA gpio'; UPDATE script_events SET data = json_set(data, '$.position', <noted position>) WHERE id = '<Maestro point id>'"`.
     Upload. Expected: the green toast and the usual `200` with `skipped`, and

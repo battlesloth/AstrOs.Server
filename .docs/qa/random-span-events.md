@@ -15,6 +15,7 @@ The plan grows with the project. T-007 added the data model, so this file starts
   sqlite3 $DB "SELECT id, name, duration_ds FROM scripts ORDER BY id" > /tmp/astros-span-durations-before.txt
   sqlite3 $DB "SELECT id, time, data FROM script_events ORDER BY id" > /tmp/astros-span-events-before.txt
   ```
+- Cases 55–57 use their own m010 fixture (Speed range, Database), which the `cp` above doesn't touch.
 - Start the API from this build against the copy (`DATABASE_PATH` is the directory, not the file):
   ```bash
   cd astros_api
@@ -30,7 +31,7 @@ The plan grows with the project. T-007 added the data model, so this file starts
 ### 1. The upgrade applies migration 9 after a backup
 
 1. Start the API as above and watch its log.
-2. **Pass:** `Created pre-migration backup at /tmp/astros-span-upgrade/database.sqlite3.backup-8_fix_script_duration_units`, then `migration "9_add_script_event_end_time" was executed successfully` (on a build with T-013, `migration "m010_add_maestro_release_ms" was executed successfully` follows it, and on one with T-032, `migration "m011_random_span_speed_range" was executed successfully`). There is no read-only banner in the UI.
+2. **Pass:** `Created pre-migration backup at /tmp/astros-span-upgrade/database.sqlite3.backup-8_fix_script_duration_units`, then `migration "9_add_script_event_end_time" was executed successfully` (on a build with T-013, `migration "m010_add_maestro_release_ms" was executed successfully` follows it, on one with T-032, `migration "m011_random_span_speed_range" was executed successfully`, and on one with T-033, `migration "m012_script_channel_labels" was executed successfully`). There is no read-only banner in the UI.
 3. **Pass:** `sqlite3 $DB "SELECT count(*) FROM script_events WHERE end_time IS NOT NULL"` prints `0`.
 4. **Fail:** `Migration failed`, any read-only reason code, or a non-zero count.
 
@@ -40,7 +41,7 @@ The plan grows with the project. T-007 added the data model, so this file starts
 2. `sqlite3 $DB "SELECT id, time, data FROM script_events ORDER BY id" | diff /tmp/astros-span-events-before.txt -`
 3. **Pass:** both diffs are empty.
 4. Open the Scripts page, then open three scripts in the scripter, including the longest one.
-5. **Pass:** each loads with all its channels and events, at the times recorded in `/tmp/astros-span-events-before.txt` (stored in deciseconds), and the script list shows the durations in `/tmp/astros-span-durations-before.txt`.
+5. **Pass:** each loads with all its channels and events, at the times recorded in `/tmp/astros-span-events-before.txt` (stored in deciseconds). The Scripts list has no duration column, so step 1's diff is the duration check (regression 1.3.0-RC.1).
 6. **Fail:** a script fails to load, an event is missing or moved, or a duration changes.
 
 ### 3. Saving an existing script writes point events
@@ -74,7 +75,7 @@ A server built before T-007 does not know migration 9. Builds from T-006 on refu
    DATABASE_PATH=/tmp/astros-span-upgrade npm run start:tsx
    ```
    Keep the Vue dev server from this build running.
-3. **Pass:** the log has `Entering read-only mode (DB_NEWER_THAN_SERVER): database has migrations this build does not know: 9_add_script_event_end_time` (`9_add_script_event_end_time, m010_add_maestro_release_ms` when case 1 ran on a build with T-013, and `9_add_script_event_end_time, m010_add_maestro_release_ms, m011_random_span_speed_range` on one with T-032). The open tab switches to the "Incompatible database" notice (as in `system-readonly-mode.md` case 10), and `curl -s -i localhost:3000/api/scripts` returns 503.
+3. **Pass:** the log has `Entering read-only mode (DB_NEWER_THAN_SERVER): database has migrations this build does not know: 9_add_script_event_end_time` (`9_add_script_event_end_time, m010_add_maestro_release_ms` when case 1 ran on a build with T-013, `9_add_script_event_end_time, m010_add_maestro_release_ms, m011_random_span_speed_range` on one with T-032, and `9_add_script_event_end_time, m010_add_maestro_release_ms, m011_random_span_speed_range, m012_script_channel_labels` on one with T-033). The open tab switches to the "Incompatible database" notice (as in `system-readonly-mode.md` case 10), and `curl -s -i localhost:3000/api/scripts` returns 503.
 4. Stop the old API, then run `sha256sum -c /tmp/astros-span-upgrade.sha256` and `ls /tmp/astros-span-upgrade`.
 5. **Pass:** the checksum is `OK`, and the directory holds only `database.sqlite3` and the case 1 `.backup-8_fix_script_duration_units`.
 6. **Fail:** the old build boots normally, migrates or backs up, or the checksum changes.
@@ -175,11 +176,14 @@ Run it as `cd astros_api && npx tsx /tmp/astros-print-conversion.mts $DB <script
 
 ### 10. A Maestro span follows its channel's current servo/digital setting
 
-1. Switch the case 8 Maestro channel to digital on the copy: `sqlite3 $DB "UPDATE maestro_channels SET is_servo = 0 WHERE id = '<Maestro module_channel_id>'"`.
+Since T-037 a lane whose Maestro channel was switched between servo and digital needs repair: switching the case 8 channel to digital makes the printer give `EMPTY MAP` with `SCRIPT_CHANNEL_NEEDS_REPAIR`, and the upload answers `422` (`scripts-page.md` case 22). So this case plants a span whose payload says servo on a lane that is digital, which only a hand edit makes (regression 1.3.0-RC.1).
+
+1. In the scripter, add a body Maestro channel set to digital (`CH 1 Relay` on the QA copy) to `T-008 QA` and save. Note its script channel id, channel number and idx: `sqlite3 $DB "SELECT sc.id, mc.channel_number, u.idx FROM script_channels sc JOIN maestro_channels mc ON mc.id = sc.module_channel_id JOIN maestro_boards b ON b.id = mc.board_id JOIN uart_modules u ON u.id = b.parent_id WHERE sc.script_id = '<script id>' AND mc.is_servo = 0"`. Then plant a span from 4.0 to 8.0 s on it, with a servo payload:
+   `sqlite3 $DB "INSERT INTO script_events (id, script_id, script_channel_id, module_type, module_sub_type, time, end_time, data) VALUES ('qa-t008-digital-span', '<script id>', '<digital script channel id>', 1, 104, 40, 80, '{\"channel\":<channel number>,\"isServo\":true,\"minGapMs\":400,\"maxGapMs\":2000,\"minPos\":20,\"maxPos\":100,\"minMove\":15,\"maxMove\":60,\"minSpeed\":0,\"maxSpeed\":0}')"`
 2. Run the printer.
-3. **Pass:** `body: 6|19000|<idx>|<channel number>|14000|400|2000|0|0|0|0|0|0|0;0|0|0`. The span's payload still says servo, but the channel is digital, so the seven fields after `maxGapMs` are `0` (six before T-032).
-4. Restore it: `sqlite3 $DB "UPDATE maestro_channels SET is_servo = 1 WHERE id = '<Maestro module_channel_id>'"`.
-5. **Fail:** the servo fields are sent for the digital channel.
+3. **Pass:** `body: 6|4000|…;6|15000|<idx>|<channel number>|4000|400|2000|0|0|0|0|0|0|0;0|0|0`. The span's payload says servo, but the channel is digital, so the seven fields after `maxGapMs` are `0` (six before T-032).
+4. Remove the span and the lane, then reload any tab that has `T-008 QA` open: `sqlite3 $DB "DELETE FROM script_events WHERE id = 'qa-t008-digital-span'; DELETE FROM script_channels WHERE id = '<digital script channel id>'"`.
+5. **Fail:** `EMPTY MAP`, or the servo fields are sent for the digital channel.
 
 ## Save validation
 
@@ -188,7 +192,7 @@ T-009: `PUT /api/scripts/` refuses a bad span with `400 {"message": <reason>}` a
 ```bash
 TOKEN=$(curl -s -X POST http://localhost:3000/api/login \
   -H 'Content-Type: application/json' \
-  -d '{"username":"<op>","password":"<pw>"}' | jq -r .token)
+  -d '{"username":"admin","password":"<pw>"}' | jq -r .token)
 ID=<T-008 QA script id>
 get() { curl -s -H "Authorization: Bearer $TOKEN" "localhost:3000/api/scripts/?id=$ID" | jq -S .; }
 put() { curl -s -i -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' --data @"$1" localhost:3000/api/scripts/; }
@@ -215,7 +219,7 @@ get > /tmp/astros-t009-before.json
 ### 13. A GPIO-tagged span on a serial or HCR channel is refused
 
 1. Pick a script with a serial or HCR event: `sqlite3 $DB "SELECT DISTINCT script_id FROM script_events WHERE module_sub_type IN (101, 103) LIMIT 1"`. Set `ID` to it, then `get > /tmp/astros-t009-before-uart.json`.
-2. Tag the first event on its first serial/HCR channel as a GPIO span, and send it:
+2. Tag the first event on its first serial/HCR channel as a GPIO span, and send it. A channel's `events` is an object keyed by event id, not an array, so the filter edits its first entry and leaves it an object, as the API expects (regression 1.3.0-RC.1):
    ```bash
    jq '(.scriptChannels | map(.moduleChannelType == "UartChannel" and (.events | length) > 0) | index(true)) as $i
      | .scriptChannels[$i].events |= (to_entries | .[0].value |= (.moduleType = 3 | .moduleSubType = 301 | .endTime = .time + 3 | .event = {minGapMs: 50, maxGapMs: 400}) | from_entries)' \
@@ -241,7 +245,7 @@ Case 15 uploads to the bench, so run the built API: `cd astros_api && npm run bu
 
 ### 15. An upload that skips spans warns with the count
 
-Continues on case 9's script. Cases 10–14 leave it as case 9 did: `qa-t008-bad-span` still stored (T-009's save checks don't look at gaps), and the case 10 Maestro channel back on servo.
+Continues on case 9's script. Cases 10–14 leave it as case 9 did: `qa-t008-bad-span` still stored (T-009's save checks don't look at gaps), and the case 8 Maestro channel back on servo (case 14 restores it).
 
 1. On the Scripts page, upload `T-008 QA`.
 2. **Pass:**
@@ -428,9 +432,9 @@ T-023: a span draws as a bar from its start to its end, with the random glyph, t
    - below about 64 px the grey line beside the icons hides;
    - both handles and the icons always show. No bar gets narrower than 56 px: once its span is shorter than that, the greyed-out part and the dark line appear, and the end handle stays at the bar's drawn end.
 6. **Pass:** where a short bar now reaches over a later event, an amber stripe marks the overlap, and the point box is on top and opens its own dialog (the default order since T-029; a bar added or edited since the reload would be on top instead). Bars a point box hides:
-   - Case 19's 0.3 s GPIO span at 40 s lies mostly under its point at 40.3 s, but its end handle shows past the point box: about 8 px at the closest level (major ticks 5 s apart), 17 px at the second (ticks 10 s apart) and about 25 px at the farthest. A click there opens the span. (Before T-028's 56 px minimum, it was wholly hidden at the closest level.)
-   - At the 7th level (ticks 50 s apart) the GPIO 10–15 s bar lies wholly under case 20's point at 15 s; at the 8th only its 1 px dark right border shows past the point box, and from the 9th out its end handle shows too (about 13 px at the farthest). At the 8th level (ticks 1 min apart) the servo 21–25 s bar lies wholly under case 18's point at 27 s; at the 9th only its dark right border shows, and from the 10th out its end handle shows too (about 11 px at the farthest).
-   - So judge steps 4–5 at the far levels on this case's 45 s servo bar, which no point box covers, and on the digital 40–45 s bar down to the 10th level (ticks 1:30 apart). At the two farthest levels, case 17's point at 30 s covers the digital bar's left end (about 7 px at the farthest).
+   - Case 19's 0.3 s GPIO span at 40 s lies mostly under its point at 40.3 s, but its end handle shows past the point box at every level, a little more at each level out. A click there opens the span. (Before T-028's 56 px minimum, it was wholly hidden at the closest level.)
+   - At the 7th level (ticks 50 s apart) the GPIO 10–15 s bar lies wholly under case 20's point at 15 s; at the 8th only its dark right border shows past the point box, and from the 9th out its end handle shows too. At the farthest only a sliver of the handle shows, between that point and case 19's point at 40.3 s, which covers the rest (regression 1.3.0-RC.1). At the 8th level (ticks 1 min apart) the servo 21–25 s bar lies wholly under case 18's point at 27 s; at the 9th only its dark right border shows, and from the 10th out its end handle shows too.
+   - So judge steps 4–5 at the far levels on this case's 45 s servo bar, which no point box covers, and on the digital 40–45 s bar down to the 10th level (ticks 1:30 apart). At the two farthest levels, case 17's point at 30 s covers the digital bar's left end.
 7. Back at the closest zoom, drag the horizontal scrollbar to its right end. Click the digital lane in empty space just left of where it ends (600 s; the black strip past it takes no clicks), set Event Time to 599.6, choose Random (End comes up 600 and Max 0.4), and save. Click the servo lane just left of where it ends, set Event Time to 600, and save.
 8. Zoom out one level at a time to the farthest. A zoom from the end keeps the view at the end; if one doesn't, drag the scrollbar back to its right end. Then narrow the browser window to about 1400 px wide, drag the scrollbar to its right end again, and check the farthest level again.
 9. **Pass:** at every level, with the scrollbar at its right end, both are seen whole, left of the vertical scrollbar: the 0.4 s span's 56 px bar with both handles, its die, its arrows and its dark line at 600 s, and the whole box of the point at 600 s. The timeline scrolls a little past 600 s: there the rows and the ruler stop, and the canvas is black. (Where 600 s sits near the canvas's right edge, scrolled to the end or on a canvas that just holds the level, the +/− zoom buttons cover the ruler's "10:00" label; see the `PLAN.md` Backlog.)
@@ -557,11 +561,12 @@ T-024: a bar drags. Its body moves the whole span, keeping its length; an 8 px z
 
 ### 34. Clicks and drops
 
-1. Zoom to the farthest level. Press on the points lane's 12 s point where it shows, its first 10 px or so at the timeline's left edge, left of the stripe (since T-029 the point case 33 dragged to about 16 s is on top of the rest of it). Nudge the mouse a pixel or two sideways, and release. Do the same on a bar, between its handles.
+1. Zoom to the farthest level. Press on the points lane's 12 s point where it shows, the strip of it at the timeline's left edge, left of the stripe (since T-029 the point case 33 dragged to about 16 s is on top of the rest of it). Nudge the mouse a pixel or two sideways, and release. Do the same on a bar, between its handles.
 2. **Pass:** each time the dialog opens and the time is unchanged: Event Time 12, or the bar's Start and End (before T-024, a 1–2 px nudge at this zoom moved an event by up to 0.8 s). Close.
+   - Known, not a new failure: if the release lands on a box that overlaps the pressed one, the **Add** dialog opens at the release time instead (Backlog, regression 1.3.0-RC.1 issue 34). Note it, close it, and repeat with the release on the pressed box.
 3. Drag the GPIO lane's 5 s point a little to the left and release it over another lane. Press it where it shows, left of the 5.1–20 s bar, which is on top of the rest of it since its drags in cases 28 and 29 (T-029). Then click empty space on the points lane once.
 4. **Pass:** the add dialog opens on that first click (before T-024 the first click did nothing). Close.
-5. Press a bar between its handles and drag it a little, then over the channel list, left of the lanes, and release there. (It follows the pointer to its left stop and lands there, as in case 31.) Then click empty lane once.
+5. Press the digital lane's bar between its handles (the CH 1 Relay bar, as in case 31, not QA gpio's 5.1–20 s bar, whose drag would stop at the 5 s point) and drag it a little, then over the channel list, left of the lanes, and release there. (It follows the pointer to its left stop and lands there, as in case 31.) Then click empty lane once.
 6. **Pass:** the add dialog opens on the first click. Close.
 7. Press a bar between its handles, drag it a little and release it on the bar itself.
 8. **Pass:** no dialog opens: a drag isn't a click.
@@ -675,6 +680,7 @@ T-028: every bar has an 8 px handle inside each end, at every size, and both res
 T-029: wherever boxes on a lane overlap at the current zoom, an amber stripe runs along the lane's top, as wide as the overlap, without hovering (`.docs/specs/20261205-1419-timeline-event-layers-design.md` § 2–3, Jeff 2026-12-05). Overlaps that run together show as one stripe; boxes that only touch don't overlap. By default a point is above a bar, and of two points, or two bars, the later is on top. An event you drag (once it moves), add or edit in its dialog comes to the top and stays there until another comes above it. The order isn't saved: a reload goes back to the default. T-030: hovering anywhere over an overlap, over the boxes or the stripe, shows ▲ *n* of *m* ▼ at the lane's top (or just below the timeline header, when the lane's top is scrolled under it), centred on that overlap's stripe (§ 4). It covers every box on that stripe (its group), also where they don't all overlap each other (Jeff, 2026-12-08): *m* is how many boxes are on the stripe and *n* the place, counted in time order, of the one highest in the lane's order. Where a gap splits overlaps into two stripes, each has its own control, and a box over the gap is in both. On a busy lane zoomed far out, one stripe can run across much of the lane, so *m* can be large (accepted, Jeff 2026-12-08). ▲ brings up the next box in time order and ▼ the previous one, wrapping at either end. A press on the control, with any button and wherever it is let go, changes nothing else; only a left click on ▲ or ▼ changes the order.
 
 - **Script.** The Span drag script, named **T-024 QA** on the QA copy (`<drag id>`): reopen it from the Scripts page. The steps add their own events at 300–480 s, where no lane had any: points on the **Right Pan** lane (the points lane), spans and points on **QA gpio**.
+- **QA gpio's 5 s point.** Cases 49, 51 and 52 use its overlap with the 5.1 s span, which at the closest zoom needs the point at 5 s. If it isn't there (case 34 step 3 drags it left, off that overlap), open it (QA gpio's first point), set Event Time 5 and save, then Save and check (regression 1.3.0-RC.1).
 - **Reuse what's there.** Where a case only needs boxes that overlap (the stripes, the order, the drags), use events already on the script instead of adding new ones, as long as they make the same overlap: adding isn't what those cases test (Jeff, 2026-12-07). Case 44 is the one where adding is tested.
 - **Adding.** Click the lane in empty space, clear of every box (a click on a box opens that event instead), then type the Event Time the step gives. Several steps add an event where a box already is, so click beside it.
 - **Which is on top.** Click inside the overlap, below the ▲▼ control that shows there (it covers the top 22 px of the lane, or of the part of it below the timeline header, and a click on it opens nothing), without moving the mouse: the dialog that opens is the box on top. Read its time, then Close. Closing changes nothing, the order included.
@@ -812,9 +818,9 @@ T-029: wherever boxes on a lane overlap at the current zoom, an amber stripe run
 
 T-032: a servo span has a Speed row with Min and Max in place of Speed and Acceleration. Each move draws its speed from Min to Max; 0 and 0 is unlimited, otherwise 1 ≤ Min ≤ Max ≤ 255. A span's acceleration is always 0 (`.docs/specs/20261209-0745-random-span-speed-range-design.md`).
 
-- **Script.** The Span drag script, **T-024 QA** (`<drag id>`), on the T-032 copy below. Its **Channel 7** lane holds three servo spans: 10–12 s, 14–14.2 s and 20–25 s. **CH 1 Relay** holds digital spans.
-- **Database.** Work on a copy of the QA copy, so the QA copy stays at m010 and develop's server can still open it: this build's first start runs m011 on whatever it opens, and develop's server refuses a file with m011 until T-032 merges. Make it with `mkdir /tmp/astros-span-t032 && cp /tmp/astros-span-upgrade/database.sqlite3 /tmp/astros-span-t032/`, set `DB=/tmp/astros-span-t032/database.sqlite3` in the query shell, and check that `sqlite3 $DB "SELECT name FROM kysely_migration ORDER BY name DESC LIMIT 1"` prints `m010_add_maestro_release_ms`. Start the built API with `DATABASE_PATH=/tmp/astros-span-t032`. Until T-032 merges, every case of this walk runs on this copy, the updated cases 8, 10, 16–18 and 35 included: read their `$DB` and `/tmp/astros-span-upgrade` as the T-032 copy.
-- **Order.** Run case 57 before any case that starts this build: its step 1 must happen while the copy is at m010. If the API started first, stop it, delete `/tmp/astros-span-t032` and make the copy again. Then run 55 before 56 (56 starts from 55's 20 and 60); 58 can run any time after 57.
+- **Script.** The Span drag script, **T-024 QA** (`<drag id>`), on the T-032 copy below: here `<drag id>` is its id on that copy, not the script cases 28–54 made in this walk. Its **Channel 7** lane holds three servo spans: 10–12 s, 14–14.2 s and 20–25 s. **CH 1 Relay** holds digital spans.
+- **Database.** Case 57 needs a database still at m010 that holds servo spans saved before T-032, and this walk's copy isn't one: case 1 takes it straight to the newest migration. Use the m010 fixture saved at `.data/fixtures/span-t032-m010.sqlite3` on the dev machine (gitignored). It is the QA copy the walks before T-032 left at m010, which holds T-024 QA, taken from `/tmp/astros-span-upgrade` on 2026-12-14 (regression 1.3.0-RC.1). Work on a copy, since this build's first start migrates whatever it opens: `mkdir /tmp/astros-span-t032 && cp .data/fixtures/span-t032-m010.sqlite3 /tmp/astros-span-t032/database.sqlite3`, set `DB=/tmp/astros-span-t032/database.sqlite3` in the query shell, and check that `sqlite3 $DB "SELECT name FROM kysely_migration ORDER BY name DESC LIMIT 1"` prints `m010_add_maestro_release_ms`. Stop the walk's API; case 57 step 2 starts the built API on this copy, with `DATABASE_PATH=/tmp/astros-span-t032`.
+- **Order.** Of these cases, run 57 first, before this build's API starts on the T-032 copy: its step 1 must happen while the copy is at m010. If the API started on it first, stop it, delete `/tmp/astros-span-t032` and make the copy again. Then run 55 before 56 (56 starts from 55's 20 and 60); 58 can run any time after 57.
 - **Open tabs.** Reload every open AstrOs tab once this build is up. A tab loaded before it still has the old dialog: saving a script it loaded before this build writes its servo spans back in the old shape, as does any span saved from its old dialog, and those spans then skip at upload.
 
 ### 55. A speed range saves and reopens
@@ -850,7 +856,7 @@ T-032: a servo span has a Speed row with Min and Max in place of Speed and Accel
 1. Before the built API first starts on the T-032 copy (it is still at m010), give the Channel 7 span at 20 s an old speed and acceleration:
    `sqlite3 $DB "UPDATE script_events SET data = json_set(data, '$.speed', 30, '$.acceleration', 5) WHERE script_id = '<drag id>' AND module_sub_type = 104 AND time = 200 AND end_time = 250"`
 2. Start the built API with `DATABASE_PATH=/tmp/astros-span-t032` and watch its log.
-3. **Pass:** `Created pre-migration backup at /tmp/astros-span-t032/database.sqlite3.backup-m010_add_maestro_release_ms`, then `migration "m011_random_span_speed_range" was executed successfully`. No line names `m011_random_span_speed_range: left`.
+3. **Pass:** `Created pre-migration backup at /tmp/astros-span-t032/database.sqlite3.backup-m010_add_maestro_release_ms`, then `migration "m011_random_span_speed_range" was executed successfully` (and on a build with T-033, `migration "m012_script_channel_labels" was executed successfully` after it). No line names `m011_random_span_speed_range: left`.
 4. `sqlite3 $DB "SELECT time, data FROM script_events WHERE script_id = '<drag id>' AND module_sub_type = 104 AND end_time IS NOT NULL ORDER BY time"`
 5. **Pass:** every row ends `"minSpeed":…,"maxSpeed":…}` with no `"speed"` or `"acceleration"` key. The row at `200` has `"minSpeed":30,"maxSpeed":30`; the other Channel 7 spans and the CH 1 Relay spans have 0 and 0.
 6. `sqlite3 $DB "SELECT count(*) FROM script_events WHERE module_sub_type = 104 AND end_time IS NULL AND data LIKE '%minSpeed%'"`

@@ -317,7 +317,7 @@ describe('ApiServer config sync gate', () => {
 
   // A controller the server can't reach is skipped as unknown ("check that
   // it's connected"), not sent a config that times out.
-  it('forgets a controller the master reports unreachable (POLL_NAK)', async () => {
+  it('forgets a controller at the minimum the master reports unreachable (POLL_NAK)', async () => {
     await server.handlePollResponse(pollAck(MASTER_POLL_ADDRESS, 'master', '1.3.0'));
     await server.handlePollResponse(pollAck(DOME_MAC, 'dome-ctl', '1.3.0'));
     await server.handlePollNak(pollNak(DOME_MAC, 'dome-ctl'));
@@ -331,8 +331,9 @@ describe('ApiServer config sync gate', () => {
   });
 
   // Before the flash-lock return: a padawan NAKed while it's being flashed
-  // must not keep the version it reported before the flash.
-  it('forgets a NAKed controller even while a flash job holds the lock', async () => {
+  // must not keep a version at or above the minimum it reported before the
+  // flash.
+  it('forgets a NAKed controller at the minimum even while a flash job holds the lock', async () => {
     await server.handlePollResponse(pollAck(MASTER_POLL_ADDRESS, 'master', '1.3.0'));
     await server.handlePollResponse(pollAck(DOME_MAC, 'dome-ctl', '1.3.0'));
     const holder = server as unknown as { flashOrchestrator?: { getCurrentJob: () => unknown } };
@@ -366,7 +367,7 @@ describe('ApiServer config sync gate', () => {
     ]);
   });
 
-  it('forgets every controller when the serial link is lost', async () => {
+  it('forgets every controller at the minimum when the serial link is lost', async () => {
     await server.handlePollResponse(pollAck(MASTER_POLL_ADDRESS, 'master', '1.3.0'));
     await server.handlePollResponse(pollAck(DOME_MAC, 'dome-ctl', '1.3.0'));
     internals().handleSerialLinkLost();
@@ -375,5 +376,24 @@ describe('ApiServer config sync gate', () => {
 
     expect(postMessage).not.toHaveBeenCalled();
     expect(res.json.mock.calls[0][0].skipped).toHaveLength(2);
+  });
+  // T-040: a POLL_NAK keeps a version below the minimum (for the run gate),
+  // so sync still skips the board, now naming its version rather than
+  // "check that it's connected".
+  it('skips a NAKed controller below the minimum as firmware_below_minimum', async () => {
+    await server.handlePollResponse(pollAck(MASTER_POLL_ADDRESS, 'master', '1.3.0'));
+    await server.handlePollResponse(pollAck(DOME_MAC, 'dome-ctl', '1.2.2'));
+    await server.handlePollNak(pollNak(DOME_MAC, 'dome-ctl'));
+
+    const res = await sync();
+
+    expect(deployedAddresses()).toEqual([MASTER_POLL_ADDRESS]);
+    expect(res.json.mock.calls[0][0].skipped).toEqual([
+      expect.objectContaining({
+        location: 'dome',
+        reason: 'firmware_below_minimum',
+        firmwareVersion: '1.2.2',
+      }),
+    ]);
   });
 });

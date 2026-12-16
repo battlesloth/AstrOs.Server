@@ -81,4 +81,52 @@ describe('useRemoteCommands', () => {
     const result = await runPlaylist('p-1');
     expect(result.success).toBe(false);
   });
+
+  // T-040: the remote names the controller that needs a firmware update.
+  describe('a firmware refusal', () => {
+    beforeEach(() => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    });
+
+    const domeBelow = {
+      location: 'dome',
+      controllerName: 'Ashoka',
+      reason: 'firmware_below_minimum',
+      firmwareVersion: '1.2.2',
+      minimum: '1.3.0',
+    };
+    const refusal = Object.assign(new Error('Request failed with status code 409'), {
+      isAxiosError: true,
+      response: {
+        status: 409,
+        data: { error: 'firmware_below_minimum', message: 'below', refused: [domeBelow] },
+      },
+    });
+
+    it('runScript passes the refused controllers through', async () => {
+      apiGet.mockRejectedValueOnce(refusal);
+      const { runScript } = useRemoteCommands();
+      expect(await runScript('s-1')).toEqual({
+        success: false,
+        error: 'Request failed with status code 409',
+        refused: [domeBelow],
+      });
+    });
+
+    it('runPlaylist passes the refused controllers through', async () => {
+      apiGet.mockRejectedValueOnce(refusal);
+      const { runPlaylist } = useRemoteCommands();
+      expect(await runPlaylist('p-9')).toEqual({
+        success: false,
+        error: 'Request failed with status code 409',
+        refused: [domeBelow],
+      });
+    });
+
+    it('any other failure has no refused list', async () => {
+      apiGet.mockRejectedValueOnce(new Error('boom'));
+      const { runScript } = useRemoteCommands();
+      expect(await runScript('s-1')).toEqual({ success: false, error: 'boom' });
+    });
+  });
 });

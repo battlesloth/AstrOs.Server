@@ -103,6 +103,7 @@ const onServoTestEvent = (evt: ServoTestEvent) => {
 
   evt.controllerAddress = location.value.controller.address;
   evt.controllerName = location.value.controller.name;
+  evt.location = props.locationEnum;
   emit('openServoTestModal', evt);
 };
 </script>
