@@ -266,6 +266,12 @@ From the 1.3.0-RC.1 release regression (2026-12-14):
   - The app has no `<main>` landmark and no skip link (CLAUDE.md's a11y rules ask for both).
   - The home page has no `<h1>`.
 
+From T-045's pre-push review (2026-12-16):
+
+- **A route whose chunk fails to load does nothing** (pre-existing). The router has no `onError` and the app no `vite:preloadError` listener. After a server upgrade replaces the dist, a tab left open (a phone restores its tabs) asks for a chunk that's gone: nginx answers `index.html`, the import rejects, and the click is lost (console only, "Failed to fetch dynamically imported module"). It hits every lazy route: the drawer links, and T-045's Mobile view and Desktop view buttons. Fix in one place: `router.onError` reloads to the target on a chunk-load error (once per target), and shows a toast for any other.
+- **A session check that can't reach the server signs the user out** (pre-existing; T-045's Contract pinned the guard's `/auth` handling). The guard's catch (`router/index.ts`) sends any failed `CHECK_SESSION` (network, 502 while the API restarts) to `/auth`, though the token is still good, and the check has no timeout. Since T-045, a Desktop view tap after the 60 s window runs that check, most likely when the top bar already reads Offline. Send only a 401 to `/auth`; otherwise `next(false)` with a "can't reach the server" toast, and a timeout on the check. With the `AuthView` item above (every failure reads "Invalid email or password").
+- **`vue-tsc` doesn't check event names on components.** No tsconfig sets `vueCompilerOptions`, so `checkUnknownEvents` (or `strictTemplates`) is off, and a mistyped `@desktop-view` type-checks. Turning it on is project-wide and may flag existing templates.
+
 From T-041's per-commit review (2026-12-15):
 
 - **The servo test modal's other reasons are clipped or faint** (pre-existing; for the a11y pass).

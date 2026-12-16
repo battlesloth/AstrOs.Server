@@ -48,8 +48,8 @@ const router = createRouter({
     },
     {
       // Chrome-less full-screen live remote (Remote + Status). Nothing routes
-      // here by itself: the navbar's Mobile view button opens it, and its
-      // top bar's Desktop view button leaves for /status.
+      // here by itself: the navbar's Mobile view button (or the address bar)
+      // opens it, and the mobile view's Desktop view button leaves for /status.
       path: '/mobile',
       name: 'mobile',
       component: () => import('../views/MobileRemoteView.vue'),

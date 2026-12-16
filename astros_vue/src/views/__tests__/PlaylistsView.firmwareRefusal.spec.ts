@@ -4,9 +4,8 @@ import { createI18n } from 'vue-i18n';
 import { createPinia } from 'pinia';
 
 vi.mock('@/api/apiService', () => ({ default: { post: vi.fn(), get: vi.fn(), put: vi.fn() } }));
-// Keep vue-router's real exports, since AstrosLayout (imported through
-// '@/components') imports '@/router', which calls createRouter on import. Only
-// useRouter is stubbed.
+// Keep vue-router's real exports for the components '@/components' pulls in;
+// only useRouter is stubbed.
 vi.mock('vue-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('vue-router')>()),
   useRouter: () => ({ push: vi.fn() }),

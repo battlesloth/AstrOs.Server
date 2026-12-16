@@ -43,9 +43,9 @@ const props = defineProps({
   },
   // When false the component renders without its own top bar (wordmark +
   // connection chip). The standalone mobile shell (MobileRemoteView) provides a
-  // shared top bar with a connection/navigation toggle button instead, so the
-  // embedded grid must not draw a second one. Defaults true so the editor's
-  // live preview and Storybook keep the full chrome.
+  // shared top bar with a connection/navigation toggle and a Desktop view
+  // button instead, so the embedded grid must not draw a second one. Defaults
+  // true so the editor's live preview and Storybook keep the full chrome.
   showTopBar: {
     type: Boolean,
     default: true,

@@ -173,6 +173,15 @@ describe('MobileRemoteView', () => {
     expect(pushMock.mock.calls).toEqual([['/status']]);
   });
 
+  // Through the real button too, so a renamed emit on either side shows here.
+  it("opens /status when the top bar's Desktop view button is clicked", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await wrapper.find('button[aria-label="Desktop view"]').trigger('click');
+    await flushPromises();
+    expect(pushMock.mock.calls).toEqual([['/status']]);
+  });
+
   it('logs out from the status screen', async () => {
     const wrapper = mountView();
     await flushPromises();

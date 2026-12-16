@@ -1,17 +1,23 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { defineComponent, isReadonly, nextTick, type Ref } from 'vue';
-import { enableAutoUnmount, mount } from '@vue/test-utils';
+import { mount, type VueWrapper } from '@vue/test-utils';
 import { useMobileClient } from '@/composables/useMobileClient';
-import {
-  DESKTOP_UA,
-  PHONE_UA,
-  resetClientForm,
-  resizeWindow,
-  setClientForm,
-} from '@/__tests__/clientForm';
+import { DESKTOP_UA, PHONE_UA, resizeWindow, setClientForm } from '@/__tests__/clientForm';
 
-// A probe left mounted keeps its resize listener.
-enableAutoUnmount(afterEach);
+// A probe left mounted keeps its resize listener, so each test's probes are
+// unmounted after it. Not `enableAutoUnmount`: one test unmounts its own, and a
+// second unmount warns.
+const mounted = new Set<VueWrapper>();
+
+afterEach(() => {
+  mounted.forEach((wrapper) => wrapper.unmount());
+  mounted.clear();
+});
+
+function unmountProbe(wrapper: VueWrapper) {
+  wrapper.unmount();
+  mounted.delete(wrapper);
+}
 
 function mountProbe() {
   let mobile: Readonly<Ref<boolean>> | undefined;
@@ -22,14 +28,11 @@ function mountProbe() {
     },
   });
   const wrapper = mount(Probe);
+  mounted.add(wrapper);
   return { wrapper, mobile: mobile! };
 }
 
 describe('useMobileClient', () => {
-  afterEach(() => {
-    resetClientForm();
-  });
-
   it('starts from the user-agent and window width', () => {
     setClientForm(DESKTOP_UA, 1024);
     expect(mountProbe().mobile.value).toBe(false);
@@ -57,7 +60,7 @@ describe('useMobileClient', () => {
   it('stops following the window once its component unmounts', async () => {
     setClientForm(DESKTOP_UA, 1024);
     const { wrapper, mobile } = mountProbe();
-    wrapper.unmount();
+    unmountProbe(wrapper);
 
     resizeWindow(500);
     await nextTick();

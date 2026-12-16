@@ -23,8 +23,8 @@ const label = computed(() => {
   return props.connected ? t('mobile.connected') : t('mobile.offline');
 });
 
-// Spoken intent differs from the visible label so screen-reader users learn
-// both the connection state AND what tapping does.
+// The toggle's spoken intent differs from its visible label so screen-reader
+// users learn both the connection state AND what tapping does.
 const ariaLabel = computed(() => {
   if (props.screen === 'status') return t('mobile.toggle_to_remote_aria');
   return props.connected
@@ -185,16 +185,18 @@ const ariaLabel = computed(() => {
 }
 
 /* With the Desktop view label, the bar's content box (inside its padding)
- * needs 369 px beside "Connected" (measured in Chromium, 2026-12-16). Below
- * 376 px the button is icon only, which keeps 320 px on one row. */
+ * needs 369 px beside "Connected" (measured in Chromium with the English
+ * labels, 2026-12-16). At 375 px or less the button is icon only, which keeps
+ * 320 px on one row. */
 @container (max-width: 375px) {
   .astros-mobile-top-bar__desktop-view-label {
     display: none;
   }
 }
 
-/* No container queries (iOS before 16): the bar spans the window, so the same
- * line by window width (375 + 36 px padding). */
+/* No container queries (Safari before 16, Chrome before 105, Firefox before
+ * 110): the bar spans the window, so the same line by window width (375 + 36
+ * px padding). */
 @supports not (container-type: inline-size) {
   @media (max-width: 411px) {
     .astros-mobile-top-bar__desktop-view-label {

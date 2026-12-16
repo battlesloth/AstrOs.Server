@@ -4,6 +4,7 @@ import { createI18n } from 'vue-i18n';
 import AstrosMobileTopBar from './AstrosMobileTopBar.vue';
 import type { MobileScreen } from './types';
 import enUS from '@/locales/enUS.json';
+import { DESKTOP_UA, PHONE_UA, setClientForm } from '@/__tests__/clientForm';
 
 const i18n = createI18n({ legacy: false, locale: 'en-US', messages: { 'en-US': enUS } });
 
@@ -46,7 +47,14 @@ describe('AstrosMobileTopBar', () => {
     const desktopViewButton = (wrapper: ReturnType<typeof render>) =>
       wrapper.find('button[aria-label="Desktop view"]');
 
-    it.each(['remote', 'status'] as const)('shows on the %s screen', (screen) => {
+    // Unlike the navbar's Mobile view button, it never depends on the client.
+    it.each([
+      ['a phone at 320 px', 'remote', PHONE_UA, 320],
+      ['a phone at 320 px', 'status', PHONE_UA, 320],
+      ['a desktop browser at 767 px', 'remote', DESKTOP_UA, 767],
+      ['a desktop browser at 1280 px', 'status', DESKTOP_UA, 1280],
+    ] as const)('shows for %s on the %s screen', (_client, screen, userAgent, width) => {
+      setClientForm(userAgent, width);
       const wrapper = render({ connected: false, screen });
       expect(desktopViewButton(wrapper).exists()).toBe(true);
     });
@@ -58,9 +66,10 @@ describe('AstrosMobileTopBar', () => {
       expect(wrapper.emitted('toggle')).toBeUndefined();
     });
 
-    it('hides its monitor icon from screen readers', () => {
-      const wrapper = render({ connected: true, screen: 'remote' });
-      expect(desktopViewButton(wrapper).find('svg').attributes('aria-hidden')).toBe('true');
+    it('shows its label beside a monitor icon hidden from screen readers', () => {
+      const button = desktopViewButton(render({ connected: true, screen: 'remote' }));
+      expect(button.text()).toBe('Desktop view');
+      expect(button.find('svg').attributes('aria-hidden')).toBe('true');
     });
   });
 });

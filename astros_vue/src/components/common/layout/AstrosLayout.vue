@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import router from '@/router';
+import { useRouter } from 'vue-router';
 import apiService from '@/api/apiService';
 import { ref, watch } from 'vue';
 import AstrosSystemStatusBanner from '@/components/common/systemStatusBanner/AstrosSystemStatusBanner.vue';
@@ -14,6 +14,9 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['update:isSidebarOpen']);
+
+// The installed router, so Storybook's memory router handles a story's clicks.
+const router = useRouter();
 
 const sidebarOpen = ref(props.isSidebarOpen);
 
@@ -35,9 +38,9 @@ function logout() {
   router.push('/auth');
 }
 
-// Offered only where the desktop pages are cramped (a phone, or a window under
-// 768 px). Nothing switches by itself; the mobile view's own Desktop view
-// button comes back.
+// Offered where `isMobileClient()` says so: a phone or tablet user-agent, or a
+// window under 768 px. Nothing switches by itself; the mobile view's Desktop
+// view button leads back to /status.
 const offerMobileView = useMobileClient();
 
 function openMobileView() {
@@ -90,8 +93,9 @@ function openMobileView() {
           v-if="offerMobileView"
           class="flex-none pr-2"
         >
-          <!-- The navbar needs 375 px for the label (measured in Chromium,
-               2026-12-16): below 390 px it hides, and the aria-label keeps the
+          <!-- With the label, the navbar needs a 375 px window (measured in
+               Chromium, 2026-12-16). The label hides below 390 px, leaving
+               15 px of headroom for wider fonts; the aria-label keeps the
                name. -->
           <button
             type="button"
