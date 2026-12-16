@@ -198,6 +198,81 @@ describe('scripts store uploadScript', () => {
   });
 });
 
+// T-040's refusal while a controller reports firmware below the minimum. The
+// reason is written out, not read from the enum: it is a wire code.
+const domeBelow = {
+  location: 'dome',
+  controllerName: 'Ashoka',
+  reason: 'firmware_below_minimum',
+  firmwareVersion: '1.2.2',
+  minimum: '1.3.0',
+};
+
+function firmwareRefusal(refused: unknown[] = [domeBelow]) {
+  return axiosError(409, {
+    error: 'firmware_below_minimum',
+    message: 'Controller firmware is below the minimum 1.3.0: dome (Ashoka, 1.2.2)',
+    refused,
+  });
+}
+
+describe('scripts store runScript', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    apiGet.mockReset();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  it('runs the script', async () => {
+    apiGet.mockResolvedValue({ message: 'success' });
+
+    expect(await useScriptsStore().runScript('s1')).toEqual({ success: true });
+    expect(apiGet).toHaveBeenCalledWith('api/scripts/run', { id: 's1' });
+  });
+
+  it('returns the refused controllers of a firmware refusal', async () => {
+    apiGet.mockRejectedValue(firmwareRefusal());
+
+    expect(await useScriptsStore().runScript('s1')).toEqual({
+      success: false,
+      error: 'Request failed with status code 409',
+      refused: [domeBelow],
+    });
+  });
+
+  // Each counts as any other failure: the views then show the generic error.
+  it.each([
+    ['another status', axiosError(500, { error: 'firmware_below_minimum', refused: [domeBelow] })],
+    ['an empty list', firmwareRefusal([])],
+    ['an error that is not an HTTP reply', new Error('Network Error')],
+  ])('returns no refused list for %s', async (_label, failure) => {
+    apiGet.mockRejectedValue(failure);
+
+    const result = await useScriptsStore().runScript('s1');
+
+    expect(result).toEqual({ success: false, error: (failure as Error).message });
+  });
+});
+
+describe('scripts store uploadScript, refused by the firmware gate', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    apiGet.mockReset();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  it('returns the refused controllers and no problems', async () => {
+    apiGet.mockRejectedValue(firmwareRefusal());
+
+    expect(await useScriptsStore().uploadScript('s1')).toEqual({
+      success: false,
+      error: 'Request failed with status code 409',
+      problems: [],
+      refused: [domeBelow],
+    });
+  });
+});
+
 // What apiService rethrows for a non-2xx answer.
 function axiosError(status: number, data?: unknown) {
   return Object.assign(new Error(`Request failed with status code ${status}`), {
