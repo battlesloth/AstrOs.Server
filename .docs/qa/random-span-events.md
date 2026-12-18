@@ -876,6 +876,22 @@ Needs every board flashed with AstrOs.ESP T-014 firmware and the built API from 
 5. **Pass:** case 13's step 3: `… speed 0-0, accel 0`, every `Queueing servo command` carries speed 0, and the moves run at full speed.
 6. **Fail:** case 13's step 4. `Random span skipped (parse FIELD_COUNT): 6|…` with a 13-field command means the script was uploaded before the flash, or from a server without T-032: re-upload it. With a 14-field command it means the board isn't on T-014: flash it. A server log `skipping random span … minSpeed undefined is not an integer` means the span is in the old shape, saved from a tab opened before T-032 or by a hand edit: reload, reopen the span, set Speed, and save it and the script.
 
+### 59. A servo bar's text ends with its speed (T-047)
+
+Needs a script with a 12 s servo span (Min 0.4, Max 2, Range 20 to 100, Min move 15, Max move 60, Speed 0 and 0) on **Right Pan**, and GPIO spans on **RC Body GPIO 0** and **CH 1 Relay**. No boards.
+
+1. Open the script in the scripter. It opens at the closest zoom (ticks 5 s apart).
+2. **Pass:** Right Pan's bar ends "· speed unlimited". The two GPIO bars read "Random · toggle every … s" and show no speed.
+3. Click Right Pan's bar, set Speed Min 20 and Max 60, and save the dialog.
+4. **Pass:** the bar now reads "Random · every 0.4–2.0 s / pos 20–100% · move 15–60% · speed 20–60".
+5. Click it again, set Speed Min 40 and Max 40, and save the dialog.
+6. **Pass:** it ends "· speed 40", not "40–40".
+7. Save the script and reload the page.
+8. **Pass:** it still ends "· speed 40".
+9. Zoom out one level at a time (the − button) until the ticks are 20 s apart.
+10. **Pass:** the text wraps as the bar narrows. At 20 s ticks it no longer fits: its third line ends in "..." and the speed, being last, is cut.
+11. **Fail:** a raw key such as `scripter_view.span_summary.speed_unlimited`, a "?" in the speed, or a speed on a GPIO bar.
+
 ## Edge cases covered by tests
 
 - The dialogs (T-022; `AstrosServoEventModal.spec.ts`, `AstrosGpioEventModal.spec.ts`, `ScripterView.spans.spec.ts`):

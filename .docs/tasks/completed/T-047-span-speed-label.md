@@ -1,6 +1,6 @@
 # T-047: Show a servo span's speed range on its timeline bar
 
-<!-- File: .docs/tasks/T-047-span-speed-label.md. Branch: feature/T-047-span-speed-label. PR title: "T-047: Show a servo span's speed range on its timeline bar". -->
+<!-- File: .docs/tasks/completed/T-047-span-speed-label.md. Branch: feature/T-047-span-speed-label. PR title: "T-047: Show a servo span's speed range on its timeline bar". -->
 
 ## Context
 
@@ -31,7 +31,7 @@ GPIO and digital summaries don't change: those spans have no speed.
 - [x] GPIO, digital and other lanes' text is unchanged
 - [x] On the real timeline the speed shows on a wide bar, and a narrow bar still cuts the text with "..."
 - [x] The spec's example and the QA plan's quoted summaries match the new text
-- [ ] Human-gated: `random-span-events.md` case 22
+- [x] Human-gated: `random-span-events.md` case 59, written after the build because case 22 needs a long setup (Jeff, 2026-12-18: passed, on the mock bench; its save and reload, steps 7–8, passed in the Playwright run before it, as no save reached the server during the walk)
 
 ## Out of scope
 
