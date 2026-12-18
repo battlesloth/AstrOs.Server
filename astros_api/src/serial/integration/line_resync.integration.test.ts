@@ -49,6 +49,7 @@ describe('the first message after a boot reaches the master', () => {
   for (const [name, strayBytes] of [
     ['on a clean line', []],
     ['with stray bytes ahead of it', [0x00, 0xff, 0xfe]],
+    ['with stray bytes that hold a line ending', [0xff, 0x0a, 0xfe]],
   ] as const) {
     itOnLinux(
       name,
@@ -72,6 +73,7 @@ describe('the first message after a boot reaches the master', () => {
         );
         expect(frame.payload).toContain(MASTER_MAC);
         expect(harness.workerErrors).toEqual([]);
+        expect(harness.pty.unexpectedExits).toEqual([]);
       },
       30_000,
     );

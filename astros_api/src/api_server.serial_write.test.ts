@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiServer } from './api_server.js';
+import { logger } from './logger.js';
 import { LINE_RESYNC_IDLE_MS } from './serial/line_resync.js';
 import { SerialWorkerResponseType } from './serial/serial_worker_response.js';
 
@@ -9,6 +10,7 @@ import { SerialWorkerResponseType } from './serial/serial_worker_response.js';
 describe('ApiServer serial writes', () => {
   let server: ApiServer;
   let written: string[];
+  let writeError: Error | null;
 
   beforeEach(async () => {
     server = await ApiServer.bootstrap({
@@ -20,8 +22,12 @@ describe('ApiServer serial writes', () => {
       },
     });
     written = [];
-    (server as unknown as { serialPort: { write(data: string): void } }).serialPort = {
-      write: (data) => written.push(data),
+    writeError = null;
+    (server as unknown as { serialPort: unknown }).serialPort = {
+      write: (data: string, done: (err: Error | null) => void) => {
+        written.push(data);
+        done(writeError);
+      },
     };
   });
 
@@ -51,5 +57,17 @@ describe('ApiServer serial writes', () => {
     send('close again\n', 50_000 + 2 * LINE_RESYNC_IDLE_MS + 1, 20_000_000);
 
     expect(written).toEqual(['\nfirst\n', 'close\n', '\nquiet\n', 'close again\n']);
+  });
+
+  it('logs a write that fails', () => {
+    const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    writeError = new Error('port gone');
+
+    server.handleSerialWorkerMessage({
+      type: SerialWorkerResponseType.SEND_SERIAL_MESSAGE,
+      data: 'message\n',
+    });
+
+    expect(errorSpy.mock.calls).toEqual([['Error sending serial message: Error: port gone']]);
   });
 });

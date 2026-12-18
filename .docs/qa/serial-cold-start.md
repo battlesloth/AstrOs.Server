@@ -21,34 +21,44 @@ there shows nothing.
 3. **The log.** On the Pi:
 
    ```
-   grep -ahE 'Starting up serial|dispatching script|RUN_SCRIPT_(ACK|NAK)|Timeout for message' /home/astros/.config/astrosserver/logs/* | tail -40
+   grep -ahE 'Starting up serial|dispatching script|RUN_SCRIPT_NAK|Timeout for message|Serial port (error|closed)|Error sending serial|Invalid message' /home/astros/.config/astrosserver/logs/* | tail -40
    ```
 
-   Expected: after each `dispatching script` of cases 1 and 2, one
-   `RUN_SCRIPT_ACK` per controller and no `Timeout for message` with
-   `"type":11` (a script run).
+   Wait at least 5 seconds after the last run before running it. Expected: no
+   `Timeout for message` of type 11 (a script run) and no `RUN_SCRIPT_NAK` after
+   the `dispatching script` lines of cases 1 and 2. A timeout line looks like
+   this in the file:
+
+   ```
+   "msg":"Timeout for message: {\"controllerStatus\":{\"00:00:00:00:00:00\":false},\"id\":\"6e4c…\",\"type\":11,\"metaData\":\"s1790243cbd\"}"
+   ```
 
 ## If the first run still doesn't play
 
 Keep the output of case 3 and look at what follows that run's
-`dispatching script`. In a `"type":11` timeout line, `controllerStatus` lists
-each controller's address with `true` (answered) or `false` (silent):
+`dispatching script`. In a type 11 timeout line, `controllerStatus` lists each
+controller's address with `true` (answered) or `false` (silent):
 
 - No `dispatching script`: the server never sent the run.
-- The master (`00:00:00:00:00:00`) is `false`: it didn't answer, so it most
-  likely never read the message.
-- The master is `true` and another is `false`: the master read it, and the fault
-  is between the master and that controller.
-- A `RUN_SCRIPT_NAK`: that controller refused the run (it counts as answered).
-- A `RUN_SCRIPT_ACK` from every controller: the fault is in playing it.
+- `Serial port error`, `Serial port closed` or `Error sending serial message`:
+  the server couldn't write to the port.
+- Every controller is `false`: the master (`00:00:00:00:00:00`) most likely never
+  read the message, since it passes it on to the others.
+- Some are `true`: the master read it, and the fault is at or on the way to the
+  ones that are `false`.
+- `RUN_SCRIPT_NAK`: that controller refused the run (it counts as answered).
+- `controllerStatus` is `{}`: no controller is assigned to a location.
+- None of these: every controller accepted the run, and the fault is in playing
+  it.
 
-Read only the `"type":11` lines this way. A Test button (`"type":15`) always
-logs a timeout with its controller `false`, even when it worked (`PLAN.md`
-Backlog, "Direct commands: false timeout ERROR").
+Read only type 11 lines this way. A channel's Test in the scripter (type 15)
+always logs a timeout with its controller `false`, even when it worked
+(`PLAN.md` Backlog, "Direct commands: false timeout ERROR").
 
 ## Negative / edge
 
 - **Script Test and the Test buttons** still work, the first time and repeatedly.
 - **A firmware update** right after a power cycle completes as usual.
-- **A controller switched off.** Run a script. Expected: the others play it, and
-  the `"type":11` timeout line shows `false` for the one that is off.
+- **A controller other than the master switched off.** Run a script. Expected:
+  the others play it, and the type 11 timeout line shows `false` for the one that
+  is off.

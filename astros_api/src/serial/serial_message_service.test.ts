@@ -9,7 +9,6 @@ import type {
   ConfigSyncResponse,
   RegistrationResponse,
   ScriptDeployResponse,
-  ScriptRunResponse,
 } from './serial_worker_response.js';
 
 const GS = MessageHelper.GS;
@@ -440,36 +439,55 @@ describe('SerialMessageService', () => {
       expect(service.messageTracker.has('msg-1')).toBe(false);
     });
 
-    it('names the controllers that answered and those that did not when it times out', () => {
+    it('logs which controllers answered a run and which stayed silent', () => {
+      const MASTER = '00:00:00:00:00:00';
+      const CORE = 'AA:BB:CC:DD:EE:01';
+      const DOME = 'AA:BB:CC:DD:EE:02';
       const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
-      const service = new SerialMessageService(vi.fn());
-      service.setMessageTimeout(
-        SerialMessageType.RUN_SCRIPT,
-        'msg-1',
-        ['00:00:00:00:00:00', 'AA:BB:CC:DD:EE:01'],
-        'script-1',
-      );
-      service.updateTracker('msg-1', {
-        type: SerialWorkerResponseType.SCRIPT_RUN,
-        success: true,
-        scriptId: 'script-1',
-        controller: { id: '', name: 'master', address: '00:00:00:00:00:00' },
-      } as ScriptRunResponse);
+      const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      try {
+        const service = new SerialMessageService(vi.fn());
+        service.setMessageTimeout(
+          SerialMessageType.RUN_SCRIPT,
+          'msg-1',
+          [MASTER, CORE, DOME],
+          'script-1',
+        );
+        service.handleMessage(
+          buildMessage(
+            SerialMessageType.RUN_SCRIPT_ACK,
+            'msg-1',
+            [MASTER, 'master', 'script-1'].join(US),
+          ),
+        );
+        // A refusal is an answer too.
+        service.handleMessage(
+          buildMessage(
+            SerialMessageType.RUN_SCRIPT_NAK,
+            'msg-1',
+            [CORE, 'core', 'script-1'].join(US),
+          ),
+        );
 
-      service.handleTimeout('msg-1');
+        service.handleTimeout('msg-1');
 
-      const lines = errorSpy.mock.calls.map((call) => call[0] as unknown as string);
-      errorSpy.mockRestore();
-      expect(lines).toHaveLength(1);
-      const line = lines[0];
-      const prefix = 'Timeout for message: ';
-      expect(line.startsWith(prefix)).toBe(true);
-      expect(JSON.parse(line.slice(prefix.length))).toEqual({
-        id: 'msg-1',
-        type: SerialMessageType.RUN_SCRIPT,
-        metaData: 'script-1',
-        controllerStatus: { '00:00:00:00:00:00': true, 'AA:BB:CC:DD:EE:01': false },
-      });
+        expect(errorSpy).toHaveBeenCalledTimes(1);
+        const line = errorSpy.mock.calls[0][0] as unknown as string;
+        const prefix = 'Timeout for message: ';
+        expect(line.startsWith(prefix)).toBe(true);
+        expect(JSON.parse(line.slice(prefix.length))).toEqual({
+          id: 'msg-1',
+          type: SerialMessageType.RUN_SCRIPT,
+          metaData: 'script-1',
+          controllerStatus: { [MASTER]: true, [CORE]: true, [DOME]: false },
+        });
+        expect(warnSpy.mock.calls).toEqual([
+          [`RUN_SCRIPT_NAK: core (${CORE}) refused script script-1`],
+        ]);
+      } finally {
+        errorSpy.mockRestore();
+        warnSpy.mockRestore();
+      }
     });
 
     it('should handle REGISTRATION_SYNC ACK using master address', () => {
