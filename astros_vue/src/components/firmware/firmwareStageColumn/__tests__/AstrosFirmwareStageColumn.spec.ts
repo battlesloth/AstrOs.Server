@@ -3,7 +3,7 @@ import { mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import enUS from '@/locales/enUS.json';
 import AstrosFirmwareStageColumn from '../AstrosFirmwareStageColumn.vue';
-import { controllerStageColumn } from '@/utils/firmwareStageBoard';
+import { controllerStageColumn, relayStageColumn } from '@/utils/firmwareStageBoard';
 import type { ControllerFlashStateBySlot, FirmwareControllerView } from '@/types/firmware';
 
 function i18n() {
@@ -118,5 +118,24 @@ describe('AstrosFirmwareStageColumn', () => {
     const failedRow = wrapper.find('.astros-firmware-stage-column__row--failed');
     expect(failedRow.exists()).toBe(true);
     expect(failedRow.find('.astros-firmware-stage-column__bullet--failed').text()).toBe('!');
+  });
+
+  it('renders a relaying master undimmed, with its upload percent and skipped steps', () => {
+    const wrapper = mount(AstrosFirmwareStageColumn, {
+      global: { plugins: [i18n()] },
+      props: {
+        column: relayStageColumn(master, [
+          { controllerId: 'core', stage: 'UPLOADING_TO_MASTER', bytesSent: 42, totalBytes: 100 },
+        ]),
+      },
+    });
+    expect(wrapper.text()).toContain('MASTER · RELAY ONLY');
+    expect(wrapper.find('.astros-firmware-stage-column--idle').exists()).toBe(false);
+    const current = wrapper.find('.astros-firmware-stage-column__row--current');
+    expect(current.text()).toContain('Download');
+    expect(current.text()).toContain('42%');
+    const skipped = wrapper.findAll('.astros-firmware-stage-column__row--na');
+    expect(skipped).toHaveLength(3);
+    expect(skipped.every((r) => r.text().includes('Not being flashed'))).toBe(true);
   });
 });

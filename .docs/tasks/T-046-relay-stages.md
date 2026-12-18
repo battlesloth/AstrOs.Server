@@ -36,13 +36,13 @@ Reproduced against the real store with a Core-only job: while the state is `UPLO
 
 ## Acceptance criteria
 
-- [ ] Core-only job: while uploading, Body's Download row is current and shows the upload's percent.
-- [ ] While Core receives, Body's Download is done and its Transfer is current; once Core is past receiving, both are done and stay done to the end of the job.
-- [ ] With Core and Dome in the job, Body's Transfer stays current until both are past receiving.
-- [ ] Body's Verify, Flash and Reboot never become current, done or failed in a job it isn't in.
-- [ ] An upload that fails puts the `!` on Body's Download row.
-- [ ] Body in the job, and the board before any job, render as before.
-- [ ] Mutations, each failing a spec: the furthest-behind choice, the FAILED skip, the `na` rows, and the store's relay branch.
+- [x] Core-only job: while uploading, Body's Download row is current and shows the upload's percent.
+- [x] While Core receives, Body's Download is done and its Transfer is current; once Core is past receiving, both are done and stay done to the end of the job.
+- [x] With Core and Dome in the job, Body's Transfer stays current until both are past receiving.
+- [x] Body's Verify, Flash and Reboot never become current, done or failed in a job it isn't in.
+- [x] An upload that fails puts the `!` on Body's Download row.
+- [x] Body in the job, and the board before any job, render as before.
+- [x] Mutations, each failing a spec: the furthest-behind choice, the FAILED skip, the `na` rows, and the store's relay branch.
 - [ ] Human-gated: the new QA case on the bench.
 
 ## Out of scope
@@ -56,3 +56,14 @@ Reproduced against the real store with a Core-only job: while the state is `UPLO
 - `cd astros_vue && npm run test:unit -- --run src/utils src/stores src/components/firmware` green, then the full `npm run test:unit -- --run` and `npm run build`.
 - The mutations in the acceptance list.
 - Bench: the new QA case (flash Core only, watch Body's column).
+
+## Implementation checklist
+
+- [x] Reproduce with the real store (Core-only job: no current row in any column during the upload)
+- [x] Failing specs: util, store, column component
+- [x] `relayStageColumn`, the store's relay branch, the role label, i18n, stories
+- [x] QA case 15
+- [x] Mutations (the four listed, plus the live-stage fallback, the empty-job guard, the master-only check and the all-padawans input)
+- [x] Per-commit review: nothing Critical or Important; Minors fixed, older causes to the Backlog
+- [ ] Five-agent pre-push review
+- [ ] QA case 15 on the bench

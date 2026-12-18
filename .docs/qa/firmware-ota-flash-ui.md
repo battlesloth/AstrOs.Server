@@ -5,7 +5,7 @@ Manual operator-flow QA for the `/firmware` view shipped across phase D (PRs d.1
 ## Preconditions
 
 - AstrOs.Server running with a working `~/.config/astrosserver/database.sqlite3` and a connected ESP fleet. The bench rig (see `project_bench_servo_geometry`) is sufficient for visual flow tests; real flash tests need an actual fleet.
-- Today's bench, which cases 1, 13 and 14 are written against: Body is the master (`00:00:00:00:00:00`) and Core the padawan "Ashoka", both synced (green dot) and on the same release (at the RC.1 regression, `1.3.0-RC.1`). Dome has no controller.
+- Today's bench, which cases 1 and 13–15 are written against: Body is the master (`00:00:00:00:00:00`) and Core the padawan "Ashoka", both synced (green dot) and on the same release (at the RC.1 regression, `1.3.0-RC.1`). Dome has no controller.
 - Vue app running: `cd astros_vue && npm run dev`. Browser at `http://localhost:5173`.
 - Devtools open with the Network and Console tabs visible.
 - Login credentials handy.
@@ -191,6 +191,23 @@ Bench as in case 1, with Core rolled back to 1.2.2 for this case (the T-040 benc
 7. **Fail:** Core reads `1.2.2 · up to date`, before or after the release is picked, as before T-043.
 8. Restore Core: with the release still picked, tick Core, click "Flash firmware", then "Push firmware". Wait for the result bar and click "Done".
 9. **Pass:** once Core reboots and reports in, it reads `<the fleet's version> · up to date` with the "Up to date" pill, and its dot is green again.
+
+### 15. Flash Core without Body
+
+Bench as in case 1: Body (master) and Core ("Ashoka") synced and on the release the fleet runs; no controller on Dome. This re-flashes Core with the release it already runs.
+
+1. Open `/firmware` with the GitHub source and pick the release the fleet runs.
+2. Tick Core only; leave Body unticked. Click "Flash firmware", then "Push firmware".
+3. Look at the STAGES board while the file uploads (several minutes).
+4. **Pass:** Body's column isn't dimmed and reads "MASTER · RELAY ONLY". Its Download row is highlighted, with a percentage that climbs.
+5. **Pass:** Body's Verify, Flash and Reboot rows show `—` and "Not being flashed", and stay that way to the end.
+6. **Pass:** Dome's column is dimmed and reads "NOT IN UPDATE".
+7. Wait for the upload to finish.
+8. **Pass:** Body's Download shows ✓ and 100%, and its Transfer row is highlighted with "IN PROGRESS", while Core's Receive percentage climbs.
+9. Wait until Core moves on to Verify.
+10. **Pass:** Body's Transfer shows ✓. Download and Transfer keep their ✓ until the result bar appears and after it.
+11. Click "Done".
+12. **Fail:** during the upload, Body's column is dimmed and reads "NOT IN UPDATE" and no row on the board is highlighted, as before T-046.
 
 ## Regression check
 

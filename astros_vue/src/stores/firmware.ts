@@ -9,7 +9,7 @@ import {
   controllerStatePillKind,
   mapServerStageToUiStage,
 } from '@/utils/firmwareStageMapping';
-import { controllerStageColumn } from '@/utils/firmwareStageBoard';
+import { controllerStageColumn, relayStageColumn } from '@/utils/firmwareStageBoard';
 import type { StageColumnModel } from '@/utils/firmwareStageBoard';
 import { useControllerStore } from '@/stores/controller';
 import { ControllerStatus, Location } from '@/enums';
@@ -1034,18 +1034,27 @@ export const useFirmwareStore = defineStore('firmware', () => {
   });
 
   // Per-controller STAGES board projection. One column per fleet controller;
-  // controllers absent from `controllerStates` render as "NOT IN UPDATE".
+  // controllers absent from `controllerStates` render as "NOT IN UPDATE",
+  // except a master whose padawans are in the job: it relays the file to them.
   // Failure rows are sourced from `failedControllers` (the wire FAILED state
   // carries no stage). Mirrors the `progressByControllerId` projection pattern.
   const stageBoard = computed<StageColumnModel[]>(() => {
     const failedStageById = new Map<SlotId, FirmwareStage | null>(
       failedControllers.value.map((f) => [f.id, f.stage]),
     );
-    return controllers.value.map((c) =>
-      controllerStageColumn(c, controllerStates.value.get(c.id), {
+    return controllers.value.map((c) => {
+      const state = controllerStates.value.get(c.id);
+      if (c.isMaster && state === undefined && controllerStates.value.size > 0) {
+        return relayStageColumn(c, [...controllerStates.value.values()], {
+          // Every entry carries the job's stage. Until the job ends there are
+          // none, so a padawan that failed early uses the live stage.
+          failedStage: failedControllers.value[0]?.stage ?? currentStage.value,
+        });
+      }
+      return controllerStageColumn(c, state, {
         failedStage: failedStageById.get(c.id) ?? null,
-      }),
-    );
+      });
+    });
   });
 
   return {

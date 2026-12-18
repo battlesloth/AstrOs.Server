@@ -3,6 +3,7 @@ import {
   FIRMWARE_STAGES,
   stageRowState,
   controllerStageColumn,
+  relayStageColumn,
   type StageColumnModel,
 } from '@/utils/firmwareStageBoard';
 import type {
@@ -254,5 +255,83 @@ describe('controllerStageColumn — failed (null stage)', () => {
     // future column-level failure treatment is a deliberate, test-visible change.
     expect(col.role).toBe('master');
     expect(col.rows.map((r) => r.state)).toEqual(['idle', 'idle', 'idle', 'idle', 'idle']);
+  });
+});
+
+describe('relayStageColumn — master forwarding a padawan-only job', () => {
+  const states = (col: StageColumnModel) => col.rows.map((r) => r.state);
+  const core = (
+    stage: 'QUEUED' | 'UPLOADING_TO_MASTER' | 'SENDING' | 'VERIFYING' | 'FLASHING' | 'REBOOTING',
+    bytesSent = 0,
+  ): ControllerFlashStateBySlot => ({ controllerId: 'core', stage, bytesSent, totalBytes: 100 });
+  const dome = (stage: 'SENDING' | 'FLASHING'): ControllerFlashStateBySlot => ({
+    controllerId: 'dome',
+    stage,
+  });
+  const coreFailed: ControllerFlashStateBySlot = {
+    controllerId: 'core',
+    stage: 'FAILED',
+    error: 'data_retry_exceeded',
+  };
+
+  it('takes the relay role, with the steps it skips marked na', () => {
+    const col = relayStageColumn(master, [core('QUEUED')]);
+    expect(col.role).toBe('relay');
+    expect(states(col)).toEqual(['idle', 'idle', 'na', 'na', 'na']);
+    for (const stage of ['verify', 'flash', 'reboot']) {
+      expect(byStage(col, stage).hintKey).toBe('firmware_view.stages.not_flashed');
+    }
+    expect(byStage(col, 'transfer').labelKey).toBe('firmware_view.stages.transfer.label');
+    expect(byStage(col, 'transfer').hintKey).toBe('firmware_view.stages.transfer.hint');
+  });
+
+  it('shows the upload on Download with its live percent', () => {
+    const col = relayStageColumn(master, [core('UPLOADING_TO_MASTER', 50)]);
+    expect(states(col)).toEqual(['current', 'idle', 'na', 'na', 'na']);
+    expect(byStage(col, 'download').percent).toBe(50);
+  });
+
+  it('shows Transfer current, without a percent, while a padawan receives', () => {
+    const col = relayStageColumn(master, [core('SENDING', 30)]);
+    expect(states(col)).toEqual(['done', 'current', 'na', 'na', 'na']);
+    expect(byStage(col, 'download').percent).toBe(100);
+    expect(byStage(col, 'transfer').percent).toBeNull();
+  });
+
+  it.each([
+    core('VERIFYING'),
+    core('FLASHING'),
+    core('REBOOTING'),
+    { controllerId: 'core', stage: 'FINALIZING', pendingDetail: 'waiting' } as const,
+    { controllerId: 'core', stage: 'VERSION_CONFIRMED', finalVersion: '1.4.2' } as const,
+  ])('keeps both steps done once the padawan is at $stage', (state) => {
+    const col = relayStageColumn(master, [state]);
+    expect(states(col)).toEqual(['done', 'done', 'na', 'na', 'na']);
+  });
+
+  it('follows the padawan furthest behind, whatever the order', () => {
+    const behind = dome('SENDING');
+    const ahead = core('FLASHING');
+    expect(states(relayStageColumn(master, [ahead, behind]))[1]).toBe('current');
+    expect(states(relayStageColumn(master, [behind, ahead]))[1]).toBe('current');
+  });
+
+  it('skips a failed padawan while another is going', () => {
+    for (const order of [
+      [coreFailed, dome('SENDING')],
+      [dome('SENDING'), coreFailed],
+    ]) {
+      const col = relayStageColumn(master, order, { failedStage: 'transfer' });
+      expect(states(col)).toEqual(['done', 'current', 'na', 'na', 'na']);
+    }
+  });
+
+  it('marks the relay step that failed when every padawan failed', () => {
+    const at = (failedStage: FirmwareStage | null) =>
+      states(relayStageColumn(master, [coreFailed], { failedStage }));
+    expect(at('download')).toEqual(['failed', 'idle', 'na', 'na', 'na']);
+    expect(at('transfer')).toEqual(['done', 'failed', 'na', 'na', 'na']);
+    // Failed after the relay's part: the padawan's own column shows it.
+    expect(at('flash')).toEqual(['done', 'done', 'na', 'na', 'na']);
   });
 });

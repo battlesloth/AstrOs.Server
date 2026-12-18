@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import AstrosFirmwareStagesBoard from './AstrosFirmwareStagesBoard.vue';
-import { controllerStageColumn } from '@/utils/firmwareStageBoard';
+import { controllerStageColumn, relayStageColumn } from '@/utils/firmwareStageBoard';
+import type { ControllerFlashStateBySlot } from '@/types/firmware';
 
 const meta = {
   title: 'Components/Firmware/AstrosFirmwareStagesBoard',
@@ -37,6 +38,24 @@ export const MidUpdate: Story = {
         bytesSent: 54,
         totalBytes: 100,
       }),
+      controllerStageColumn(dome, undefined),
+    ],
+  },
+};
+
+const coreUploading: ControllerFlashStateBySlot = {
+  controllerId: 'core',
+  stage: 'UPLOADING_TO_MASTER',
+  bytesSent: 42,
+  totalBytes: 100,
+};
+
+// Only Core is flashed: Body relays the file, Dome is out of the job.
+export const PadawanOnly: Story = {
+  args: {
+    columns: [
+      relayStageColumn(body, [coreUploading]),
+      controllerStageColumn(core, coreUploading),
       controllerStageColumn(dome, undefined),
     ],
   },

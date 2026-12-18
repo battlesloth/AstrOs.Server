@@ -788,6 +788,12 @@ From the T-044 review (2026-12-15):
 - **Server: a `FW_DEPLOY_DONE` that leaves a target non-terminal with no Finalizing row stalls the job.** The deploy-stall watchdog is disarmed, nothing else is armed, so no `flashJobDone`/`flashJobFailed` is sent and the lock is held until a server restart (no Cancel button, issue 36). The firmware already triggers it: its `"unknown"`-id FAILED rows (`forwarder_busy`, `empty_order_list`, `not_master`) are skipped at info level, and their reason is lost. Fix: `failJob('protocol_violation', …)` naming the omitted controller and the unknown rows.
 - **Recovery after a lost terminal event shows a FAILED master as success.** If the WS is down while `completePendingResolution` sends FAILED `post_reboot_timeout`, `flashJobDone` and the lock release, the reconnect's `handleLockStateChanged` calls `applyJobDone` on stale states, and the normalizer turns the master's in-flight stage into VERSION_CONFIRMED: "✓ all updated" plus a warning. The server has already cleared `currentJob`, so the result can't be fetched again.
 
+From the T-046 review (2026-12-18):
+
+- **With two padawans in a job, a failed transfer can show on the wrong row.** The master serves padawans one after the other and sends no progress frame for one it abandons (`OtaForwarder.cpp`, `abortCurrentPadawan`). Core then stays at Receive until the job ends, and gets its `!` on whatever stage Dome reached (`reboot`): its Receive, Verify and Flash read ✓, and so does Body's Transfer. A stage per controller in `collectFailedControllers` (`stores/firmware.ts`) would fix both columns.
+- **A WS reconnect leaves `currentStage` stale.** `applyJobStarted` replaces `controllerStates` from the snapshot but not `currentStage`. If a controller then fails before the next progress frame, its `!` lands on the stage from before the drop. Derive `currentStage` from the snapshot.
+- **The STAGES board's skipped rows have low contrast** (a11y pass): `#93a3b3` on white, about 2.6:1. Also, a master's Transfer reads the same to a screen reader whether pending or done (the ✓ is `aria-hidden`, and the row has no percent).
+
 Open local branches (pre-workflow threads, unmerged into `develop`):
 
 - `debug/serial-rx-frame-diag` — temp serial-RX + deploy-route diagnostics

@@ -134,6 +134,8 @@
       "in_progress": "IN PROGRESS",
       "not_in_update": "NOT IN UPDATE",
       "master_only": "Master only",
+      "relay_only": "MASTER · RELAY ONLY",
+      "not_flashed": "Not being flashed",
       "download": {
         "label": "Download",
         "hint": "Master receives file"
