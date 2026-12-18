@@ -76,6 +76,7 @@ import { JobLock } from './job_lock/job_lock.js';
 import { rejectIfLocked } from './guard/ws_lock_guard.js';
 import { buildLockStateResponse } from './models/networking/lock_responses.js';
 import { buildPanicStateResponse } from './models/networking/panic_responses.js';
+import { LineResync } from './serial/line_resync.js';
 import { SerialMessageType } from './serial/serial_message.js';
 import {
   ConfigSyncResponse,
@@ -205,6 +206,7 @@ export class ApiServer {
   private serialWorker!: Worker;
   private serialPort: any;
   private serialParser: any;
+  private readonly lineResync = new LineResync();
 
   private readonly workerScriptUrl: URL;
   private readonly onWorkerError?: (err: Error) => void;
@@ -1053,7 +1055,7 @@ export class ApiServer {
         logger.error(`Invalid message received: ${JSON.stringify(msg)}`);
         break;
       case SerialWorkerResponseType.SEND_SERIAL_MESSAGE:
-        this.serialPort.write(msg.data, (err: any) => {
+        this.serialPort.write(this.lineResync.frame(msg.data, performance.now()), (err: any) => {
           if (err) {
             logger.error(`Error sending serial message: ${err}`);
           }

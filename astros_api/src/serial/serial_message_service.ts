@@ -205,7 +205,9 @@ export class SerialMessageService {
       return;
     }
 
-    logger.error(`Timeout for message: ${JSON.stringify(tracker)}`);
+    // A Map serializes as {}, which would hide which controllers stayed silent.
+    const controllerStatus = Object.fromEntries(tracker.controllerStatus);
+    logger.error(`Timeout for message: ${JSON.stringify({ ...tracker, controllerStatus })}`);
 
     const result = this.generateFailureResponse(tracker);
 

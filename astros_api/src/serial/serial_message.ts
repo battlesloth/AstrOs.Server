@@ -10,7 +10,8 @@ export enum SerialMessageType {
   //
   // RAW_WIRE: parent → worker. "Send these pre-formed wire bytes verbatim."
   // The worker echoes them back as { type: SEND_SERIAL_MESSAGE, data }
-  // so the parent's existing handler writes them to the port. This path
+  // so the parent's existing handler writes them to the port (after a quiet
+  // spell with a '\n' in front, like any message: LineResync). This path
   // bypasses msgService.generateMessage's tracker/timeout machinery —
   // intentional, because the firmware streamer (c.6b) has its own
   // sliding-window retry budget and would conflict with msgService firing
