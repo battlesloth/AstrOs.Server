@@ -66,4 +66,5 @@ Reproduced against the real store with a Core-only job: while the state is `UPLO
 - [x] Mutations (the four listed, plus the live-stage fallback, the empty-job guard, the master-only check and the all-padawans input)
 - [x] Per-commit review: nothing Critical or Important; Minors fixed, older causes to the Backlog
 - [x] Five-agent pre-push review: nothing Critical; three Important test gaps and the comment, QA and Backlog wording fixed
-- [ ] QA case 15 on the bench
+- [x] QA case 15 on a mock bench (Jeff, 2026-12-18: passed): the real API and this branch's Vue app over a PTY pair, with a simulated master and padawan
+- [ ] QA case 15 on the real bench
