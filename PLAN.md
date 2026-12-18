@@ -197,6 +197,11 @@ Captured 2026-12-02 (Jeff: "capture it now, but I need to get 1.3.0 out"). Nothi
 
 ## Backlog (unscheduled candidates)
 
+From T-048 (2026-12-18):
+
+- **The smoke test's own port write doesn't clear stray bytes** (T-048 review). `astros_smoke_test/src/core/transport.ts` writes to the port itself, so its first message after a cold start can still be lost. Use `LineResync` there if T-048 proves right on the droid.
+- **The master accepts a script deploy that was cut off partway** (T-048 review, by reading). A server killed while writing a `DEPLOY_SCRIPT` leaves a partial line; whatever ends it (the next message, or T-048's line ending) makes the master save the cut-off script. Nothing in the message says how long it should be. Needs a protocol change, so a design task with AstrOs.ESP.
+
 From the 1.3.0-RC.2 release regression (2026-12-16):
 
 - **On a phone in landscape, the mobile remote cuts off Stop All** (regression issue 40; Jeff, 2026-12-16: Backlog). `.mobile-remote-view` (`views/MobileRemoteView.vue`) is `height: 100dvh` with `overflow: hidden`, so its 448 px of content is clipped to the screen and nothing scrolls. Stop All sits at y 363–413: at 844×390 and 915×412 only its top edge shows, and at 750×342 it is off-screen; a real browser's toolbar makes it worse. Portrait is fine. `mobile-remote.md`'s edge case ("Rotate device … layout stays full-screen and usable") fails until this is fixed. Pre-existing (the sizing dates from 2026-05-31). Found in emulation; a real phone's check is on the RC.2 sign-off walk (case M5).

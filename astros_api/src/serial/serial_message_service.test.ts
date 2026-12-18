@@ -9,6 +9,7 @@ import type {
   ConfigSyncResponse,
   RegistrationResponse,
   ScriptDeployResponse,
+  ScriptRunResponse,
 } from './serial_worker_response.js';
 
 const GS = MessageHelper.GS;
@@ -437,6 +438,38 @@ describe('SerialMessageService', () => {
 
       // Tracker should be deleted
       expect(service.messageTracker.has('msg-1')).toBe(false);
+    });
+
+    it('names the controllers that answered and those that did not when it times out', () => {
+      const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+      const service = new SerialMessageService(vi.fn());
+      service.setMessageTimeout(
+        SerialMessageType.RUN_SCRIPT,
+        'msg-1',
+        ['00:00:00:00:00:00', 'AA:BB:CC:DD:EE:01'],
+        'script-1',
+      );
+      service.updateTracker('msg-1', {
+        type: SerialWorkerResponseType.SCRIPT_RUN,
+        success: true,
+        scriptId: 'script-1',
+        controller: { id: '', name: 'master', address: '00:00:00:00:00:00' },
+      } as ScriptRunResponse);
+
+      service.handleTimeout('msg-1');
+
+      const lines = errorSpy.mock.calls.map((call) => call[0] as unknown as string);
+      errorSpy.mockRestore();
+      expect(lines).toHaveLength(1);
+      const line = lines[0];
+      const prefix = 'Timeout for message: ';
+      expect(line.startsWith(prefix)).toBe(true);
+      expect(JSON.parse(line.slice(prefix.length))).toEqual({
+        id: 'msg-1',
+        type: SerialMessageType.RUN_SCRIPT,
+        metaData: 'script-1',
+        controllerStatus: { '00:00:00:00:00:00': true, 'AA:BB:CC:DD:EE:01': false },
+      });
     });
 
     it('should handle REGISTRATION_SYNC ACK using master address', () => {

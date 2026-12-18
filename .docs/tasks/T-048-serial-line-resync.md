@@ -18,7 +18,7 @@ Reported by Jeff, 2026-12-18, from the real droid (server 1.3.0 on a Raspberry P
 
 ## Contract (pinned — do not change)
 
-- **The message format** (`.docs/protocol.md`): `[type][RS][validator][RS][msg-id][GS][payload]\n`. A message's own bytes don't change; the extra `\n` is an empty line before it, which released masters reject with a log line and no reply.
+- **The message format** (`.docs/protocol.md`): `[type][RS][validator][RS][msg-id][GS][payload]\n`. A message's own bytes don't change; the extra `\n` is an empty line before it, which released masters reject with two log lines (the empty line and "Invalid message") and no reply.
 - **Message content and timeouts:** `MessageGenerator`, `MessageHelper.MessageTimeouts`, and what a timeout tells the page.
 - **The firmware upload's pacing:** chunks in a running upload get no extra byte and no extra log line on the master.
 
@@ -31,11 +31,11 @@ Reported by Jeff, 2026-12-18, from the real droid (server 1.3.0 on a Raspberry P
 
 ## Acceptance criteria
 
-- [ ] With stray bytes on the line, the first message after a boot reaches the simulated master intact (PTY integration test that fails without the change).
-- [ ] The first message, and any message after 1 s or more of quiet, is preceded by one `\n`; messages closer together are not.
-- [ ] The timeout log names the controllers that answered and those that didn't.
-- [ ] The existing firmware-flash integration tests pass unchanged.
-- [ ] Mutations, each failing a test: no `\n` on the first message, none after a quiet spell, and one on every message.
+- [x] With stray bytes on the line, the first message after a boot reaches the simulated master intact (PTY integration test that fails without the change).
+- [x] The first message, and any message after 1 s or more of quiet, is preceded by one `\n`; messages closer together are not.
+- [x] The timeout log names the controllers that answered and those that didn't. (For script runs, deploys and syncs. A Test button's answer is never matched to its command, so it always shows `false`: Backlog, "Direct commands: false timeout ERROR".)
+- [x] The existing firmware-flash integration tests pass unchanged.
+- [x] Mutations, each failing a test: no `\n` on the first message, none after a quiet spell, and one on every message.
 - [ ] Human-gated: after a full power cycle of the real droid, the first script plays.
 
 ## Out of scope
@@ -43,6 +43,7 @@ Reported by Jeff, 2026-12-18, from the real droid (server 1.3.0 on a Raspberry P
 - The master aborting on a line it can't parse: an AstrOs.ESP task. That fix alone wouldn't play the first script, since the message would still be glued to the stray bytes.
 - Retrying a run that timed out, or telling the page about it.
 - Reopening the serial port after it closes.
+- The smoke test's own port write (`astros_smoke_test/src/core/transport.ts`): Backlog.
 
 ## Verification
 
@@ -54,11 +55,22 @@ Reported by Jeff, 2026-12-18, from the real droid (server 1.3.0 on a Raspberry P
 
 | Condition | Response |
 |---|---|
-| Stray bytes before the first message | The `\n` ends them as a line of their own; the master rejects it and reads the message |
+| Stray bytes before the first message | The `\n` ends them as a line of their own; the master rejects it and reads the message. (Noise that happens to hold two RS bytes, 0x1E, still aborts the master: the AstrOs.ESP task) |
 | Stray bytes that hold a `\n` themselves | Same: what is left after it is ended by ours |
-| No stray bytes | The master gets an empty line: one rejected-line log entry, no reply |
-| Stray bytes during a busy spell (under 1 s between messages) | Not covered, as today: that message is lost and the next one gets through |
+| No stray bytes | The master gets an empty line: two log entries, no reply |
+| Stray bytes during a busy spell (under 1 s between messages) | Not covered, as today: that message is lost, the master aborts and restarts, and so are any sent until it is back |
 | The write fails | Logged as today. The message is lost, and one sent within 1 s goes without a `\n` |
 | Master restarts while the server runs | Its buffer starts empty; nothing needed |
 | The Pi's clock jumps | No effect: `performance.now()` only moves forward |
 | Server restarts | New instance, so its first message gets a `\n` |
+| Server killed partway through writing a script deploy | The master may accept the cut-off script once its line is ended. Not new: today the next message ends it instead. Backlog |
+
+## Implementation checklist
+
+- [x] Failing tests: the class, the timeout log, the PTY integration test with a clean-line control
+- [x] `LineResync`, its use at the one port write, the timeout log
+- [x] Mutations (the three listed, plus the port write not using it, the time never updating, and at the port write: a new instance per message, a constant clock, the wall clock)
+- [x] QA plan `serial-cold-start.md`
+- [x] Per-commit review: nothing Critical; two Important (no test at the port write, the QA guide misreading Test-button timeouts) and the Minors fixed
+- [ ] Five-agent pre-push review
+- [ ] QA cases 1–3 on the real droid
