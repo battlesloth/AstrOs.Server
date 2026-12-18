@@ -56,20 +56,47 @@ function gpioSpan(minGapMs: unknown, maxGapMs: unknown): ScriptEvent {
 }
 
 describe('spanSummary', () => {
-  it('writes out a servo span: gaps, position range and move range', () => {
-    expect(onServoLane(servoSpan())).toBe('Random · every 0.4–2.0 s / pos 20–100% · move 15–60%');
+  it('writes out a servo span: gaps, position range, move range and speed', () => {
+    expect(onServoLane(servoSpan())).toBe(
+      'Random · every 0.4–2.0 s / pos 20–100% · move 15–60% · speed unlimited',
+    );
   });
 
   it('reads a blank max move as open-ended', () => {
     expect(onServoLane(servoSpan({ maxMove: null }))).toBe(
-      'Random · every 0.4–2.0 s / pos 20–100% · move ≥15%',
+      'Random · every 0.4–2.0 s / pos 20–100% · move ≥15% · speed unlimited',
     );
   });
 
   it('reads a missing max move as blank, as the API does', () => {
     const event = servoSpan();
     delete (event.event as unknown as Record<string, unknown>).maxMove;
-    expect(onServoLane(event)).toBe('Random · every 0.4–2.0 s / pos 20–100% · move ≥15%');
+    expect(onServoLane(event)).toBe(
+      'Random · every 0.4–2.0 s / pos 20–100% · move ≥15% · speed unlimited',
+    );
+  });
+
+  // 0 and 0 is unlimited (T-032), the dialog's word for it.
+  describe('speed', () => {
+    const MOVE = 'Random · every 0.4–2.0 s / pos 20–100% · move';
+
+    it.each([
+      ['a range', 20, 60, '20–60'],
+      ['one speed', 40, 40, '40'],
+      ['0 and 0', 0, 0, 'unlimited'],
+      ['a hand-edited 0 and 50', 0, 50, '0–50'],
+      ['a hand-edited 50 and 0', 50, 0, '50–0'],
+      ['a missing min', undefined, 60, '?–60'],
+      ['a max that is a string', 20, '60', '20–?'],
+      ['neither (an old-shape payload)', undefined, undefined, '?–?'],
+    ])('%s: %j and %j reads "speed %s"', (_name, minSpeed, maxSpeed, expected) => {
+      expect(onServoLane(servoSpan({ minSpeed, maxSpeed }))).toBe(
+        `${MOVE} 15–60% · speed ${expected}`,
+      );
+      expect(onServoLane(servoSpan({ minSpeed, maxSpeed, maxMove: null }))).toBe(
+        `${MOVE} ≥15% · speed ${expected}`,
+      );
+    });
   });
 
   it('writes out an ESP GPIO span as toggles', () => {
@@ -77,7 +104,15 @@ describe('spanSummary', () => {
   });
 
   it('writes out a digital Maestro span as toggles, ignoring its unused servo fields', () => {
-    const event = servoSpan({ isServo: false, minGapMs: 50, maxGapMs: 400, minPos: 0, maxPos: 0 });
+    const event = servoSpan({
+      isServo: false,
+      minGapMs: 50,
+      maxGapMs: 400,
+      minPos: 0,
+      maxPos: 0,
+      minSpeed: 20,
+      maxSpeed: 60,
+    });
     expect(onGpioLane(event)).toBe('Random · toggle every 0.05–0.40 s');
   });
 
@@ -89,7 +124,7 @@ describe('spanSummary', () => {
   describe('the kind comes from the lane, not the payload', () => {
     it('reads a span on a servo lane as a servo, though its payload says digital', () => {
       expect(onServoLane(servoSpan({ isServo: false }))).toBe(
-        'Random · every 0.4–2.0 s / pos 20–100% · move 15–60%',
+        'Random · every 0.4–2.0 s / pos 20–100% · move 15–60% · speed unlimited',
       );
     });
 
@@ -101,7 +136,9 @@ describe('spanSummary', () => {
     it('reads a Maestro span with no isServo (an old or hand-edited payload) by its lane', () => {
       const event = servoSpan({ minGapMs: 50, maxGapMs: 400 });
       delete (event.event as unknown as Record<string, unknown>).isServo;
-      expect(onServoLane(event)).toBe('Random · every 0.05–0.40 s / pos 20–100% · move 15–60%');
+      expect(onServoLane(event)).toBe(
+        'Random · every 0.05–0.40 s / pos 20–100% · move 15–60% · speed unlimited',
+      );
       expect(onGpioLane(event)).toBe('Random · toggle every 0.05–0.40 s');
     });
   });
@@ -130,13 +167,13 @@ describe('spanSummary', () => {
 
     it('a position that is a string', () => {
       expect(onServoLane(servoSpan({ minPos: '20' }))).toBe(
-        'Random · every 0.4–2.0 s / pos ?–100% · move 15–60%',
+        'Random · every 0.4–2.0 s / pos ?–100% · move 15–60% · speed unlimited',
       );
     });
 
     it('a max move that is set but not a number', () => {
       expect(onServoLane(servoSpan({ maxMove: 'lots' }))).toBe(
-        'Random · every 0.4–2.0 s / pos 20–100% · move 15–?%',
+        'Random · every 0.4–2.0 s / pos 20–100% · move 15–?% · speed unlimited',
       );
     });
 

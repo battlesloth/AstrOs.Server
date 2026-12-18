@@ -27,10 +27,10 @@ GPIO and digital summaries don't change: those spans have no speed.
 
 ## Acceptance criteria
 
-- [ ] Each form above, with and without a max move, from the real `enUS` strings
-- [ ] GPIO, digital and other lanes' text is unchanged
-- [ ] On the real timeline the speed shows on a wide bar, and a narrow bar still cuts the text with "..."
-- [ ] The spec's example and the QA plan's quoted summaries match the new text
+- [x] Each form above, with and without a max move, from the real `enUS` strings
+- [x] GPIO, digital and other lanes' text is unchanged
+- [x] On the real timeline the speed shows on a wide bar, and a narrow bar still cuts the text with "..."
+- [x] The spec's example and the QA plan's quoted summaries match the new text
 - [ ] Human-gated: `random-span-events.md` case 22
 
 ## Out of scope
@@ -43,3 +43,12 @@ GPIO and digital summaries don't change: those spans have no speed.
 - `npm run test:unit -- --run` in `astros_vue`: all green. `npm run build`, format and lint clean.
 - Mutations, each failing a spec: the unlimited rule, the one-speed rule, min and max swapped, the speed dropped from either servo string.
 - The scripter opened in a browser on a script with servo spans: a screenshot shows the three forms and a cut one.
+
+## Implementation checklist
+
+- [x] Failing specs, then `speedText` in `spanSummary.ts` and its strings
+- [x] Spec example, QA cases 22 and 38, and the QA plan's unit list
+- [x] Mutations: the four listed, plus either 0 as unlimited, only the max 0 as unlimited, and the one-speed rule without its number check; each fails a spec
+- [x] The real scripter on a copy of the regression database (mock bench, Playwright screenshots): a range, one speed and unlimited on wide bars, wrapped at the 10 s zoom, and cut with "..." at the 20 s zoom
+- [x] Five-agent review of the whole branch, run before the one code commit, so it is the per-commit review too: no bugs; a QA step with the wrong speed and a missing test (50 and 0) fixed
+- Accepted: the speed comes last, so a narrow bar cuts it first, and the cut can fall inside a number ("speed 2...")
