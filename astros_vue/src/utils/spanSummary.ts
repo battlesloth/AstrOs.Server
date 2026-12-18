@@ -44,12 +44,22 @@ function servoSummary(payload: SpanPayload, t: Translate): string {
     minPos: formatNumber(payload.minPos),
     maxPos: formatNumber(payload.maxPos),
     minMove: formatNumber(payload.minMove),
+    speed: speedText(payload.minSpeed, payload.maxSpeed, t),
   };
   // A missing max move is no maximum, as the API reads it.
   if (payload.maxMove == null) {
     return t(`${KEYS}.servo_no_max_move`, values);
   }
   return t(`${KEYS}.servo`, { ...values, maxMove: formatNumber(payload.maxMove) });
+}
+
+// 0 and 0 is unlimited (T-032), the dialog's word for it; one speed is shown
+// once.
+function speedText(min: unknown, max: unknown, t: Translate): string {
+  if (min === 0 && max === 0) return t(`${KEYS}.speed_unlimited`, {});
+  const minSpeed = formatNumber(min);
+  if (isFiniteNumber(min) && min === max) return minSpeed;
+  return t(`${KEYS}.speed_range`, { minSpeed, maxSpeed: formatNumber(max) });
 }
 
 // Gaps are stored in whole ms and shown in seconds. Both ends of the range
