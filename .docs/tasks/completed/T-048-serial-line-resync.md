@@ -1,6 +1,6 @@
 # T-048: Clear stray bytes off the serial line before the first message
 
-<!-- File: .docs/tasks/T-048-serial-line-resync.md. Branch: feature/T-048-serial-line-resync.
+<!-- File: .docs/tasks/completed/T-048-serial-line-resync.md. Branch: feature/T-048-serial-line-resync.
      PR title: "T-048: Clear stray bytes off the serial line before the first message". For 1.3.1. -->
 
 ## Context
@@ -36,7 +36,7 @@ Reported by Jeff, 2026-12-18, from the real droid (server 1.3.0 on a Raspberry P
 - [x] The timeout log names the controllers that answered and those that didn't. (For script runs and script deploys. A refused config sync still shows `false`, next to an `Unhandled DEPLOY_CONFIG_NAK` warning; the scripter's channel Test is never answered, so it always shows `false`: Backlog, "Direct commands: false timeout ERROR".)
 - [x] The existing firmware-flash integration tests pass unchanged.
 - [x] Mutations, each failing a test: no `\n` on the first message, none after a quiet spell, and one on every message.
-- [ ] Human-gated: after a full power cycle of the real droid, the first script plays.
+- [ ] Human-gated: after a full power cycle of the real droid, the first script plays. (Open at close-out, 2026-12-18: under Next in `PLAN.md`.)
 
 ## Out of scope
 
@@ -73,4 +73,4 @@ Reported by Jeff, 2026-12-18, from the real droid (server 1.3.0 on a Raspberry P
 - [x] QA plan `serial-cold-start.md`
 - [x] Per-commit review: nothing Critical; two Important (no test at the port write, the QA guide misreading Test-button timeouts) and the Minors fixed
 - [x] Five-agent pre-push review: nothing Critical, no bug in the change. Fixed: the QA guide read log lines that are never written, the timeout log had no test from a real ACK or NAK, and wording
-- [ ] QA cases 1–3 on the real droid
+- [ ] QA cases 1–3 on the real droid (open at close-out; under Next in `PLAN.md`)
