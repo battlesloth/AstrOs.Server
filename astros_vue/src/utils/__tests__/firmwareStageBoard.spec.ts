@@ -117,7 +117,7 @@ describe('controllerStageColumn — master', () => {
     expect(byStage(col, 'download').state).toBe('done');
     expect(byStage(col, 'download').percent).toBe(100);
     expect(byStage(col, 'transfer').state).toBe('current');
-    // The master's Transfer is a broadcast to the padawans — no single percent.
+    // The percent is on each padawan's Receive row, not the master's Transfer.
     expect(byStage(col, 'transfer').percent).toBeNull();
   });
 
@@ -316,22 +316,43 @@ describe('relayStageColumn — master forwarding a padawan-only job', () => {
     expect(states(relayStageColumn(master, [behind, ahead]))[1]).toBe('current');
   });
 
-  it('skips a failed padawan while another is going', () => {
+  // The server puts every padawan at SENDING when the upload ends, and the
+  // firmware serves them one at a time, so a waiting one reads SENDING while
+  // the first goes on to confirmed.
+  it.each([
+    core('VERIFYING'),
+    core('REBOOTING'),
+    { controllerId: 'core', stage: 'FINALIZING', pendingDetail: 'waiting' } as const,
+    { controllerId: 'core', stage: 'VERSION_CONFIRMED', finalVersion: '1.4.2' } as const,
+  ])('keeps Transfer current while one padawan is at SENDING and another at $stage', (ahead) => {
+    expect(states(relayStageColumn(master, [ahead, dome('SENDING')]))[1]).toBe('current');
+  });
+
+  it.each([
+    { other: dome('SENDING'), transfer: 'current' },
+    {
+      other: { controllerId: 'dome', stage: 'VERSION_CONFIRMED', finalVersion: '1.4.2' } as const,
+      transfer: 'done',
+    },
+  ])('skips a failed padawan when the other is at $other.stage', ({ other, transfer }) => {
     for (const order of [
-      [coreFailed, dome('SENDING')],
-      [dome('SENDING'), coreFailed],
+      [coreFailed, other],
+      [other, coreFailed],
     ]) {
       const col = relayStageColumn(master, order, { failedStage: 'transfer' });
-      expect(states(col)).toEqual(['done', 'current', 'na', 'na', 'na']);
+      expect(states(col)).toEqual(['done', transfer, 'na', 'na', 'na']);
     }
   });
 
   it('marks the relay step that failed when every padawan failed', () => {
+    const domeFailed: ControllerFlashStateBySlot = { ...coreFailed, controllerId: 'dome' };
     const at = (failedStage: FirmwareStage | null) =>
-      states(relayStageColumn(master, [coreFailed], { failedStage }));
+      states(relayStageColumn(master, [coreFailed, domeFailed], { failedStage }));
     expect(at('download')).toEqual(['failed', 'idle', 'na', 'na', 'na']);
     expect(at('transfer')).toEqual(['done', 'failed', 'na', 'na', 'na']);
     // Failed after the relay's part: the padawan's own column shows it.
     expect(at('flash')).toEqual(['done', 'done', 'na', 'na', 'na']);
+    // No stage known (the upload never began): no row is blamed.
+    expect(at(null)).toEqual(['idle', 'idle', 'na', 'na', 'na']);
   });
 });

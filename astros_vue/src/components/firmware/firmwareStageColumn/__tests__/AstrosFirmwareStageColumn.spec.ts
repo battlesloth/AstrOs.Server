@@ -93,7 +93,7 @@ describe('AstrosFirmwareStageColumn', () => {
     expect(doneRow.find('.astros-firmware-stage-column__progress--done').text()).toBe('100%');
   });
 
-  it('renders the master Transfer label and MASTER role with no percent (broadcast step)', () => {
+  it('renders the master Transfer label and MASTER role with no percent', () => {
     const wrapper = mountColFor(master, {
       controllerId: 'body',
       stage: 'SENDING',
@@ -102,7 +102,7 @@ describe('AstrosFirmwareStageColumn', () => {
     });
     expect(wrapper.text()).toContain('MASTER');
     expect(wrapper.text()).toContain('Transfer');
-    // The master's current Transfer row is a broadcast — generic in-progress
+    // The percent is on each padawan's Receive row — generic in-progress
     // badge, never a numeric percent.
     const current = wrapper.find('.astros-firmware-stage-column__row--current');
     expect(current.exists()).toBe(true);

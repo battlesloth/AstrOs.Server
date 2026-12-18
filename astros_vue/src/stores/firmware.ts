@@ -605,7 +605,7 @@ export const useFirmwareStore = defineStore('firmware', () => {
     // terminal state"), NOT a success signal — see
     // flash_orchestrator.ts handleDeployDone. Reconstitute a UI outcome:
     // any FAILED entry routes through the applyJobFailed surface so the
-    // result bar, topology, stages list and error region render the
+    // result bar, topology, STAGES board and error region render the
     // failure rather than a green "all updated". `currentStage.value` is
     // preserved at this point so each FailedControllerSummary captures the
     // UI stage the job was on when the failure landed.
@@ -1036,8 +1036,8 @@ export const useFirmwareStore = defineStore('firmware', () => {
   // Per-controller STAGES board projection. One column per fleet controller;
   // controllers absent from `controllerStates` render as "NOT IN UPDATE",
   // except a master whose padawans are in the job: it relays the file to them.
-  // Failure rows are sourced from `failedControllers` (the wire FAILED state
-  // carries no stage). Mirrors the `progressByControllerId` projection pattern.
+  // Failure rows take their stage from `failedControllers` (the wire FAILED
+  // state carries no stage). Mirrors the `progressByControllerId` projection pattern.
   const stageBoard = computed<StageColumnModel[]>(() => {
     const failedStageById = new Map<SlotId, FirmwareStage | null>(
       failedControllers.value.map((f) => [f.id, f.stage]),
@@ -1046,8 +1046,9 @@ export const useFirmwareStore = defineStore('firmware', () => {
       const state = controllerStates.value.get(c.id);
       if (c.isMaster && state === undefined && controllerStates.value.size > 0) {
         return relayStageColumn(c, [...controllerStates.value.values()], {
-          // Every entry carries the job's stage. Until the job ends there are
-          // none, so a padawan that failed early uses the live stage.
+          // Every `failedControllers` entry carries the job's stage. Until the
+          // job ends there are none, so a padawan that failed early uses the
+          // live stage.
           failedStage: failedControllers.value[0]?.stage ?? currentStage.value,
         });
       }

@@ -7,12 +7,12 @@
 
 Reported by Jeff, 2026-12-18: when the Firmware page flashes modules without Body, Body's Download and Transfer stages are greyed out, so the page looks like it's doing nothing.
 
-Every padawan update goes through the master. The server uploads the file to it over serial (about 7 minutes, per `flash_orchestrator.ts`), and the master then sends it to each padawan. The STAGES board only gives a controller live rows when it is a target of the job:
+Every padawan update goes through the master. The server uploads the file to it over serial (about 2.5 minutes on the bench, `firmware-ota-phase-c-server.md` S1), and the master then sends it to each padawan. The STAGES board only gives a controller live rows when it is a target of the job:
 
 - **Body** isn't a target, so `controllerStageColumn` gets no state for it: the column is dimmed, reads "NOT IN UPDATE" and every row is pending.
 - **Core** carries the upload (`UPLOADING_TO_MASTER`, with byte counts, which the server copies onto every target), but a padawan's Download row is always "Master only" (`na`).
 
-Reproduced against the real store with a Core-only job: while the state is `UPLOADING_TO_MASTER` at 50%, no row in any column is current. The progress reaches the page and nothing shows it. An upload that fails has the same gap: no row shows the `!`.
+Reproduced against the real store with a Core-only job: while the state is `UPLOADING_TO_MASTER` at 50%, no row in any column is current. The progress reaches the page and nothing shows it. An upload that fails partway has the same gap: no row shows the `!`.
 
 ## Contract (pinned — do not change)
 
@@ -40,7 +40,7 @@ Reproduced against the real store with a Core-only job: while the state is `UPLO
 - [x] While Core receives, Body's Download is done and its Transfer is current; once Core is past receiving, both are done and stay done to the end of the job.
 - [x] With Core and Dome in the job, Body's Transfer stays current until both are past receiving.
 - [x] Body's Verify, Flash and Reboot never become current, done or failed in a job it isn't in.
-- [x] An upload that fails puts the `!` on Body's Download row.
+- [x] An upload that fails after it has started puts the `!` on Body's Download row. (Before that, no stage is known and no row is marked, as for a master in the job: Backlog.)
 - [x] Body in the job, and the board before any job, render as before.
 - [x] Mutations, each failing a spec: the furthest-behind choice, the FAILED skip, the `na` rows, and the store's relay branch.
 - [ ] Human-gated: the new QA case on the bench.
@@ -65,5 +65,5 @@ Reproduced against the real store with a Core-only job: while the state is `UPLO
 - [x] QA case 15
 - [x] Mutations (the four listed, plus the live-stage fallback, the empty-job guard, the master-only check and the all-padawans input)
 - [x] Per-commit review: nothing Critical or Important; Minors fixed, older causes to the Backlog
-- [ ] Five-agent pre-push review
+- [x] Five-agent pre-push review: nothing Critical; three Important test gaps and the comment, QA and Backlog wording fixed
 - [ ] QA case 15 on the bench
