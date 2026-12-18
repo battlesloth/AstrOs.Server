@@ -20,7 +20,7 @@ Reported by Jeff, 2026-12-18, from the real droid (server 1.3.0 on a Raspberry P
 
 - **The message format** (`.docs/protocol.md`): `[type][RS][validator][RS][msg-id][GS][payload]\n`. A message's own bytes don't change; the extra `\n` is an empty line before it, which released masters reject with two log lines (the empty line and "Invalid message") and no reply.
 - **Message content and timeouts:** `MessageGenerator`, `MessageHelper.MessageTimeouts`, and what a timeout tells the page.
-- **The firmware upload's pacing:** chunks in a running upload get no extra byte and no extra log line on the master.
+- **The firmware upload's pacing:** chunks sent less than 1 s apart get no extra byte and no extra log line on the master. (Amended 2026-12-18, Jeff: it said chunks never do. One sent after a pause of 1 s or more, such as a resend after a missed reply, gets the `\n`; the master rejects the empty line before any upload code.)
 
 ## Task
 
