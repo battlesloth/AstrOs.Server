@@ -1,6 +1,6 @@
 # T-046: Show the master's Download and Transfer stages when only padawans are flashed
 
-<!-- File: .docs/tasks/T-046-relay-stages.md. Branch: feature/T-046-relay-stages.
+<!-- File: .docs/tasks/completed/T-046-relay-stages.md. Branch: feature/T-046-relay-stages.
      PR title: "T-046: Show the master's Download and Transfer stages when only padawans are flashed". -->
 
 ## Context
@@ -43,7 +43,7 @@ Reproduced against the real store with a Core-only job: while the state is `UPLO
 - [x] An upload that fails after it has started puts the `!` on Body's Download row. (Before that, no stage is known and no row is marked, as for a master in the job: Backlog.)
 - [x] Body in the job, and the board before any job, render as before.
 - [x] Mutations, each failing a spec: the furthest-behind choice, the FAILED skip, the `na` rows, and the store's relay branch.
-- [ ] Human-gated: the new QA case on the bench.
+- [ ] Human-gated: the new QA case on the bench. (Open at close-out, 2026-12-18: passed on a mock bench only; the real-bench run is under Next in `PLAN.md`.)
 
 ## Out of scope
 
@@ -67,4 +67,4 @@ Reproduced against the real store with a Core-only job: while the state is `UPLO
 - [x] Per-commit review: nothing Critical or Important; Minors fixed, older causes to the Backlog
 - [x] Five-agent pre-push review: nothing Critical; three Important test gaps and the comment, QA and Backlog wording fixed
 - [x] QA case 15 on a mock bench (Jeff, 2026-12-18: passed): the real API and this branch's Vue app over a PTY pair, with a simulated master and padawan
-- [ ] QA case 15 on the real bench
+- [ ] QA case 15 on the real bench (open at close-out; under Next in `PLAN.md`)
