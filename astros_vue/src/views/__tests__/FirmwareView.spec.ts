@@ -715,15 +715,18 @@ describe('FirmwareView stages-board gating', () => {
     mockWsHasEverConnected.value = true;
   });
 
-  it('renders the stages board during flashing phase', async () => {
-    const firmwareStore = useFirmwareStore();
-    firmwareStore.setPhase('flashing');
+  it.each(['flashing', 'done', 'failed'] as const)(
+    'renders the stages board in the %s phase',
+    async (phase) => {
+      const firmwareStore = useFirmwareStore();
+      firmwareStore.setPhase(phase);
 
-    const wrapper = mountFirmwareView();
-    await wrapper.vm.$nextTick();
+      const wrapper = mountFirmwareView();
+      await wrapper.vm.$nextTick();
 
-    expect(wrapper.find('[data-test="stages-board"]').exists()).toBe(true);
-  });
+      expect(wrapper.find('[data-test="stages-board"]').exists()).toBe(true);
+    },
+  );
 
   it('hides the stages board during select phase', async () => {
     const firmwareStore = useFirmwareStore();

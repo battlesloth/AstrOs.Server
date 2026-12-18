@@ -3,6 +3,7 @@ import type {
   FirmwareControllerView,
   FirmwarePhase,
   FirmwareStage,
+  ServerFwStage,
   SlotId,
 } from '@/types/firmware';
 import { mapServerStageToUiStage } from '@/utils/firmwareStageMapping';
@@ -44,14 +45,17 @@ export function stageRowState(input: StageRowStateInput): StageRowState {
 
 // ---- Per-controller board derivation ----
 
-// 'na' = stage doesn't apply to this controller (padawan Download).
+// 'na' = stage doesn't apply to this controller (padawan Download; the steps
+// after Transfer on a relaying master).
 export type StageBoardRowState = StageRowState | 'na';
 
-// 'idle' role = controller is not part of the current job ("NOT IN UPDATE").
-export type StageColumnRole = 'master' | 'padawan' | 'idle';
+// 'idle' role = controller is not a target of a job ("NOT IN UPDATE").
+// 'relay' role = master that isn't a target but forwards the file to the
+// padawans that are.
+export type StageColumnRole = 'master' | 'padawan' | 'relay' | 'idle';
 
 // i18n key paths the column rows resolve. Typed (not bare string) so a typo
-// in the controllerStageColumn branches fails type-check, matching the
+// in the buildColumn branches fails type-check, matching the
 // FirmwareStageLabelKey pattern in @/types/firmware.
 type StageRowLabelKey =
   | `firmware_view.stages.${FirmwareStage}.label`
@@ -59,7 +63,8 @@ type StageRowLabelKey =
 type StageRowHintKey =
   | `firmware_view.stages.${FirmwareStage}.hint`
   | 'firmware_view.stages.receive.hint'
-  | 'firmware_view.stages.master_only';
+  | 'firmware_view.stages.master_only'
+  | 'firmware_view.stages.not_flashed';
 
 export interface StageBoardRow {
   stage: FirmwareStage;
@@ -71,9 +76,9 @@ export interface StageBoardRow {
   labelKey: StageRowLabelKey;
   /** i18n key path for the row hint. */
   hintKey: StageRowHintKey;
-  /** Integer 0..100 for the one byte-bearing row per role (master Download /
-   *  padawan Receive); null on every other row (incl. the master's broadcast
-   *  Transfer step, which has no single progress value). */
+  /** Integer 0..100 on a controller's byte-bearing row (master Download /
+   *  padawan Receive) while it is current or done; null otherwise, and while
+   *  current without byte counts. */
   percent: number | null;
 }
 
@@ -87,25 +92,22 @@ export interface StageColumnModel {
 }
 
 export interface ControllerStageColumnOptions {
-  /** The UI stage the job was on when this controller failed, sourced from
-   *  the store's `failedControllers` summary. Used only when the controller's
-   *  state is FAILED — drives which row renders the failure glyph. The wire
-   *  FAILED state carries no stage, so this is the global-stage approximation:
-   *  every failed controller shares the global `currentStage` captured at
-   *  collection time. Caveat: once the master emits its own per-stage progress
-   *  (AstrOs.ESP Phase C self-flash), that advances the global stage to
-   *  `reboot`, so a padawan that failed earlier may render its glyph on a later
-   *  row than where it actually failed. A per-controller stage snapshot in the
-   *  store's `collectFailedControllers` would tighten this — tracked follow-up. */
+  /** The row that gets the failure glyph. Read only when the state the column
+   *  follows is FAILED; null marks no row. The wire FAILED state carries no
+   *  stage, so the store passes the job's shared `currentStage`, as it was when
+   *  the job ended, for every failed controller (a relay column gets the live
+   *  stage until then). The glyph can land on a later row than the real
+   *  failure: a padawan served after the failed one, or the master's own flash,
+   *  moves the shared stage on. Saving each controller's last live stage in
+   *  `applyControllerUpdate` would fix that (PLAN.md Backlog). */
   failedStage?: FirmwareStage | null;
 }
 
 // Which row shows a byte-progress percentage, by role. The master shows it
 // only while it receives the file (Download); a padawan shows it only while it
 // receives from the master (the 'transfer' stage = "Receive"). The master's
-// 'transfer' step is a fan-out broadcast to the padawans with no single
-// progress value, so it shows no percent (matches the mockup). Verify / Flash /
-// Reboot are never byte-driven.
+// 'transfer' step shows no percent: each padawan's own Receive row has it.
+// Verify / Flash / Reboot are never byte-driven.
 function isByteBearing(stage: FirmwareStage, isMaster: boolean): boolean {
   return isMaster ? stage === 'download' : stage === 'transfer';
 }
@@ -151,21 +153,84 @@ function deriveProgress(
   }
 }
 
+// The master's part in a job it isn't a target of; it skips the other stages.
+const RELAY_STAGES: ReadonlySet<FirmwareStage> = new Set(['download', 'transfer']);
+
 /**
- * Build the 5-row column model for a single controller.
- *
- * Role rules applied on top of the row state machine:
- *  - Padawan Download row → 'na' ("Master only"); padawans never download.
- *  - Step-2 label = "Transfer" (master) / "Receive" (padawan); same stage id.
- *  - Percent attaches to the one byte-bearing row per role (master Download,
- *    padawan Receive): live % while current, 100% when done. The master's
- *    broadcast Transfer shows no percent; a padawan Receive suppresses the
- *    stale full-bar carried over from the upload phase (starts at 0).
+ * Build the 5-row column model for a single controller from its own state.
+ * A master that only relays the job has none: see `relayStageColumn`.
  */
 export function controllerStageColumn(
   controller: Pick<FirmwareControllerView, 'id' | 'label' | 'glyph' | 'isMaster'>,
   state: ControllerFlashStateBySlot | undefined,
   options: ControllerStageColumnOptions = {},
+): StageColumnModel {
+  const role = state === undefined ? 'idle' : controller.isMaster ? 'master' : 'padawan';
+  return buildColumn(controller, role, state, options);
+}
+
+// How far along a controller is. FAILED has no place in the order.
+const STAGE_PROGRESS: Record<Exclude<ServerFwStage, 'FAILED'>, number> = {
+  QUEUED: 0,
+  UPLOADING_TO_MASTER: 1,
+  SENDING: 2,
+  VERIFYING: 3,
+  FLASHING: 4,
+  REBOOTING: 5,
+  FINALIZING: 6,
+  VERSION_CONFIRMED: 7,
+};
+
+// The relay's steps are done only when every padawan is past them. A FAILED one
+// needs nothing more, so it counts only when all have failed.
+function furthestBehind(
+  states: readonly ControllerFlashStateBySlot[],
+): ControllerFlashStateBySlot | undefined {
+  const progressOf = (s: ControllerFlashStateBySlot) =>
+    s.stage === 'FAILED' ? Infinity : STAGE_PROGRESS[s.stage];
+  return states.reduce<ControllerFlashStateBySlot | undefined>(
+    (behind, s) => (behind === undefined || progressOf(s) < progressOf(behind) ? s : behind),
+    undefined,
+  );
+}
+
+/**
+ * Build the column for a master that isn't a target of the job but relays it:
+ * the server uploads the file to the master, which sends it to each padawan.
+ * The master has no state of its own in such a job, so Download and Transfer
+ * follow the padawan furthest behind (the server reports the upload on every
+ * target).
+ */
+export function relayStageColumn(
+  master: Pick<FirmwareControllerView, 'id' | 'label' | 'glyph'>,
+  padawanStates: readonly ControllerFlashStateBySlot[],
+  options: ControllerStageColumnOptions = {},
+): StageColumnModel {
+  return buildColumn(
+    { ...master, isMaster: true },
+    'relay',
+    furthestBehind(padawanStates),
+    options,
+  );
+}
+
+/**
+ * Build the 5-row column model for a role and the state it follows.
+ *
+ * Role rules applied on top of the row state machine:
+ *  - Padawan Download row → 'na' ("Master only"); padawans never download.
+ *  - Relay rows after Transfer → 'na' ("Not being flashed").
+ *  - Step-2 label = "Transfer" (master) / "Receive" (padawan); same stage id.
+ *  - Percent attaches to the byte-bearing row (master Download, padawan
+ *    Receive): live % while current, 100% when done. A padawan Receive
+ *    suppresses the stale full-bar carried over from the upload phase (starts
+ *    at 0).
+ */
+function buildColumn(
+  controller: Pick<FirmwareControllerView, 'id' | 'label' | 'glyph' | 'isMaster'>,
+  role: StageColumnRole,
+  state: ControllerFlashStateBySlot | undefined,
+  options: ControllerStageColumnOptions,
 ): StageColumnModel {
   const { isMaster } = controller;
   const progress = deriveProgress(state, options.failedStage ?? null);
@@ -179,7 +244,8 @@ export function controllerStageColumn(
       currentStage: progress.currentStage,
       failedStage: progress.failedStage,
     });
-    if (stage === 'download' && !isMaster) rowState = 'na';
+    const skippedByRelay = role === 'relay' && !RELAY_STAGES.has(stage);
+    if ((stage === 'download' && !isMaster) || skippedByRelay) rowState = 'na';
 
     const labelKey: StageRowLabelKey =
       stage === 'transfer'
@@ -188,8 +254,9 @@ export function controllerStageColumn(
           : 'firmware_view.stages.receive.label'
         : `firmware_view.stages.${stage}.label`;
 
-    const hintKey: StageRowHintKey =
-      stage === 'download' && !isMaster
+    const hintKey: StageRowHintKey = skippedByRelay
+      ? 'firmware_view.stages.not_flashed'
+      : stage === 'download' && !isMaster
         ? 'firmware_view.stages.master_only'
         : stage === 'transfer'
           ? isMaster
@@ -224,7 +291,7 @@ export function controllerStageColumn(
     label: controller.label,
     glyph: controller.glyph,
     isMaster,
-    role: state === undefined ? 'idle' : isMaster ? 'master' : 'padawan',
+    role,
     rows,
   };
 }
