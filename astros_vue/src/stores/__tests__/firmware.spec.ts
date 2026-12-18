@@ -1985,7 +1985,7 @@ describe('firmware store', () => {
     it('records stage as null when no currentStage was observed before the FAILED update', () => {
       // The previous code fabricated 'transfer' here, silently misattributing
       // pre-streamer-style failures. Now we record null and let the UI
-      // either render the stages list "—" fallback or omit the stage from
+      // either leave every STAGES row unmarked or show "—" for the stage in
       // the result bar.
       const store = useFirmwareStore();
       seedSampleFleet();
@@ -2636,7 +2636,7 @@ describe('firmware store', () => {
       expect(body?.role).toBe('master');
       const bodyTransfer = body?.rows.find((r) => r.stage === 'transfer');
       expect(bodyTransfer?.state).toBe('current');
-      // Master Transfer is a broadcast — no single percent.
+      // The percent is on Core's Receive row, not the master's Transfer.
       expect(bodyTransfer?.percent).toBeNull();
       const core = store.stageBoard.find((c) => c.id === 'core');
       const coreReceive = core?.rows.find((r) => r.stage === 'transfer');
@@ -2672,6 +2672,115 @@ describe('firmware store', () => {
       // the UI stage current when the failure landed). A mutation that dropped
       // failedStage from the stageBoard computed would render this row 'idle'.
       expect(core?.rows.find((r) => r.stage === 'verify')?.state).toBe('failed');
+    });
+
+    describe('job without the master', () => {
+      const startCoreOnly = () => {
+        const store = useFirmwareStore();
+        seedSampleFleet();
+        store.setPhase('select');
+        store.applyJobStarted({
+          jobId: 'job-1',
+          source: { kind: 'github', version: 'v1.4.2' },
+          controllers: [{ controllerId: CORE_MAC, stage: 'QUEUED' }],
+          startedAt: '2026-12-18T00:00:00Z',
+        });
+        const column = (id: string) => store.stageBoard.find((c) => c.id === id);
+        const row = (id: string, stage: string) => column(id)?.rows.find((r) => r.stage === stage);
+        return { store, column, row };
+      };
+
+      it('shows the upload, then the transfer, on the master that relays it', () => {
+        const { store, column, row } = startCoreOnly();
+        expect(column('body')?.role).toBe('relay');
+
+        store.applyControllerUpdate({
+          controllerId: CORE_MAC,
+          stage: 'UPLOADING_TO_MASTER',
+          bytesSent: 50,
+          totalBytes: 100,
+        });
+        expect(row('body', 'download')).toMatchObject({ state: 'current', percent: 50 });
+
+        store.applyControllerUpdate({ controllerId: CORE_MAC, stage: 'SENDING' });
+        expect(row('body', 'download')?.state).toBe('done');
+        expect(row('body', 'transfer')?.state).toBe('current');
+
+        // Only the master relays: the other padawan stays out of the job, and
+        // the master gets no state of its own.
+        expect(column('dome')?.role).toBe('idle');
+        expect(store.controllerStates.has('body')).toBe(false);
+      });
+
+      it('keeps the master Transfer current until every padawan has the file', () => {
+        const DOME_MAC = 'aa:bb:cc:dd:ee:02';
+        const store = useFirmwareStore();
+        seedSampleFleet();
+        store.setPhase('select');
+        store.applyJobStarted({
+          jobId: 'job-1',
+          source: { kind: 'github', version: 'v1.4.2' },
+          controllers: [
+            { controllerId: CORE_MAC, stage: 'FLASHING' },
+            { controllerId: DOME_MAC, stage: 'SENDING' },
+          ],
+          startedAt: '2026-12-18T00:00:00Z',
+        });
+        const transfer = () =>
+          store.stageBoard.find((c) => c.id === 'body')?.rows.find((r) => r.stage === 'transfer');
+        expect(transfer()?.state).toBe('current');
+        store.applyControllerUpdate({ controllerId: DOME_MAC, stage: 'VERIFYING' });
+        expect(transfer()?.state).toBe('done');
+      });
+
+      it('keeps the relay column, both steps done, after the job succeeds', () => {
+        const { store, column, row } = startCoreOnly();
+        store.applyControllerUpdate({
+          controllerId: CORE_MAC,
+          stage: 'VERSION_CONFIRMED',
+          finalVersion: '1.4.2',
+        });
+        store.applyJobDone({ jobId: 'job-1', endedAt: '2026-12-18T00:05:00Z' });
+        expect(store.phase).toBe('done');
+        expect(column('body')?.role).toBe('relay');
+        expect(row('body', 'download')).toMatchObject({ state: 'done', percent: 100 });
+        expect(row('body', 'transfer')?.state).toBe('done');
+      });
+
+      it('marks the master Download failed when the upload fails', () => {
+        const { store, row } = startCoreOnly();
+        store.applyControllerUpdate({ controllerId: CORE_MAC, stage: 'UPLOADING_TO_MASTER' });
+        // The server sends each FAILED row first, then ends the job.
+        store.applyControllerResult({
+          jobId: 'job-1',
+          controller: { controllerId: CORE_MAC, stage: 'FAILED', error: 'transfer_timeout' },
+        });
+        expect(row('body', 'download')?.state).toBe('failed');
+        store.applyJobFailed({
+          jobId: 'job-1',
+          endedAt: '2026-12-18T00:05:00Z',
+          reason: 'transfer_timeout',
+        });
+        expect(row('body', 'download')?.state).toBe('failed');
+        expect(store.failedControllers.map((f) => f.id)).toEqual(['core']);
+      });
+
+      it('keeps the finished relay steps done when the padawan fails before the job ends', () => {
+        const { store, row } = startCoreOnly();
+        store.applyControllerUpdate({ controllerId: CORE_MAC, stage: 'FLASHING' });
+        store.applyControllerUpdate({
+          controllerId: CORE_MAC,
+          stage: 'FAILED',
+          error: 'ESP_FAIL',
+        });
+        expect(store.failedControllers).toEqual([]);
+        expect(row('body', 'download')?.state).toBe('done');
+        expect(row('body', 'transfer')?.state).toBe('done');
+
+        store.applyJobDone({ jobId: 'job-1', endedAt: '2026-12-18T00:05:00Z' });
+        expect(row('body', 'download')?.state).toBe('done');
+        expect(row('body', 'transfer')?.state).toBe('done');
+      });
     });
   });
 
