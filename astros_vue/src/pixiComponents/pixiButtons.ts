@@ -1,4 +1,13 @@
-import { Container, Graphics } from 'pixi.js';
+import { Container, Graphics, type FederatedPointerEvent } from 'pixi.js';
+
+/**
+ * Whether a tap is a plain left click. The timeline has no browser menu to take
+ * a right-click's release, so it taps too, and a Ctrl-click, a Mac's right-click,
+ * is a left press to Pixi (T-049).
+ */
+export function isLeftClick(event: FederatedPointerEvent): boolean {
+  return event.button === 0 && !event.ctrlKey;
+}
 
 /**
  * Creates a circular button with icon and hover effects
@@ -34,7 +43,9 @@ export function createCircularButton(
     circle.clear().circle(radius, radius, radius).fill(0x4a90e2);
   });
 
-  button.on('pointertap', onTap);
+  button.on('pointertap', (event: FederatedPointerEvent) => {
+    if (isLeftClick(event)) onTap();
+  });
 
   return button;
 }

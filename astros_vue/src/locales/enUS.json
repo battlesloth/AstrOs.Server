@@ -291,6 +291,21 @@
       "controller": "Controller",
       "channel_type": "Channel Type"
     },
+    "copy_event": {
+      "title_point": "Copy the event at {time} s on {channel}",
+      "title_span": "Copy the span at {start}–{end} s on {channel}",
+      "channels": "Channels to copy to",
+      "channel": "{name} ({location})",
+      "overlaps_span": "Overlaps a span, {start}–{end} s",
+      "overlaps_event": "Overlaps an event at {time} s",
+      "same_time": "There’s already an event at {time} s",
+      "empty": "There’s no other channel of this type in the script.",
+      "copied": "Copied to {count} channel. | Copied to {count} channels.",
+      "refused": {
+        "title": "The event wasn’t copied",
+        "message": "Nothing in the script changed."
+      }
+    },
     "uart_event": {
       "title": "Serial Event",
       "event_time": "Event Time (seconds)",
@@ -623,7 +638,12 @@
     "save_success": "Script saved successfully.",
     "save_error": "Failed to save script",
     "unsaved_changes": "You have unsaved changes. Discard them?",
+    "unsaved": "Unsaved changes",
     "layer_position": "{n} of {m}",
+    "event_menu": {
+      "label": "Event actions",
+      "copy_to": "Copy to…"
+    },
     "span_summary": {
       "servo": "Random · every {minGap}–{maxGap} s / pos {minPos}–{maxPos}% · move {minMove}–{maxMove}% · speed {speed}",
       "servo_no_max_move": "Random · every {minGap}–{maxGap} s / pos {minPos}–{maxPos}% · move ≥{minMove}% · speed {speed}",

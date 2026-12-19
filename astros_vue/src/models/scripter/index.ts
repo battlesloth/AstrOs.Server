@@ -8,3 +8,4 @@ export * from './scriptEventModalResponse';
 export * from './channel';
 export * from './channelTestValue';
 export * from './repairChoice';
+export * from './copyTarget';

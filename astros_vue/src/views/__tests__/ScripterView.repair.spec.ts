@@ -373,8 +373,8 @@ describe('ScripterView — the repair wizard (T-036)', () => {
   it('when a new script’s timeline can’t be built, says so instead of a loading modal that never closes', async () => {
     route.params.id = '0';
     const store = useScripterStore();
-    // an earlier visit's script, still in the store: createNewScript replaces
-    // it only after an await (here, never)
+    // a script still in the store, though createNewScript (mocked here) would
+    // have let go of it
     store.script = script([healthy]);
     vi.spyOn(store, 'createNewScript').mockResolvedValue({ success: true });
     pixi.initializePixi.mockRejectedValueOnce(new Error('webgl lost'));
@@ -489,10 +489,10 @@ describe('ScripterView — the repair wizard (T-036)', () => {
 
   it('keeps Save and Test out of reach of a broken script a Cancel left in the store, while the next load runs', async () => {
     const store = useScripterStore();
-    // Cancel leaves the broken script in the store; the next visit's load
-    // replaces it only when its GET returns (here, never). The loading modal
-    // blocks the mouse, not the keyboard. Two broken lanes, so the gate counts
-    // any, not exactly one.
+    // Cancel leaves the broken script in the store. The next visit's load
+    // (mocked here) lets go of it first; the header's gate holds without that.
+    // The loading modal blocks the mouse, not the keyboard. Two broken lanes,
+    // so the gate counts any, not exactly one.
     store.script = script([
       healthy,
       gone,
@@ -531,9 +531,9 @@ describe('ScripterView — the repair wizard (T-036)', () => {
   it('keeps Save and Test out of reach of a broken script still in the store while a new script is created', async () => {
     route.params.id = '0';
     const store = useScripterStore();
-    // createNewScript replaces the earlier script only after an await (here,
-    // never), and the empty timeline closes the loading modal first: with no
-    // modal, the mouse could reach Save too
+    // createNewScript (mocked here) lets go of the earlier script first; the
+    // header's gate holds without that. The empty timeline closes the loading
+    // modal, so the mouse could reach Save too.
     store.script = script([healthy, gone]);
     vi.spyOn(store, 'createNewScript').mockReturnValue(new Promise(() => {}));
 
