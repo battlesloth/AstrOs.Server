@@ -1,6 +1,6 @@
 # T-049: Copy a timeline event or span to other channels
 
-<!-- File: .docs/tasks/T-049-copy-timeline-event.md. Branch: feature/T-049-copy-timeline-event. PR title: "T-049: Copy a timeline event or span to other channels". -->
+<!-- File: .docs/tasks/completed/T-049-copy-timeline-event.md. Branch: feature/T-049-copy-timeline-event. PR title: "T-049: Copy a timeline event or span to other channels". -->
 
 ## Context
 
@@ -148,7 +148,7 @@ function copyEvent(
 - [x] Failing specs, then `findCopyConflict`, `copyTargets` and `copyEvent`
 - [x] Failing specs, then left-only point boxes, `scriptEventAt` and `takePressForMenu` in `useEventBoxes.ts`
 - [x] Failing specs, then the menu, the dialog, their strings and stories, and the `ScripterView` wiring
-- [x] Mutations: the eight listed, plus 37 more, among them one for each behaviour the review fixes added; each fails a spec
+- [x] Mutations: the eight listed, plus 41 more, among them one for each behaviour the review fixes added; each fails a spec
 - [x] By hand with Playwright on a copy of the dev database: 21 checks on copying, saving and reloading, with the rows compared, 26 on the mouse, 11 on the review's fixes, and 6 on the zoom and Add Channel buttons
 - [x] Changed after the first look: the dialog is a native modal (`showModal`), so Tab stays inside and Esc always works; a darker red than `text-error`, which is pale pink in this theme; and the click that closes the menu no longer adds or opens an event
 - [x] QA plan, and the span plan's steps that described the old mouse buttons
@@ -159,4 +159,4 @@ function copyEvent(
 - [x] Jeff's QA walk, 2026-12-19: cases 1 to 8 pass
 - [x] PR #182's feedback (Copilot): the window listeners of a press that closed the menu outlived the page when its release never came. Aborted on unmount now, as `PixiLayerControl` does
 - [x] Review of that fix and of what followed the review above: a Ctrl-click on ▲ or ▼ changed the order, and an unreadable end time was copied; both fixed
-- [ ] The bench run (case 9)
+- [ ] The bench run (case 9; open at close-out, 2026-12-19: under Next in `PLAN.md`)
