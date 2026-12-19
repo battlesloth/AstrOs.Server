@@ -8,6 +8,7 @@ import {
   type DestroyOptions,
   type FederatedPointerEvent,
 } from 'pixi.js';
+import { isLeftClick } from './pixiButtons';
 
 // The ▲ n of m ▼ control over an overlap on a lane (the timeline event layers
 // spec, § 4; T-030), as the mockup draws it: a dark pill with an amber
@@ -161,7 +162,7 @@ export class PixiLayerControl extends Container {
       button.hitArea = new Rectangle(0, 0, BUTTON_WIDTH, HEIGHT);
       button.cursor = 'pointer';
       button.on('pointertap', (event: FederatedPointerEvent) => {
-        if (event.button === 0) onLeftTap();
+        if (isLeftClick(event)) onLeftTap();
       });
     }
 

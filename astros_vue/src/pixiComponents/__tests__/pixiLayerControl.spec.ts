@@ -110,27 +110,28 @@ describe('PixiLayerControl', () => {
       let under: Container = stage;
       boundary.hitTest = () => under;
       // A release off the canvas (at null) is mapped with no hit test.
-      const pointer = (type: string, at: Container | null, button: number) => {
+      const pointer = (type: string, at: Container | null, button: number, ctrlKey = false) => {
         under = at ?? stage;
         const e = new FederatedPointerEvent(boundary);
         e.type = type;
         e.pointerId = 1;
         e.pointerType = 'mouse';
         e.button = button;
+        e.ctrlKey = ctrlKey;
         e.global.set(10, 10);
         boundary.mapEvent(e);
       };
       // The browser's pointerdown reaches window listeners before Pixi's
       // canvas listener maps it here.
-      const press = (at: Container, button = 0) => {
+      const press = (at: Container, button = 0, ctrlKey = false) => {
         globalThis.dispatchEvent(new Event('pointerdown'));
-        pointer('pointerdown', at, button);
+        pointer('pointerdown', at, button, ctrlKey);
       };
       // The browser's pointerup reaches window listeners before Pixi maps
       // it here: the worst order for the control.
-      const release = (at: Container | null, button = 0) => {
+      const release = (at: Container | null, button = 0, ctrlKey = false) => {
         globalThis.dispatchEvent(new Event('pointerup'));
-        pointer(at ? 'pointerup' : 'pointerupoutside', at, button);
+        pointer(at ? 'pointerup' : 'pointerupoutside', at, button, ctrlKey);
       };
       return { control, row, box, otherRow, heard, onUp, onDown, pointer, press, release };
     }
@@ -174,7 +175,7 @@ describe('PixiLayerControl', () => {
       expect([s.onUp.mock.calls.length, s.onDown.mock.calls.length]).toEqual([1, 1]);
     });
 
-    it('calls neither on a middle or right tap on ▲ or ▼, or a tap on the background', () => {
+    it('calls neither on a middle, right or Ctrl tap on ▲ or ▼, or a tap on the background', () => {
       const s = scene();
 
       for (const label of ['up', 'down']) {
@@ -182,6 +183,8 @@ describe('PixiLayerControl', () => {
           s.press(part(s.control, label), button);
           s.release(part(s.control, label), button);
         }
+        s.press(part(s.control, label), 0, true);
+        s.release(part(s.control, label), 0, true);
       }
       s.press(part(s.control, 'background'));
       s.release(part(s.control, 'background'));

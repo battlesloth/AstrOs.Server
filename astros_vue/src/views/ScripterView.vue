@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
 import { ModalMode, ModalType, ScriptChannelType } from '@/enums';
 import { useScripterStore } from '@/stores/scripter';
 import { useRoute, onBeforeRouteLeave } from 'vue-router';
@@ -271,6 +271,8 @@ function closeEventMenu(byPress: boolean) {
     window.addEventListener(type, () => setTimeout(end), options);
   }
 }
+
+onUnmounted(() => closingPress?.abort());
 
 function openCopyDialog() {
   const event = eventMenu.value?.event;

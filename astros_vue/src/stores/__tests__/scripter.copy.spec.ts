@@ -651,26 +651,28 @@ describe('scripter store: copying an event to other channels (T-049)', () => {
         expect(error).toHaveBeenCalled();
       });
 
-      it('a channel with a time that can’t be read, rather than throwing', async () => {
+      // One unreadable event to a script: every lane of the type is checked, so
+      // a second would hide which of them was refused.
+      it.each([
+        ['a channel with a time that can’t be read', 'good', 'bad', { time: 'soon' }],
+        ['an event whose time can’t be read', 'bad', 'good', { time: 'soon' }],
+        ['a span whose end can’t be read', 'bad', 'good', { time: 5, endTime: 'later' }],
+      ])('%s, rather than throwing', async (_name, from, to, times) => {
         vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         const { GENERIC_I2C } = ScriptChannelType;
         const store = await loadStore([
-          lane('l-1', GENERIC_I2C, i2cCh('i2c-1'), [i2cEvent('e', 'l-1', 5)]),
-          lane('l-2', GENERIC_I2C, i2cCh('i2c-2'), [i2cEvent('bad', 'l-2', 'soon')]),
+          lane('l-good', GENERIC_I2C, i2cCh('i2c-1'), [i2cEvent('good', 'l-good', 8)]),
+          lane('l-bad', GENERIC_I2C, i2cCh('i2c-2'), [
+            { ...i2cEvent('bad', 'l-bad', 0), ...(times as object) },
+          ]),
         ]);
         const before = JSON.stringify(store.script);
 
-        for (const [from, id, to] of [
-          ['l-1', 'e', 'l-2'],
-          // the event itself, with nothing wrong on the target
-          ['l-2', 'bad', 'l-1'],
-        ] as const) {
-          expect(store.copyEvent(from, id, [to])).toEqual({
-            success: false,
-            error: expect.stringContaining('not a number'),
-          });
-        }
+        expect(store.copyEvent(`l-${from}`, from, [`l-${to}`])).toEqual({
+          success: false,
+          error: expect.stringContaining('not a number'),
+        });
         expect(JSON.stringify(store.script)).toBe(before);
         expect(error).toHaveBeenCalled();
       });

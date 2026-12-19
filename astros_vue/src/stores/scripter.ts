@@ -567,8 +567,8 @@ export const useScripterStore = defineStore('scripter', () => {
   // The lanes an event can be copied to, in the timeline's order: the script's
   // other healthy lanes of its lane's type, each with what the copy, at the
   // event's own time, would conflict with there. Its own lane is left out: a
-  // copy would always land on the original. Throws when the event's time, or one
-  // on those lanes (findOverlap), can't be read as a number.
+  // copy would always land on the original. Throws when one of the event's times,
+  // or of those on the lanes (findOverlap), can't be read as a number.
   function copyTargets(channelId: string, eventId: string): CopyTarget[] {
     const source = getChannel(channelId);
     const event = source?.events[eventId];
@@ -576,8 +576,12 @@ export const useScripterStore = defineStore('scripter', () => {
       console.warn(`copyTargets: no event '${eventId}' on channel '${channelId}'.`);
       return [];
     }
-    if (!Number.isFinite(timeOf(event))) {
-      throw new Error(`Event '${eventId}' has a time that is not a number: ${event.time}`);
+    const time = timeOf(event);
+    const endTime = event.endTime ?? null;
+    if (!Number.isFinite(time) || (endTime !== null && !Number.isFinite(endTime))) {
+      throw new Error(
+        `Event '${eventId}' has a time that is not a number: ${event.time}, ${event.endTime}`,
+      );
     }
 
     const locationNames = new Map(
@@ -600,8 +604,8 @@ export const useScripterStore = defineStore('scripter', () => {
             time: timeOf(e),
             endTime: e.endTime ?? null,
           })),
-          timeOf(event),
-          event.endTime ?? null,
+          time,
+          endTime,
         ),
       }));
   }

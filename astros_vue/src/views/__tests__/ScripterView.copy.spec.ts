@@ -270,6 +270,25 @@ describe('ScripterView — copying an event to other channels (T-049)', () => {
     expect(editors(view)).toBe(1);
   });
 
+  // Left by the keyboard or Back, with the release never seen.
+  it('leaving the page ends a closing press, and its window listeners with it', async () => {
+    const { view, store } = await mountView();
+    await rightClick(view, store.script!.scriptChannels[0]!.events['e']!);
+    const listen = vi.spyOn(window, 'addEventListener');
+    press('pointerdown');
+    await flushPromises();
+    const held = listen.mock.calls.map(([type, , options]) => ({
+      type,
+      signal: (options as AddEventListenerOptions).signal!,
+    }));
+    expect(held.map(({ type }) => type)).toEqual(['pointerdown', 'pointerup', 'pointercancel']);
+    expect(held.map(({ signal }) => signal.aborted)).toEqual([false, false, false]);
+
+    view.unmount();
+
+    expect(held.map(({ signal }) => signal.aborted)).toEqual([true, true, true]);
+  });
+
   it('a menu closed with Escape doesn’t swallow the next click', async () => {
     const { view, store } = await mountView();
     const event = store.script!.scriptChannels[0]!.events['e']!;
@@ -418,7 +437,7 @@ describe('ScripterView — copying an event to other channels (T-049)', () => {
   });
 
   it('takes the other boxes off, and still says so, when one can’t be taken off', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { view, store } = await openDialog();
     const before = JSON.stringify(store.script);
     pixi.addEvent.mockImplementationOnce(() => true).mockImplementationOnce(() => false);
@@ -433,6 +452,11 @@ describe('ScripterView — copying an event to other channels (T-049)', () => {
     await flushPromises();
 
     expect(pixi.removeEvent).toHaveBeenCalledTimes(2);
+    expect(logged).toHaveBeenCalledWith(
+      expect.stringContaining('still drawn'),
+      { copyId: pixi.removeEvent.mock.calls[0]![1] },
+      expect.objectContaining({ message: 'already gone' }),
+    );
     expect(JSON.stringify(store.script)).toBe(before);
     expect(view.text()).toContain('The event wasn’t copied');
   });

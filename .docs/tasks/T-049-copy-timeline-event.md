@@ -157,4 +157,6 @@ function copyEvent(
 - To the Backlog, all older than this task: an edit made while a save runs is marked as saved, a refused add is still drawn, and the three dialogs that store a blank time, and the ⇄, test and delete buttons answering any mouse button
 - Accepted: a press that closes the menu can still drag another event; Ctrl-click adds no event on Linux and Windows either; and on a Mac, letting go of Ctrl before the button on an empty lane still opens the new-event dialog
 - [x] Jeff's QA walk, 2026-12-19: cases 1 to 8 pass
+- [x] PR #182's feedback (Copilot): the window listeners of a press that closed the menu outlived the page when its release never came. Aborted on unmount now, as `PixiLayerControl` does
+- [x] Review of that fix and of what followed the review above: a Ctrl-click on ▲ or ▼ changed the order, and an unreadable end time was copied; both fixed
 - [ ] The bench run (case 9)
