@@ -24,4 +24,5 @@ export enum ModalType {
   KANGAROO_EVENT = 'kangarooEventModal',
   SERVO_EVENT = 'servoEventModal',
   UART_EVENT = 'uartEventModal',
+  COPY_EVENT = 'copyEventModal',
 }

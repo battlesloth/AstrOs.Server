@@ -7,6 +7,7 @@ import { SCRIPTS } from '@/api/endpoints';
 import type {
   Channel,
   ChannelDetails,
+  CopyTarget,
   ModuleChannelType,
   RepairChoice,
   Script,
@@ -28,6 +29,7 @@ import { moduleChannelTypeFromSubType } from '@/models';
 import { useEventConverter } from '@/composables/useEventConverter';
 import type { ChannelTestValue } from '@/models/scripter/channelTestValue';
 import { generateShortId } from '@/utils/shortId';
+import { findCopyConflict } from '@/utils/spanRules';
 
 export const useScripterStore = defineStore('scripter', () => {
   const isLoading = ref(false);
@@ -475,7 +477,8 @@ export const useScripterStore = defineStore('scripter', () => {
   // Converts each event from its own sub-type, never the channel's: a missing
   // channel's moduleChannel is the placeholder, sub-type none. Rewrites the
   // event objects in place, as a swap does, and returns the same map. Not
-  // atomic across sub-types: applyRepairs runs it on a copy first.
+  // atomic across sub-types: applyRepairs tries it on a copy first, and
+  // copyEvent gives it only the new copy.
   function convertChannelEvents(
     events: { [key: string]: ScriptEvent },
     toChannel: ModuleChannelType,
@@ -557,6 +560,129 @@ export const useScripterStore = defineStore('scripter', () => {
     }
   }
 
+  // An event's time as it is drawn and saved. The I2C, HCR and Kangaroo dialogs
+  // store an emptied Event Time as '', which is 0 s.
+  const timeOf = (event: ScriptEvent): number => Number(event.time);
+
+  // The lanes an event can be copied to, in the timeline's order: the script's
+  // other healthy lanes of its lane's type, each with what the copy, at the
+  // event's own time, would conflict with there. Its own lane is left out: a
+  // copy would always land on the original. Throws when one of the event's times,
+  // or of those on the lanes (findOverlap), can't be read as a number.
+  function copyTargets(channelId: string, eventId: string): CopyTarget[] {
+    const source = getChannel(channelId);
+    const event = source?.events[eventId];
+    if (!source || !event) {
+      console.warn(`copyTargets: no event '${eventId}' on channel '${channelId}'.`);
+      return [];
+    }
+    const time = timeOf(event);
+    const endTime = event.endTime ?? null;
+    if (!Number.isFinite(time) || (endTime !== null && !Number.isFinite(endTime))) {
+      throw new Error(
+        `Event '${eventId}' has a time that is not a number: ${event.time}, ${event.endTime}`,
+      );
+    }
+
+    const locationNames = new Map(
+      getChannelDetailsList(source.channelType, false).map((d) => [d.id, d.locationName]),
+    );
+    return script
+      .value!.scriptChannels.filter(
+        (ch) =>
+          ch.id !== source.id &&
+          ch.channelType === source.channelType &&
+          ch.channelState === ScriptChannelState.Ok,
+      )
+      .map((ch) => ({
+        channelId: ch.id,
+        name: ch.moduleChannel.channelName,
+        locationName: locationNames.get(ch.moduleChannelId) ?? '',
+        conflict: findCopyConflict(
+          Object.values(ch.events).map((e) => ({
+            id: e.id,
+            time: timeOf(e),
+            endTime: e.endTime ?? null,
+          })),
+          time,
+          endTime,
+        ),
+      }));
+  }
+
+  // Copies an event to each channel given, at its own time, all or none: every
+  // copy is checked, built and converted before the first is added. Returns
+  // the store's own (reactive) events, which the timeline's boxes must hold
+  // for a drag to count as a change. The copies stay unsaved until Save, which
+  // also gives a Maestro event its channel's number.
+  function copyEvent(
+    channelId: string,
+    eventId: string,
+    targetChannelIds: readonly string[],
+  ): { success: true; events: ScriptEvent[] } | { success: false; error: string } {
+    const refuse = (error: string) => ({ success: false as const, error });
+    // Logs what the reason alone can't say, for a throw.
+    const refuseThrown = (what: string, error: unknown, details: object) => {
+      console.error(`copyEvent: ${what}`, { scriptId: script.value?.id, ...details }, error);
+      return refuse(`${what}: ${error instanceof Error ? error.message : String(error)}`);
+    };
+
+    const event = getChannel(channelId)?.events[eventId];
+    if (!event) return refuse(`No event '${eventId}' on channel '${channelId}'.`);
+    if (targetChannelIds.length === 0) return refuse('No channel to copy to.');
+
+    let targets: Map<string, CopyTarget>;
+    try {
+      targets = new Map(copyTargets(channelId, eventId).map((t) => [t.channelId, t]));
+    } catch (error) {
+      return refuseThrown("The channels can't be checked", error, { channelId, eventId });
+    }
+    const picked = new Set<string>();
+    const copies: { channel: ScriptChannel; copy: ScriptEvent }[] = [];
+
+    for (const id of targetChannelIds) {
+      if (picked.has(id)) return refuse(`Channel '${id}' is picked twice.`);
+      picked.add(id);
+
+      const target = targets.get(id);
+      const channel = getChannel(id);
+      if (!target || !channel) return refuse(`Channel '${id}' can't take this event.`);
+      if (target.conflict) {
+        return refuse(`Event '${target.conflict.id}' is in the way on '${target.name}'.`);
+      }
+
+      // deep: a copy that needs no conversion would otherwise share its payload
+      // with the original
+      const copy: ScriptEvent = {
+        ...(JSON.parse(JSON.stringify(event)) as ScriptEvent),
+        id: uuid(),
+        scriptChannel: id,
+        time: timeOf(event),
+        endTime: event.endTime ?? null,
+      };
+      try {
+        convertChannelEvents({ [copy.id]: copy }, channel.moduleChannel);
+      } catch (error) {
+        return refuseThrown(`The event can't be copied to '${target.name}'`, error, {
+          channelId,
+          eventId,
+          to: id,
+          fromSubType: event.moduleSubType,
+          toSubType: channel.moduleChannel.moduleSubType,
+        });
+      }
+      copies.push({ channel, copy });
+    }
+
+    return {
+      success: true,
+      events: copies.map(({ channel, copy }) => {
+        channel.events[copy.id] = copy;
+        return channel.events[copy.id]!;
+      }),
+    };
+  }
+
   function getChannelTestValue(chId: string): ChannelTestValue | null {
     if (!script.value) return null;
     const channel = script.value.scriptChannels.find((ch) => ch.id === chId);
@@ -632,6 +758,8 @@ export const useScripterStore = defineStore('scripter', () => {
     applyRepairs,
     getChannel,
     addEventToChannel,
+    copyTargets,
+    copyEvent,
     removeEventFromChannel,
     getResourceIdByChannelId,
     getChannelTestValue,
