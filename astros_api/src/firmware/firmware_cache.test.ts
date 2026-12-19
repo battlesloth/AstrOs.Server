@@ -274,6 +274,7 @@ describe('FirmwareCache.fetch', () => {
     // Globally restore here, not inline in tests, so a spy can't leak
     // when an assertion throws before reaching the restore call.
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   it('on cold cache: downloads, writes all three files, returns CachedAsset', async () => {
@@ -1131,7 +1132,16 @@ describe('FirmwareCache.fetch', () => {
   it('clears the inFlight slot on timeout so a retry can proceed', async () => {
     // A timed-out fetch must not poison inFlight — the retry has to
     // call the fetcher again rather than await the dead promise.
+    //
+    // The retry does real file I/O under the same downloadTimeoutMs, so on
+    // the real clock a slow runner can time it out too. Faking only the
+    // timers lets the test fire the first timeout and never the second.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     let mode: 'hang' | 'ok' = 'hang';
+    let markHanging!: () => void;
+    const hanging = new Promise<void>((resolve) => {
+      markHanging = resolve;
+    });
     const bytes = Buffer.from('post-retry-bytes');
     const fetcher: typeof fetch = vi.fn(async (_url, init?: RequestInit) => {
       if (mode === 'hang') {
@@ -1141,6 +1151,7 @@ describe('FirmwareCache.fetch', () => {
             err.name = 'AbortError';
             reject(err);
           });
+          markHanging();
         });
       }
       return new Response(bytes, { status: 200 });
@@ -1154,7 +1165,10 @@ describe('FirmwareCache.fetch', () => {
     const release = makeRelease();
     const asset = makeAsset({ sizeBytes: bytes.length });
 
-    await expect(cache.fetch(release, asset)).rejects.toThrow(/timed out/i);
+    const firstRejects = expect(cache.fetch(release, asset)).rejects.toThrow(/timed out/i);
+    await hanging;
+    vi.advanceTimersByTime(50);
+    await firstRejects;
 
     mode = 'ok';
     const second = await cache.fetch(release, asset);
