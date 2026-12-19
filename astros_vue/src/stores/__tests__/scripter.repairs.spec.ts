@@ -478,6 +478,19 @@ describe('scripter store: a script with broken channels (T-035)', () => {
     expect(store.isDirty).toBe(false);
   });
 
+  // The throw comes once the script is in the store.
+  it('an answer that can’t be used leaves no half-loaded script', async () => {
+    mockLocations();
+    const store = useScripterStore();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    apiGet.mockResolvedValue({ id: 's1', scriptName: 'No channels' });
+
+    expect((await store.loadScripterData('s1')).success).toBe(false);
+
+    expect(store.script).toBeNull();
+    expect(store.isDirty).toBe(false);
+  });
+
   it('a failed new script leaves no earlier script or snapshot to prompt about', async () => {
     const store = await loadStore();
     expect(store.applyRepairs(VALID)).toEqual({ success: true });

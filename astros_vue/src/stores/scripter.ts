@@ -35,6 +35,8 @@ export const useScripterStore = defineStore('scripter', () => {
   const isLoading = ref(false);
   const isSaving = ref(false);
   const script = ref<Script | null>(null);
+  // `script` as it was loaded, created or last saved. Whatever assigns `script`
+  // sets this too; all else changes the script in place (saveScript relies on it).
   const savedSnapshot = ref<string>('');
 
   const locationsStore = useLocationStore();
@@ -57,6 +59,13 @@ export const useScripterStore = defineStore('scripter', () => {
     savedSnapshot.value = editableSnapshot(script.value);
   }
 
+  // The store outlives a visit. A script left behind, its changes perhaps
+  // discarded, would be shown, saved and prompted about as the one opened next.
+  function clearScript() {
+    script.value = null;
+    savedSnapshot.value = '';
+  }
+
   const isDirty = computed(() => {
     if (!script.value || !savedSnapshot.value) return false;
     return editableSnapshot(script.value) !== savedSnapshot.value;
@@ -75,6 +84,7 @@ export const useScripterStore = defineStore('scripter', () => {
   } = useScriptResources();
 
   async function createNewScript() {
+    clearScript();
     isLoading.value = true;
     try {
       const result = await locationsStore.loadLocationsFromApi();
@@ -108,9 +118,6 @@ export const useScripterStore = defineStore('scripter', () => {
       return { success: true };
     } catch (error) {
       console.error('Failed to create new script:', error);
-      // as in loadScripterData: no earlier script left to show, save or prompt about
-      script.value = null;
-      savedSnapshot.value = '';
       return { success: false, error: error instanceof Error ? error.message : String(error) };
     } finally {
       isLoading.value = false;
@@ -118,6 +125,7 @@ export const useScripterStore = defineStore('scripter', () => {
   }
 
   async function loadScripterData(scriptId: string) {
+    clearScript();
     isLoading.value = true;
     try {
       const result = await locationsStore.loadLocationsFromApi();
@@ -142,10 +150,8 @@ export const useScripterStore = defineStore('scripter', () => {
       return { success: true };
     } catch (error) {
       console.error('Failed to load scripter data:', error);
-      // An earlier visit's script and snapshot would read as unsaved changes
-      // to a script that isn't shown, and leaving would prompt for them.
-      script.value = null;
-      savedSnapshot.value = '';
+      // an answer that can't be used may be in the store already
+      clearScript();
       return { success: false, error: error instanceof Error ? error.message : String(error) };
     } finally {
       isLoading.value = false;
@@ -157,13 +163,17 @@ export const useScripterStore = defineStore('scripter', () => {
     try {
       console.log('channels to save:', script.value?.scriptChannels);
 
-      const response = await apiService.put(SCRIPTS, script.value);
+      const sent = script.value;
+      const sentSnapshot = sent ? editableSnapshot(sent) : '';
+      const response = await apiService.put(SCRIPTS, sent);
 
       if (!response || response.message !== 'success') {
         throw new Error('Failed to save script');
       }
 
-      takeSnapshot();
+      // As it was sent: an edit made since isn't saved. A script opened since,
+      // the same one again included, took its own snapshot.
+      if (script.value === sent) savedSnapshot.value = sentSnapshot;
       return { success: true };
     } catch (error) {
       console.error('Failed to save script:', error);

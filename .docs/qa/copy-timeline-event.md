@@ -33,8 +33,9 @@ red and can't be ticked. Long press on touch is T-050.
   | Dome Lights | ESP GPIO | a High point at 3 s; a random span, 6–10 s |
   | Body Lights | ESP GPIO | a random span, 2–4 s |
 
-- Each case starts from the saved script: reload the page without saving. Only
-  cases 4 and 9 save; do them last, or restore the script afterwards.
+- Each case starts from the saved script: reload the page without saving, and
+  agree when the browser asks about unsaved changes (T-051). Only cases 4 and 9
+  save; do them last, or restore the script afterwards.
 
 ## Copying
 
