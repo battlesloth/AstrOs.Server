@@ -3,7 +3,8 @@
 Right-click an event on the scripter's timeline, pick "Copy to…" and tick
 channels. Each one gets a copy at the same time (T-049). Only channels already
 in the script and of the same type are listed. One the copy wouldn't fit on is
-red and can't be ticked. Long press on touch is T-050.
+red and can't be ticked. Long press on touch is T-050,
+held for 1.4.0.
 
 ## Preconditions
 

@@ -4,6 +4,7 @@
 
 ## Context
 
+- **On hold** (Jeff, 2026-12-19): waits for 1.4.0's full touch review (`PLAN.md` § 1.4.0, "Full touch support"). Read it again there before starting: the other gestures may change the Contract.
 - Jeff, 2026-12-19: the menu that copies an event (T-049) opens with a right-click on a mouse and a long press on touch. This task adds the long press. It needs T-049.
 - It is separate from T-049 so the mouse version can merge without waiting for a walk on a touchscreen.
 - What a finger does on the timeline today, read from the code and not tried on a touchscreen:
