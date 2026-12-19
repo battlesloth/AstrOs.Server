@@ -638,6 +638,7 @@
     "save_success": "Script saved successfully.",
     "save_error": "Failed to save script",
     "unsaved_changes": "You have unsaved changes. Discard them?",
+    "unsaved": "Unsaved changes",
     "layer_position": "{n} of {m}",
     "event_menu": {
       "label": "Event actions",

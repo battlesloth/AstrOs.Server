@@ -103,6 +103,16 @@ onBeforeRouteLeave((_to, _from, next) => {
   }
 });
 
+// A reload or a closed tab leaves without the router. The browser asks in its
+// own words; returnValue is for those that ignore preventDefault here.
+function confirmUnload(event: BeforeUnloadEvent) {
+  if (!scripterStore.isDirty) return;
+  event.preventDefault();
+  event.returnValue = true;
+}
+onMounted(() => window.addEventListener('beforeunload', confirmUnload));
+onUnmounted(() => window.removeEventListener('beforeunload', confirmUnload));
+
 function addChannel() {
   showModal.value = ModalType.ADD_CHANNEL;
 }
@@ -559,8 +569,7 @@ onMounted(async () => {
 
   if (route.params.id === '0') {
     scripterStore.createNewScript();
-    // empty, not buildTimeline(): createNewScript sets the new script only
-    // after an await, so the store can still hold an earlier visit's
+    // not awaited, and not buildTimeline(): a new script has nothing to draw
     await showTimeline(async () => {
       await scripter.value?.initializePixi([]);
     });
@@ -589,13 +598,14 @@ onMounted(async () => {
   <AstrosLayout>
     <template v-slot:main>
       <!-- On brokenChannels, not repairing: a Cancel leaves the broken script
-           in the store. The next visit holds it until its load returns, behind
-           a loading modal that blocks the mouse but not the keyboard; on a new
-           script, until createNewScript sets one, and there the empty timeline
-           closes the loading modal first. -->
+           in the store until the next load, which lets go of it first. -->
       <div v-if="scripterStore.script && scripterStore.brokenChannels.length === 0">
-        <div class="flex m-8 mb-4 items-center gap-4">
-          <div class="w-1/4 text-2xl font-bold">
+        <!-- One row; below lg, where the name would be cut short, two: the
+             description goes under the name, and the badge under the buttons. -->
+        <div
+          class="m-8 mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 lg:flex"
+        >
+          <div class="text-2xl font-bold lg:w-1/4 lg:shrink-0">
             <input
               v-model="scripterStore.script.scriptName"
               class="bg-transparent border border-gray-400 focus:outline-none w-full"
@@ -603,25 +613,42 @@ onMounted(async () => {
               :aria-label="$t('scripter_view.script_name')"
             />
           </div>
-          <div class="grow text-2xl flex items-center gap-2">
+          <div class="col-start-1 row-start-2 grow text-2xl flex items-center gap-2">
             <input
               v-model="scripterStore.script.description"
               class="bg-transparent border border-gray-400 focus:outline-none w-full"
               :aria-label="$t('description')"
             />
           </div>
-          <AstrosWriteButton
-            class="btn w-24 btn-primary"
-            @click="saveScript"
+          <!-- Here before the badge, so a screen reader hears it appear (but
+               not after a repair, which brings the whole header). In the one
+               row, the margins cancel its gap while it's empty. -->
+          <div
+            role="status"
+            class="col-start-2 row-start-2 justify-self-center lg:-ml-4"
           >
-            {{ $t('save') }}
-          </AstrosWriteButton>
-          <AstrosWriteButton
-            class="btn w-24 btn-primary"
-            @click="scriptTest"
-          >
-            {{ $t('test') }}
-          </AstrosWriteButton>
+            <span
+              v-if="scripterStore.isDirty"
+              class="badge badge-warning whitespace-nowrap lg:ml-4"
+              data-testid="unsaved-badge"
+            >
+              {{ $t('scripter_view.unsaved') }}
+            </span>
+          </div>
+          <div class="col-start-2 row-start-1 flex gap-4">
+            <AstrosWriteButton
+              class="btn w-24 btn-primary"
+              @click="saveScript"
+            >
+              {{ $t('save') }}
+            </AstrosWriteButton>
+            <AstrosWriteButton
+              class="btn w-24 btn-primary"
+              @click="scriptTest"
+            >
+              {{ $t('test') }}
+            </AstrosWriteButton>
+          </div>
         </div>
       </div>
       <AstrosPixiView

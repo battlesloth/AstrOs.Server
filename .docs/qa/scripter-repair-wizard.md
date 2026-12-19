@@ -288,8 +288,7 @@ does.
    step 1's query prints what it did before.
 8. In DevTools, set the Network tab's throttling to **Slow 3G**, then open
    `Servo Test` again. **Pass:** while the loading modal shows, no script
-   name, Save or Test behind it (the Cancel left the broken script in the
-   store). Set throttling back to **No throttling**. **Pass:** `1 of 4`,
+   name, Save or Test behind it. Set throttling back to **No throttling**. **Pass:** `1 of 4`,
    nothing chosen. Press **Remove channel** four times. On the summary,
    press **Cancel**. **Pass:** the Scripts page, no prompt, and the query
    unchanged.
@@ -305,8 +304,9 @@ does.
    order: `New HCR Module`'s, `Channel 0` with `left Pan`'s three events
    (1.0, 4.0 and 8.0 s), and `Channel 1` with `Left Tilt`'s (the same
    times). No `Right Pan` or `Right Tilt` lane.
-3. Click **Scripts** in the menu. **Pass:** the browser asks about unsaved
-   changes. Choose to stay.
+3. **Pass:** the "Unsaved changes" badge shows by Save. Reload: the browser
+   asks (T-051); cancel. Click **Scripts** in the menu. **Pass:** the page asks
+   about unsaved changes. Choose to stay.
 4. Press Save. **Pass:** the save toast.
 5. Go to the Scripts page (no prompt now) and open `Servo Test` again.
    **Pass:** the timeline, with no wizard, and the same three lanes.
