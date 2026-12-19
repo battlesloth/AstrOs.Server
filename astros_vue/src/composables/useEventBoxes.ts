@@ -118,7 +118,8 @@ type BoxDrag = DragTarget & {
   fromTime: number;
   // past DRAG_THRESHOLD_PX
   moved: boolean;
-  // a clamp threw: no more moves until the release
+  // no more moves until the release: a clamp threw, or the event menu took
+  // the press
   stopped: boolean;
 };
 
@@ -165,10 +166,10 @@ export function useEventBoxes(
   // keeps its slot): the tie order in a stretch's or a group's ids, not the
   // layer order.
   const channelEventBoxes = shallowRef<Map<string, EventBox[]>>(new Map());
-  // Set once a drag moves past the threshold, so the release's tap neither
-  // opens the box nor adds an event on the row it lands on. Cleared by that
-  // tap, by the next press that starts a drag, or DRAG_FLAG_CLEAR_MS after
-  // the release (flagTimer).
+  // Set once a drag moves past the threshold, or the event menu takes the
+  // press, so the release's tap neither opens the box nor adds an event on
+  // the row it lands on. Cleared by that tap, by the next press that starts a
+  // drag, or DRAG_FLAG_CLEAR_MS after the release (flagTimer).
   const hasEventBoxDragged = ref(false);
   let drag: BoxDrag | null = null;
   let flagTimer: ReturnType<typeof setTimeout> | undefined;
@@ -178,24 +179,15 @@ export function useEventBoxes(
   // layer order isn't kept here: the row's child order is the order.
   const lanes = new Map<string, LaneOverlaps>();
 
-  const onEventPointerTap = (event: FederatedPointerEvent, scriptEvent: ScriptEvent) => {
-    event.stopPropagation(); // Always stop propagation to prevent row click
-    if (hasEventBoxDragged.value) {
-      hasEventBoxDragged.value = false;
-      return;
-    }
-    onEditEvent(scriptEvent);
-  };
-
-  // A bar consumes every tap, so a click inside a span never adds an event,
-  // but only a left tap edits. Pixi sends a tap of any button to the
-  // deepest object that got both the press and the release, so a right
-  // click, or a middle-button pan that starts and ends on the same bar,
-  // lands here and must not open it. (One that ends elsewhere goes to the
-  // nearest container holding both ends: the row, which takes left taps
-  // only, or one with no tap handler.) A left tap that ends the bar's own
-  // drag is swallowed, as a point box's is.
-  const onSpanPointerTap = (event: FederatedPointerEvent, scriptEvent: ScriptEvent) => {
+  // A box consumes every tap, so a click on one never adds an event, but only
+  // a left tap edits. Pixi sends a tap of any button to the deepest object
+  // that got both the press and the release, so a right click (it opens the
+  // event menu, T-049), or a middle-button pan that starts and ends on the
+  // same box, lands here and must not open the editor. (One that ends
+  // elsewhere goes to the nearest container holding both ends: the row, which
+  // takes left taps only, or one with no tap handler.) A left tap that ends
+  // the box's own drag, or a press the menu took, is swallowed.
+  const onBoxPointerTap = (event: FederatedPointerEvent, scriptEvent: ScriptEvent) => {
     event.stopPropagation();
     if (event.button !== 0) return;
     if (hasEventBoxDragged.value) {
@@ -205,22 +197,22 @@ export function useEventBoxes(
     onEditEvent(scriptEvent);
   };
 
-  // A point box drags on a press of any button, as it always has.
+  // A box drags on a left press only, so a middle-button press goes on to the
+  // timeline and pans it, and a right press opens the event menu (T-049).
   const onEventPointerDown = (
     event: FederatedPointerEvent,
     eventBox: PixiChannelEvent,
     channelId: string,
   ) => {
-    if (isDraggingTimeline.value) return;
+    if (event.button !== 0 || isDraggingTimeline.value) return;
 
     startDrag(event, { kind: 'point', box: eventBox, channelId });
     eventBox.cursor = 'grabbing';
     event.stopPropagation();
   };
 
-  // A bar drags on a left press only, so a middle-button press goes on to
-  // the timeline and pans it, as it did before bars could be dragged. Where
-  // the press lands picks the drag: its body, or a handle (spanDragMode).
+  // As a point box: the left button only. Where the press lands picks the
+  // drag: the bar's body, or a handle (spanDragMode).
   const onSpanPointerDown = (
     event: FederatedPointerEvent,
     bar: PixiSpanEvent,
@@ -268,7 +260,7 @@ export function useEventBoxes(
         timelineWidth: TIMELINE_WIDTH.value,
         timelineDurationSeconds: TIMELINE_DURATION_SECONDS,
         summarize: summarizeSpan,
-        onPointerTap: onSpanPointerTap,
+        onPointerTap: onBoxPointerTap,
         onPointerDown: (event, bar) => onSpanPointerDown(event, bar, channelId),
       });
     }
@@ -281,7 +273,7 @@ export function useEventBoxes(
       rowHeight,
       timelineWidth: TIMELINE_WIDTH.value,
       timelineDurationSeconds: TIMELINE_DURATION_SECONDS,
-      onPointerTap: onEventPointerTap,
+      onPointerTap: onBoxPointerTap,
       onPointerDown: (event, box) => onEventPointerDown(event, box, channelId),
     });
   }
@@ -696,6 +688,33 @@ export function useEventBoxes(
     }
   }
 
+  /**
+   * The event whose box `target` is, or is inside; null for anything else on
+   * the timeline. For a hit test: the topmost box there.
+   */
+  function scriptEventAt(target: Container | null): ScriptEvent | null {
+    for (let node = target; node; node = node.parent) {
+      if (isEventBox(node)) return node.scriptEvent;
+    }
+    return null;
+  }
+
+  /**
+   * Gives the press in progress, if any, to the event menu: the box no longer
+   * moves with it, and the release's tap opens nothing (T-049). A right press
+   * starts no drag, so there is usually none; a Mac's Ctrl-click is a left
+   * press, and has started one. False, changing nothing, when the press has
+   * already moved its box: the drag goes on, and the menu must not open.
+   */
+  function takePressForMenu(): boolean {
+    if (!drag) return true;
+    if (drag.moved) return false;
+    // The release ends it as it ends any drag, the flag's timer included.
+    drag.stopped = true;
+    hasEventBoxDragged.value = true;
+    return true;
+  }
+
   return {
     // State
     channelEventBoxes,
@@ -712,6 +731,8 @@ export function useEventBoxes(
     endEventBoxDrag,
     raiseEventBox,
     isDraggingEventBox,
+    scriptEventAt,
+    takePressForMenu,
     laneStretches,
     laneGroups,
     laneLayerOrder,

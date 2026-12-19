@@ -165,6 +165,24 @@ export function findOverlap(
   return earliest;
 }
 
+/**
+ * The earliest event on the channel that a copy at `time` (`endTime` null: a
+ * point) or `[time, endTime)` can't share it with, or null when it fits
+ * (T-049). That is what findOverlap reports, and, for a point, a point at the
+ * same stored time: the editor allows two there, a copy doesn't.
+ */
+export function findCopyConflict(
+  events: TimedEvent[],
+  time: number,
+  endTime: number | null,
+): TimedEvent | null {
+  const overlap = findOverlap(events, time, endTime);
+  // A span over a point starts no later than it, so it is the one to report.
+  if (overlap !== null || endTime != null) return overlap;
+  const at = toDs(time);
+  return events.find((event) => event.endTime == null && toDs(event.time) === at) ?? null;
+}
+
 // The free stretch around `place` on the channel, bounded by the nearest
 // event that can block it on each side (only spans, for a point) and by 0
 // and 600. `low` is the earliest start `place` may take; `high` is the

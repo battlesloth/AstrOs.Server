@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Application, Container, Graphics, UPDATE_PRIORITY, type PointData } from 'pixi.js';
+import { Application, Container, Graphics, Point, UPDATE_PRIORITY, type PointData } from 'pixi.js';
 import { onUnmounted, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -122,11 +122,13 @@ const swapChannel = (chA: Channel, chB: Channel) => {
   doSwapChannel(chA, chB);
 };
 
-// An event added in the dialog comes to the top of its lane (T-029).
+// An event added in the dialog, or copied (T-049), comes to the top of its
+// lane (T-029). False when its lane has no row, so it isn't on the timeline.
 const addEvent = (event: ScriptEvent, scriptChannelType: ScriptChannelType) => {
-  if (isDestroyed) return;
-  doAddEvent(event, scriptChannelType);
-  raiseEventBox(event.scriptChannel, event.id);
+  if (isDestroyed) return false;
+  const drawn = doAddEvent(event, scriptChannelType);
+  if (drawn) raiseEventBox(event.scriptChannel, event.id);
+  return drawn;
 };
 
 const removeEvent = (chlId: string, eventId: string) => {
@@ -168,6 +170,8 @@ const emit = defineEmits<{
   (e: 'addEvent', chlId: string, time: number): void;
   (e: 'removeEvent', chlId: string, eventId: number): void;
   (e: 'editEvent', event: ScriptEvent): void;
+  // a right-click on an event; `at` is in client pixels
+  (e: 'eventMenu', event: ScriptEvent, at: { x: number; y: number }): void;
 }>();
 
 function emitAddChannel() {
@@ -241,6 +245,8 @@ const {
   endEventBoxDrag,
   raiseEventBox,
   isDraggingEventBox,
+  scriptEventAt,
+  takePressForMenu,
   laneGroups,
   laneLayerOrder,
 } = useEventBoxes(
@@ -841,13 +847,14 @@ function doSwapChannel(chA: Channel, chB: Channel) {
   channelListContainer.value?.updateChannel(chB.id, chA.name);
 }
 
-function doAddEvent(event: ScriptEvent, scriptChannelType: ScriptChannelType) {
+function doAddEvent(event: ScriptEvent, scriptChannelType: ScriptChannelType): boolean {
   const rowContainer = channelRowContainers.value.get(event.scriptChannel);
   if (!rowContainer || !app.value) {
     console.error('Channel row container not found for channel ID:', event.scriptChannel);
-    return;
+    return false;
   }
   addEventBox(rowContainer as unknown as Container, event.scriptChannel, event, scriptChannelType);
+  return true;
 }
 
 function doRemoveEvent(chlId: string, eventId: string) {
@@ -1233,6 +1240,24 @@ function handleGlobalMouseUp(event?: MouseEvent) {
   verticalScrollBar.value?.endDrag();
 }
 
+// A right-click, or whatever else asks for a context menu (a Mac's
+// Ctrl-click): the browser's own menu never shows on the timeline, and on an
+// event's box (the topmost there) the event menu opens instead (T-049). From
+// the DOM event rather than a Pixi tap, as platforms differ in which button
+// asks, and in whether they ask on the press or on the release.
+function handleContextMenu(event: MouseEvent) {
+  event.preventDefault();
+  // No renderer when the app failed to start, and no scene to hit-test until
+  // Pixi hears its first pointer event.
+  const events = app.value?.renderer?.events;
+  if (!events?.rootBoundary.rootTarget) return;
+  const point = new Point();
+  events.mapPositionToPoint(point, event.clientX, event.clientY);
+  const scriptEvent = scriptEventAt(events.rootBoundary.hitTest(point.x, point.y));
+  if (!scriptEvent || !takePressForMenu()) return;
+  emit('eventMenu', scriptEvent, { x: event.clientX, y: event.clientY });
+}
+
 function handleWheel(event: WheelEvent) {
   event.preventDefault();
 
@@ -1441,6 +1466,7 @@ function getZoomButtonPositions(canvasWidth: number) {
       <div
         ref="pixiContainer"
         class="w-full h-full bg-black"
+        @contextmenu="handleContextMenu"
       ></div>
     </div>
   </div>

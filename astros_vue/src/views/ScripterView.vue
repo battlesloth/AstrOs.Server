@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, useTemplateRef } from 'vue';
+import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
 import { ModalMode, ModalType, ScriptChannelType } from '@/enums';
 import { useScripterStore } from '@/stores/scripter';
 import { useRoute, onBeforeRouteLeave } from 'vue-router';
@@ -7,6 +7,8 @@ import {
   AstrosLayout,
   AstrosPixiView,
   AstrosAddChannelModal,
+  AstrosCopyEventModal,
+  AstrosScriptEventMenu,
   AstrosScriptTestModal,
   AstrosGpioEventModal,
   AstrosHumanCyborgModal,
@@ -25,6 +27,7 @@ import type {
   ScriptEvent,
   Channel,
   ChannelTestValue,
+  CopyTarget,
   RepairChoice,
 } from '@/models';
 import { useScriptEvents } from '@/composables/useScriptEvents';
@@ -57,6 +60,18 @@ const selectedChannelType = ref<ScriptChannelType>(ScriptChannelType.NONE);
 const selectedScriptEvent = ref<ScriptEvent | null>(null);
 const modalMode = ref<ModalMode>(ModalMode.ADD);
 const channelTestValue = ref<ChannelTestValue | null>(null);
+// The event menu (T-049): the event right-clicked, and where, in client px.
+const eventMenu = ref<{ event: ScriptEvent; x: number; y: number } | null>(null);
+// The press that closed the menu, while it goes on: its click on the timeline
+// must not also add or open an event. (It can still drag one.)
+let closingPress: AbortController | null = null;
+// What the copy dialog shows, read when it opens.
+const copySource = ref<{
+  event: ScriptEvent;
+  channelName: string;
+  time: number;
+  targets: CopyTarget[];
+} | null>(null);
 
 const route = useRoute();
 const scripterStore = useScripterStore();
@@ -69,6 +84,9 @@ const selectedChannelEvents = computed<ScriptEvent[]>(() => {
   const channel = scripterStore.getChannel(event.scriptChannel);
   return channel ? Object.values(channel.events) : [];
 });
+
+// A dialog or an alert takes the menu's place (a save can fail while it's open).
+watch(showModal, () => (eventMenu.value = null));
 
 const { eventTypeToModalType, getDefaultScriptEvent } = useScriptEvents();
 
@@ -84,6 +102,16 @@ onBeforeRouteLeave((_to, _from, next) => {
     next();
   }
 });
+
+// A reload or a closed tab leaves without the router. The browser asks in its
+// own words; returnValue is for those that ignore preventDefault here.
+function confirmUnload(event: BeforeUnloadEvent) {
+  if (!scripterStore.isDirty) return;
+  event.preventDefault();
+  event.returnValue = true;
+}
+onMounted(() => window.addEventListener('beforeunload', confirmUnload));
+onUnmounted(() => window.removeEventListener('beforeunload', confirmUnload));
 
 function addChannel() {
   showModal.value = ModalType.ADD_CHANNEL;
@@ -156,6 +184,7 @@ function doSwapChannel(payload: { oldId: string; newId: string; chType: ScriptCh
 }
 
 function addEvent(chId: string, time: number) {
+  if (closingPress) return;
   modalMode.value = ModalMode.ADD;
   const channel = scripterStore.getChannel(chId);
 
@@ -215,6 +244,7 @@ async function doAddEvent() {
 }
 
 function editEvent(event: ScriptEvent) {
+  if (closingPress) return;
   modalMode.value = ModalMode.EDIT;
   selectedScriptEvent.value = event;
 
@@ -226,6 +256,114 @@ function editEvent(event: ScriptEvent) {
   }
 
   showModal.value = eventTypeToModalType(channel.channelType);
+}
+
+function openEventMenu(event: ScriptEvent, at: { x: number; y: number }) {
+  eventMenu.value = { event, ...at };
+}
+
+function closeEventMenu(byPress: boolean) {
+  eventMenu.value = null;
+  if (!byPress) return;
+  // As PixiLayerControl's holdPress: Pixi sends the click from its own
+  // pointerup listener, so the press ends a task later, or with the next
+  // press when the page never saw the release.
+  closingPress?.abort();
+  const press = new AbortController();
+  closingPress = press;
+  const end = () => {
+    press.abort();
+    if (closingPress === press) closingPress = null;
+  };
+  const options = { capture: true, signal: press.signal };
+  window.addEventListener('pointerdown', end, options);
+  for (const type of ['pointerup', 'pointercancel']) {
+    window.addEventListener(type, () => setTimeout(end), options);
+  }
+}
+
+onUnmounted(() => closingPress?.abort());
+
+function openCopyDialog() {
+  const event = eventMenu.value?.event;
+  eventMenu.value = null;
+  if (!event) return;
+
+  // Read here, not in a computed: a throw while the page renders blanks it.
+  const { scriptChannel: channelId, id: eventId } = event;
+  try {
+    const channel = scripterStore.getChannel(channelId);
+    if (!channel?.events[eventId]) throw new Error(`Event '${eventId}' is not in the script.`);
+    copySource.value = {
+      event,
+      channelName: channel.moduleChannel.channelName,
+      // a dialog can leave a blank time, which is 0 s
+      time: Number(event.time),
+      targets: scripterStore.copyTargets(channelId, eventId),
+    };
+    showModal.value = ModalType.COPY_EVENT;
+  } catch (error) {
+    showCopyRefused(error, { channelId, eventId });
+  }
+}
+
+function closeCopyDialog() {
+  showModal.value = ModalType.CLOSE_ALL;
+  copySource.value = null;
+}
+
+function showCopyRefused(reason: unknown, details: object) {
+  console.error(
+    'ScripterView: event not copied',
+    { scriptId: scripterStore.script?.id, ...details },
+    reason,
+  );
+  showError('modals.copy_event.refused.message', {
+    title: 'modals.copy_event.refused.title',
+    reason: reason instanceof Error ? reason.message : String(reason),
+  });
+}
+
+function doCopyEvent(channelIds: string[]) {
+  const event = copySource.value?.event;
+  closeCopyDialog();
+  if (!event) return;
+
+  const details = { channelId: event.scriptChannel, eventId: event.id, channelIds };
+  const result = scripterStore.copyEvent(event.scriptChannel, event.id, channelIds);
+  if (!result.success) {
+    showCopyRefused(result.error, details);
+    return;
+  }
+
+  // A copy in the script but not on the timeline could move the droid unseen,
+  // so if one can't be drawn they all go.
+  const drawn: ScriptEvent[] = [];
+  try {
+    for (const copy of result.events) {
+      const channel = scripterStore.getChannel(copy.scriptChannel);
+      drawn.push(copy);
+      if (!channel || !scripter.value?.addEvent(copy, channel.channelType)) {
+        throw new Error(`'${channel?.moduleChannel.channelName}' isn't on the timeline.`);
+      }
+    }
+  } catch (error) {
+    for (const copy of result.events) {
+      scripterStore.removeEventFromChannel(copy.scriptChannel, copy.id);
+    }
+    showCopyRefused(error, { ...details, copies: result.events.map((copy) => copy.id) });
+    for (const copy of drawn) {
+      try {
+        scripter.value?.removeEvent(copy.scriptChannel, copy.id);
+      } catch (left) {
+        console.error('ScripterView: a copy taken back is still drawn', { copyId: copy.id }, left);
+      }
+    }
+    return;
+  }
+
+  const count = result.events.length;
+  success(t('modals.copy_event.copied', { count }, count));
 }
 
 function removeEvent() {}
@@ -431,8 +569,7 @@ onMounted(async () => {
 
   if (route.params.id === '0') {
     scripterStore.createNewScript();
-    // empty, not buildTimeline(): createNewScript sets the new script only
-    // after an await, so the store can still hold an earlier visit's
+    // not awaited, and not buildTimeline(): a new script has nothing to draw
     await showTimeline(async () => {
       await scripter.value?.initializePixi([]);
     });
@@ -461,13 +598,14 @@ onMounted(async () => {
   <AstrosLayout>
     <template v-slot:main>
       <!-- On brokenChannels, not repairing: a Cancel leaves the broken script
-           in the store. The next visit holds it until its load returns, behind
-           a loading modal that blocks the mouse but not the keyboard; on a new
-           script, until createNewScript sets one, and there the empty timeline
-           closes the loading modal first. -->
+           in the store until the next load, which lets go of it first. -->
       <div v-if="scripterStore.script && scripterStore.brokenChannels.length === 0">
-        <div class="flex m-8 mb-4 items-center gap-4">
-          <div class="w-1/4 text-2xl font-bold">
+        <!-- One row; below lg, where the name would be cut short, two: the
+             description goes under the name, and the badge under the buttons. -->
+        <div
+          class="m-8 mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 lg:flex"
+        >
+          <div class="text-2xl font-bold lg:w-1/4 lg:shrink-0">
             <input
               v-model="scripterStore.script.scriptName"
               class="bg-transparent border border-gray-400 focus:outline-none w-full"
@@ -475,25 +613,42 @@ onMounted(async () => {
               :aria-label="$t('scripter_view.script_name')"
             />
           </div>
-          <div class="grow text-2xl flex items-center gap-2">
+          <div class="col-start-1 row-start-2 grow text-2xl flex items-center gap-2">
             <input
               v-model="scripterStore.script.description"
               class="bg-transparent border border-gray-400 focus:outline-none w-full"
               :aria-label="$t('description')"
             />
           </div>
-          <AstrosWriteButton
-            class="btn w-24 btn-primary"
-            @click="saveScript"
+          <!-- Here before the badge, so a screen reader hears it appear (but
+               not after a repair, which brings the whole header). In the one
+               row, the margins cancel its gap while it's empty. -->
+          <div
+            role="status"
+            class="col-start-2 row-start-2 justify-self-center lg:-ml-4"
           >
-            {{ $t('save') }}
-          </AstrosWriteButton>
-          <AstrosWriteButton
-            class="btn w-24 btn-primary"
-            @click="scriptTest"
-          >
-            {{ $t('test') }}
-          </AstrosWriteButton>
+            <span
+              v-if="scripterStore.isDirty"
+              class="badge badge-warning whitespace-nowrap lg:ml-4"
+              data-testid="unsaved-badge"
+            >
+              {{ $t('scripter_view.unsaved') }}
+            </span>
+          </div>
+          <div class="col-start-2 row-start-1 flex gap-4">
+            <AstrosWriteButton
+              class="btn w-24 btn-primary"
+              @click="saveScript"
+            >
+              {{ $t('save') }}
+            </AstrosWriteButton>
+            <AstrosWriteButton
+              class="btn w-24 btn-primary"
+              @click="scriptTest"
+            >
+              {{ $t('test') }}
+            </AstrosWriteButton>
+          </div>
         </div>
       </div>
       <AstrosPixiView
@@ -505,6 +660,15 @@ onMounted(async () => {
         @add-event="addEvent"
         @remove-event="removeEvent"
         @edit-event="editEvent"
+        @event-menu="openEventMenu"
+      />
+      <AstrosScriptEventMenu
+        v-if="eventMenu"
+        :key="`${eventMenu.event.id}:${eventMenu.x}:${eventMenu.y}`"
+        :x="eventMenu.x"
+        :y="eventMenu.y"
+        @copy="openCopyDialog"
+        @close="closeEventMenu"
       />
 
       <AstrosInterruptModal
@@ -544,6 +708,16 @@ onMounted(async () => {
         @confirm="doSwapChannel"
         :current-channel="selectedChannelId"
         :channel-type="selectedChannelType"
+      />
+
+      <AstrosCopyEventModal
+        v-if="showModal === ModalType.COPY_EVENT && copySource"
+        :channel-name="copySource.channelName"
+        :time="copySource.time"
+        :end-time="copySource.event.endTime ?? null"
+        :targets="copySource.targets"
+        @copy="doCopyEvent"
+        @close="closeCopyDialog"
       />
 
       <AstrosScriptTestModal

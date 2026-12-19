@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import AstrosFirmwareStageColumn from './AstrosFirmwareStageColumn.vue';
-import { controllerStageColumn } from '@/utils/firmwareStageBoard';
+import { controllerStageColumn, relayStageColumn } from '@/utils/firmwareStageBoard';
 
 const meta = {
   title: 'Components/Firmware/AstrosFirmwareStageColumn',
@@ -29,6 +29,15 @@ export const MasterTransferring: Story = {
       bytesSent: 0,
       totalBytes: 100,
     }),
+  },
+};
+
+// Body isn't a target but still receives the file for Core.
+export const MasterRelaying: Story = {
+  args: {
+    column: relayStageColumn(body, [
+      { controllerId: 'core', stage: 'UPLOADING_TO_MASTER', bytesSent: 42, totalBytes: 100 },
+    ]),
   },
 };
 

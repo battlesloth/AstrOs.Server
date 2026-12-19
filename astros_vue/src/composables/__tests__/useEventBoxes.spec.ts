@@ -310,7 +310,11 @@ describe('useEventBoxes', () => {
       const box = boxFor('s');
       const press = () =>
         box.options.onPointerDown!(
-          { global: { x: 100 }, stopPropagation: vi.fn() } as unknown as FederatedPointerEvent,
+          {
+            global: { x: 100 },
+            button: 0,
+            stopPropagation: vi.fn(),
+          } as unknown as FederatedPointerEvent,
           box,
         );
 
@@ -324,6 +328,29 @@ describe('useEventBoxes', () => {
       press();
       move(400);
       expect(time('s')).toBe(15);
+    });
+  });
+
+  describe('the event under the pointer', () => {
+    it('is the box’s own event, hit on the box or on anything inside it', () => {
+      const p = point('p', 10);
+      add(p);
+      add(span('s', 20, 30));
+      const icon = new Container();
+      const iconPart = new Container();
+      icon.addChild(iconPart);
+      boxFor('s').addChild(icon);
+
+      expect(boxes.scriptEventAt(boxFor('p'))).toBe(p);
+      expect(boxes.scriptEventAt(iconPart)).toBe(boxFor('s').scriptEvent);
+    });
+
+    it('is null for the row, its background, and nothing at all', () => {
+      add(point('p', 10));
+
+      expect(boxes.scriptEventAt(row)).toBeNull();
+      expect(boxes.scriptEventAt(background)).toBeNull();
+      expect(boxes.scriptEventAt(null)).toBeNull();
     });
   });
 
@@ -389,9 +416,12 @@ describe('useEventBoxes', () => {
     });
   });
 
-  describe('a tap on a bar', () => {
-    it('opens the span with a left tap, and stops the row from adding an event', () => {
-      add(span('s', 10, 15));
+  describe.each([
+    ['a bar', () => span('s', 10, 15)],
+    ['a point box', () => point('s', 10)],
+  ])('a tap on %s', (_kind, event) => {
+    it('opens the event with a left tap, and stops the row from adding one', () => {
+      add(event());
       const bar = boxFor('s');
       const tap = tapEvent(0);
 
@@ -405,7 +435,7 @@ describe('useEventBoxes', () => {
       ['middle', 1],
       ['right', 2],
     ])('ignores a %s tap, but still stops the row from adding an event', (_name, button) => {
-      add(span('s', 10, 15));
+      add(event());
       const bar = boxFor('s');
       const tap = tapEvent(button);
 
@@ -416,9 +446,10 @@ describe('useEventBoxes', () => {
     });
 
     // Since T-024 the flag can't be left over: a drag's release clears it a
-    // tick later. So a set flag means this tap ends a drag, the bar's own.
-    it('swallows a left tap while the drag flag is set (it ends a drag), and clears it', () => {
-      add(span('s', 10, 15));
+    // tick later. So a set flag means this tap ends the box's own drag, or a
+    // press the event menu took.
+    it('swallows a left tap while the drag flag is set, and clears it', () => {
+      add(event());
       const bar = boxFor('s');
       boxes.hasEventBoxDragged.value = true;
       const tap = tapEvent(0);
@@ -434,7 +465,7 @@ describe('useEventBoxes', () => {
       ['middle', 1],
       ['right', 2],
     ])('leaves the drag flag alone on a %s tap', (_name, button) => {
-      add(span('s', 10, 15));
+      add(event());
       const bar = boxFor('s');
       boxes.hasEventBoxDragged.value = true;
 
@@ -506,13 +537,21 @@ describe('useEventBoxes', () => {
         }
       });
 
-      it('drags on a middle press too, as point boxes always have', () => {
+      // T-049: as a bar, so a middle press pans the timeline and a right
+      // press is free for the event menu.
+      it.each([
+        ['middle', 1],
+        ['right', 2],
+      ])('starts no drag on a %s press, and lets it through', (_name, button) => {
         add(point('p', 10));
 
-        press('p', 1000, 1);
+        const event = press('p', 1000, button);
+        expect(boxes.isDraggingEventBox()).toBe(false);
         move(1050);
+        release();
 
-        expect(time('p')).toBe(15);
+        expect(time('p')).toBe(10);
+        expect(event.stopPropagation).not.toHaveBeenCalled();
       });
 
       it('stops one step before a span’s start, coming from the left, however far it goes', () => {
@@ -973,6 +1012,92 @@ describe('useEventBoxes', () => {
 
         expect(time('p')).toBe(10.3);
         expect(onEditEvent).not.toHaveBeenCalled();
+      });
+    });
+
+    // The event menu (T-049) can open while a button is down. A right press
+    // has started no drag; a Mac's Ctrl-click is a left press, and has.
+    describe('a press the event menu takes', () => {
+      beforeEach(() => {
+        vi.useFakeTimers();
+      });
+
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      it('never moves the event, at the release either', () => {
+        add(point('p', 10));
+        press('p');
+
+        expect(boxes.takePressForMenu()).toBe(true);
+        move(1100);
+        release(1200);
+
+        expect(time('p')).toBe(10);
+        expect(boxFor('p').cursor).toBe('grab');
+        expect(boxes.isDraggingEventBox()).toBe(false);
+      });
+
+      it.each(['body', 'start', 'end'] as const)(
+        'never moves a span either, pressed on its %s',
+        (part) => {
+          add(span('s', 10, 15));
+          (
+            boxFor('s') as unknown as { dragModeAt: Mock<() => SpanDragMode> }
+          ).dragModeAt.mockReturnValue(part);
+          press('s');
+
+          expect(boxes.takePressForMenu()).toBe(true);
+          move(1100);
+          release(1200);
+          tap('s');
+
+          expect(boxFor('s').scriptEvent).toMatchObject({ time: 10, endTime: 15 });
+          expect(onEditEvent).not.toHaveBeenCalled();
+        },
+      );
+
+      it('swallows the release’s tap, and the next click opens the event', () => {
+        add(point('p', 10));
+        press('p');
+        boxes.takePressForMenu();
+
+        release();
+        tap('p');
+        expect(onEditEvent).not.toHaveBeenCalled();
+
+        press('p');
+        release();
+        tap('p');
+        expect(onEditEvent).toHaveBeenCalledOnce();
+      });
+
+      it('leaves nothing to swallow a later click when the release reaches no tap', () => {
+        add(point('p', 10));
+        press('p');
+        boxes.takePressForMenu();
+        release();
+
+        vi.advanceTimersByTime(50);
+
+        expect(boxes.hasEventBoxDragged.value).toBe(false);
+      });
+
+      it('is refused once the drag has moved, and the drag goes on', () => {
+        add(point('p', 10));
+        press('p');
+        move(1050);
+
+        expect(boxes.takePressForMenu()).toBe(false);
+        move(1060);
+
+        expect(time('p')).toBe(16);
+      });
+
+      it('is free when no box is pressed, and leaves the drag flag alone', () => {
+        expect(boxes.takePressForMenu()).toBe(true);
+        expect(boxes.hasEventBoxDragged.value).toBe(false);
       });
     });
 

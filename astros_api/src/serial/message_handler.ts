@@ -447,6 +447,9 @@ export class MessageHandler {
     }
 
     const success = type === SerialMessageType.RUN_SCRIPT_ACK;
+    if (!success) {
+      logger.warn(`RUN_SCRIPT_NAK: ${parts[1]} (${parts[0]}) refused script ${parts[2]}`);
+    }
 
     const response = {
       type: SerialWorkerResponseType.SCRIPT_RUN,

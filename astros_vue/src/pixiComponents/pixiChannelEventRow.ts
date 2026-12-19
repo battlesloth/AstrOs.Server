@@ -1,5 +1,6 @@
 import type { ScriptChannelType } from '@/enums/scripts/scriptChannelType';
 import { Container, Graphics } from 'pixi.js';
+import { isLeftClick } from './pixiButtons';
 import { type Ref } from 'vue';
 
 export interface PixiChannelEventRowOptions {
@@ -48,8 +49,7 @@ export class PixiChannelEventRow extends Container {
     this.addChild(this.background);
 
     this.on('pointertap', (event) => {
-      // Only respond to left-click
-      if (event.button !== 0) return;
+      if (!isLeftClick(event)) return;
 
       if (this.hasDragged.value || this.hasEventBoxDragged.value) {
         this.options.resetDraggedFlag();

@@ -4,6 +4,7 @@ import {
   clampSpanEdge,
   clampSpanMove,
   defaultSpanEnd,
+  findCopyConflict,
   findOverlap,
   isSpanEvent,
   snapToGrid,
@@ -103,6 +104,64 @@ describe('findOverlap', () => {
 
   it('finds nothing on an empty channel', () => {
     expect(findOverlap([], 10, 20)).toBeNull();
+  });
+});
+
+// T-049: findOverlap's rules, and a copied point may not land on a point.
+describe('findCopyConflict', () => {
+  const blocker = span('s', 10, 20);
+
+  it.each([
+    ['on a span’s start', 10, 's'],
+    ['inside a span', 15, 's'],
+    ['on a span’s end', 20, null],
+    ['clear of the span', 5, null],
+  ])('a point %s (%f s) conflicts with %s', (_where, time, expected) => {
+    expect(findCopyConflict([blocker], time, null)?.id ?? null).toBe(expected);
+  });
+
+  it.each([
+    ['over another span', 15, 25, 's'],
+    ['touching a span’s end', 20, 25, null],
+    ['touching a span’s start', 5, 10, null],
+  ])('a span %s [%f, %f) conflicts with %s', (_where, time, endTime, expected) => {
+    expect(findCopyConflict([blocker], time, endTime)?.id ?? null).toBe(expected);
+  });
+
+  it.each([
+    ['over a point', 10, 15, 'p'],
+    ['starting on a point', 12, 15, 'p'],
+    ['ending on a point', 10, 12, null],
+  ])('a span %s [%f, %f) conflicts with %s', (_where, time, endTime, expected) => {
+    expect(findCopyConflict([point('p', 12)], time, endTime)?.id ?? null).toBe(expected);
+  });
+
+  it.each([
+    ['at the same time as', 12, 12, 'p'],
+    ['off the grid but at the same stored time as', 12.04, 12, 'p'],
+    ['at the same stored time as an off-the-grid', 12, 12.04, 'p'],
+    ['at the next stored time to an off-the-grid', 12, 12.06, null],
+    ['0.1 s before', 11.9, 12, null],
+    ['0.1 s after', 12.1, 12, null],
+  ])('a point %s point (%f s, %f s) conflicts with %s', (_where, time, there, expected) => {
+    expect(findCopyConflict([point('p', there)], time, null)?.id ?? null).toBe(expected);
+  });
+
+  it('reads a missing endTime as a point', () => {
+    const old = { id: 'old', time: 12 } as TimedEvent;
+    expect(findCopyConflict([old], 12, null)?.id).toBe('old');
+  });
+
+  it('gives the earliest of several conflicts', () => {
+    const lane = [point('late', 18), point('early', 12), span('s', 30, 40)];
+    expect(findCopyConflict(lane, 10, 35)?.id).toBe('early');
+    // a span over the point starts first
+    expect(findCopyConflict([point('p', 15), blocker], 15, null)?.id).toBe('s');
+  });
+
+  it('is null on an empty lane', () => {
+    expect(findCopyConflict([], 10, null)).toBeNull();
+    expect(findCopyConflict([], 10, 15)).toBeNull();
   });
 });
 
