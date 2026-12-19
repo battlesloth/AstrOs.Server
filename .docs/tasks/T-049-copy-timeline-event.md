@@ -107,16 +107,16 @@ function copyEvent(
 
 ## Acceptance criteria
 
-- [ ] `findCopyConflict`: a point on a span's start, inside it and on its end; a span over a point, over a span and touching one; two points at the same time, and 0.1 s apart; the earliest of several conflicts
-- [ ] `copyTargets` lists same-type, healthy lanes in lane order, without the event's own lane, each with its conflict
-- [ ] `copyEvent` copies points and spans of every channel type, and GPIO ↔ Maestro digital both ways, with new ids and the original unchanged
-- [ ] `copyEvent` changes nothing when any target is blocked, unknown, of another type or listed twice, or when the converter throws
-- [ ] A copy that is then dragged or edited reaches the store and is still there after Save and a reload
-- [ ] Right-click opens the menu on a point, a bar, a bar's handle and the top box of an overlap, and never the editor or the browser's menu
-- [ ] A right-press on a point no longer starts a drag, and the left button still drags and opens points and bars as before
-- [ ] A blocked channel is red, can't be ticked by mouse or keyboard, and says why
-- [ ] The menu and dialog work from the keyboard once open, and every control has a name
-- [ ] New QA plan `.docs/qa/copy-timeline-event.md`, and the Backlog's right-press item struck through as fixed here
+- [x] `findCopyConflict`: a point on a span's start, inside it and on its end; a span over a point, over a span and touching one; two points at the same time, and 0.1 s apart; the earliest of several conflicts
+- [x] `copyTargets` lists same-type, healthy lanes in lane order, without the event's own lane, each with its conflict
+- [x] `copyEvent` copies points and spans of every channel type, and GPIO ↔ Maestro digital both ways, with new ids and the original unchanged
+- [x] `copyEvent` changes nothing when any target is blocked, unknown, of another type or listed twice, or when the converter throws
+- [x] A copy that is then dragged or edited reaches the store and is still there after Save and a reload
+- [x] Right-click opens the menu on a point, a bar, a bar's handle and the top box of an overlap, and never the editor or the browser's menu
+- [x] A right-press on a point no longer starts a drag, and the left button still drags and opens points and bars as before
+- [x] A blocked channel is red, can't be ticked by mouse or keyboard, and says why
+- [x] The menu and dialog work from the keyboard once open, and every control has a name
+- [x] New QA plan `.docs/qa/copy-timeline-event.md`, and the Backlog's right-press item struck through as fixed here
 - [ ] Human-gated: Jeff's QA walk of that plan
 
 ## Out of scope
@@ -142,3 +142,18 @@ function copyEvent(
   - a point box dragging on the right button
 - By hand with Playwright, on a script with servo, GPIO and Maestro digital lanes: right-click a point and a span, copy each to two lanes with one lane blocked, save, reload, and compare the rows in the database. A screenshot shows the red row.
 - Bench: upload a script with a copied point and a copied span, and run it. Both channels move at the same time.
+
+## Implementation checklist
+
+- [x] Failing specs, then `findCopyConflict`, `copyTargets` and `copyEvent`
+- [x] Failing specs, then left-only point boxes, `scriptEventAt` and `takePressForMenu` in `useEventBoxes.ts`
+- [x] Failing specs, then the menu, the dialog, their strings and stories, and the `ScripterView` wiring
+- [x] Mutations: the eight listed, plus 37 more, among them one for each behaviour the review fixes added; each fails a spec
+- [x] By hand with Playwright on a copy of the dev database: 21 checks on copying, saving and reloading, with the rows compared, 26 on the mouse, 11 on the review's fixes, and 6 on the zoom and Add Channel buttons
+- [x] Changed after the first look: the dialog is a native modal (`showModal`), so Tab stays inside and Esc always works; a darker red than `text-error`, which is pale pink in this theme; and the click that closes the menu no longer adds or opens an event
+- [x] QA plan, and the span plan's steps that described the old mouse buttons
+- [x] Five-agent review of the whole branch, run before the one code commit, so it is the per-commit review too. Fixed: "Copy to…" blanked the page when an I2C, HCR or Kangaroo event had a blank time; a copy the timeline couldn't draw stayed in the script behind a success message (now every copy is taken out again); the click swallowed after the menu closes could be a later one; a Ctrl-click on an empty lane added an event on a Mac; the menu stayed open under an alert; and the test gaps. `AstrosPixiView` has its first spec
+- [x] Review of those fixes: nothing critical. Fixed: a right-click or Ctrl-click on Add Channel or a zoom button worked it, now that no browser menu takes the release; an event with an unreadable time was copied, not refused; and the undo's test gaps
+- To the Backlog, all older than this task: an edit made while a save runs is marked as saved, a refused add is still drawn, and the three dialogs that store a blank time, and the ⇄, test and delete buttons answering any mouse button
+- Accepted: a press that closes the menu can still drag another event; Ctrl-click adds no event on Linux and Windows either; and on a Mac, letting go of Ctrl before the button on an empty lane still opens the new-event dialog
+- [ ] Jeff's QA walk, and the bench run (case 9)

@@ -283,8 +283,7 @@ describe('PixiLayerControl', () => {
       expect(signals.every((signal) => signal.aborted)).toBe(true);
     });
 
-    // A right press opens the browser's menu, on Linux and macOS, and the
-    // menu takes the release: the page never sees it.
+    // The page can miss a release: the window loses focus mid-press, say.
     it('lets go of a press whose release the page never sees at the next press anywhere', () => {
       const s = scene();
       s.press(part(s.control, 'up'), 2);

@@ -223,11 +223,10 @@ export class PixiLayerControl extends Container {
   // Held until the browser's release has been dispatched in full. Pixi maps
   // it, and sends its tap, in its own window listener, registered when the
   // app starts and so run before these; the press is let go a task later
-  // all the same, whatever the order. A release the page never sees (a
-  // right press opens the browser's menu on Linux and macOS, and the menu
-  // takes the release) ends with the next press anywhere: a window listener
-  // hears it before Pixi's canvas listener does, so that press's own tap is
-  // the lane's, or the control holds it afresh.
+  // all the same, whatever the order. A release the page never sees (the
+  // window loses focus mid-press, say) ends with the next press anywhere: a
+  // window listener hears it before Pixi's canvas listener does, so that
+  // press's own tap is the lane's, or the control holds it afresh.
   private holdPress() {
     this.heldPress?.abort();
     const press = new AbortController();

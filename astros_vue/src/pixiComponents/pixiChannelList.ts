@@ -1,4 +1,5 @@
-import { Container, TextStyle, Text, Graphics } from 'pixi.js';
+import { Container, TextStyle, Text, Graphics, type FederatedPointerEvent } from 'pixi.js';
+import { isLeftClick } from './pixiButtons';
 import type { PixiChannelData } from './pixiChannelData';
 
 export interface PixiChannelListOptions {
@@ -63,8 +64,8 @@ export class PixiChannelList extends Container {
       button.rect(0, 0, this.containerWidth, buttonHeight).fill(this.buttonColor);
     });
 
-    buttonContainer.on('pointertap', () => {
-      this.options.emitAddChannel();
+    buttonContainer.on('pointertap', (event: FederatedPointerEvent) => {
+      if (isLeftClick(event)) this.options.emitAddChannel();
     });
 
     const style = new TextStyle({
