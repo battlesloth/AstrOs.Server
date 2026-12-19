@@ -1,6 +1,6 @@
 # T-051: Keep and show the scripter's unsaved changes
 
-<!-- File: .docs/tasks/T-051-scripter-unsaved-changes.md. Branch: feature/T-051-scripter-unsaved-changes. PR title: "T-051: Keep and show the scripter's unsaved changes". -->
+<!-- File: .docs/tasks/completed/T-051-scripter-unsaved-changes.md. Branch: feature/T-051-scripter-unsaved-changes. PR title: "T-051: Keep and show the scripter's unsaved changes". -->
 
 ## Context
 
@@ -36,7 +36,7 @@
 - [x] The badge doesn't move the timeline in either layout
 - [x] At 768 px and up the whole name shows, and nothing overflows; below 1024 px the description is under the name and the badge under the buttons
 - [x] New QA plan `.docs/qa/scripter-unsaved-changes.md`; the Backlog item struck through
-- [ ] Human-gated: Jeff's QA walk of that plan
+- [x] Human-gated: Jeff's QA walk of that plan
 
 ## Out of scope
 
@@ -69,4 +69,5 @@
 - [x] 20 mutations, each failing a spec; 57 checks with Playwright on a copy of the dev database, QA cases 4 and 5 as written among them
 - To the Backlog, all older than this: a new script that can't be created shows no error, a save's outcome on the wrong page, and a save that never answers leaving Test stuck
 - Accepted: two saves answered out of order leave the badge on; undoing an edit during its save clears the badge until the save ends; and a Maestro event opened and saved unchanged counts as a change, as its dialog rewrites a field
-- [ ] Jeff's QA walk
+- [x] Jeff's QA walk, 2026-12-19: all seven cases pass
+- [x] PR #183: Copilot's review found nothing; merged 2026-12-19
