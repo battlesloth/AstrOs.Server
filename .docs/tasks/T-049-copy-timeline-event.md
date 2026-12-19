@@ -117,7 +117,7 @@ function copyEvent(
 - [x] A blocked channel is red, can't be ticked by mouse or keyboard, and says why
 - [x] The menu and dialog work from the keyboard once open, and every control has a name
 - [x] New QA plan `.docs/qa/copy-timeline-event.md`, and the Backlog's right-press item struck through as fixed here
-- [ ] Human-gated: Jeff's QA walk of that plan
+- [x] Human-gated: Jeff's QA walk of that plan
 
 ## Out of scope
 
@@ -156,4 +156,5 @@ function copyEvent(
 - [x] Review of those fixes: nothing critical. Fixed: a right-click or Ctrl-click on Add Channel or a zoom button worked it, now that no browser menu takes the release; an event with an unreadable time was copied, not refused; and the undo's test gaps
 - To the Backlog, all older than this task: an edit made while a save runs is marked as saved, a refused add is still drawn, and the three dialogs that store a blank time, and the ⇄, test and delete buttons answering any mouse button
 - Accepted: a press that closes the menu can still drag another event; Ctrl-click adds no event on Linux and Windows either; and on a Mac, letting go of Ctrl before the button on an empty lane still opens the new-event dialog
-- [ ] Jeff's QA walk, and the bench run (case 9)
+- [x] Jeff's QA walk, 2026-12-19: cases 1 to 8 pass
+- [ ] The bench run (case 9)
