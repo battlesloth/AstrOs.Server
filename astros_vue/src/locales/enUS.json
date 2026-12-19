@@ -134,6 +134,8 @@
       "in_progress": "IN PROGRESS",
       "not_in_update": "NOT IN UPDATE",
       "master_only": "Master only",
+      "relay_only": "MASTER · RELAY ONLY",
+      "not_flashed": "Not being flashed",
       "download": {
         "label": "Download",
         "hint": "Master receives file"
@@ -623,8 +625,10 @@
     "unsaved_changes": "You have unsaved changes. Discard them?",
     "layer_position": "{n} of {m}",
     "span_summary": {
-      "servo": "Random · every {minGap}–{maxGap} s / pos {minPos}–{maxPos}% · move {minMove}–{maxMove}%",
-      "servo_no_max_move": "Random · every {minGap}–{maxGap} s / pos {minPos}–{maxPos}% · move ≥{minMove}%",
+      "servo": "Random · every {minGap}–{maxGap} s / pos {minPos}–{maxPos}% · move {minMove}–{maxMove}% · speed {speed}",
+      "servo_no_max_move": "Random · every {minGap}–{maxGap} s / pos {minPos}–{maxPos}% · move ≥{minMove}% · speed {speed}",
+      "speed_range": "{minSpeed}–{maxSpeed}",
+      "speed_unlimited": "unlimited",
       "gpio": "Random · toggle every {minGap}–{maxGap} s",
       "other": "Random"
     },

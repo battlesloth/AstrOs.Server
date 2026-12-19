@@ -86,8 +86,7 @@ function pathsFor(rootDir: string, version: string, variant: string): PathTriple
 export interface FirmwareCacheOptions {
   rootDir?: string;
   fetcher?: typeof fetch;
-  // Tests override this to drive the timeout path in real time without
-  // faking timers.
+  // Tests shorten this to reach the timeout path quickly.
   downloadTimeoutMs?: number;
 }
 

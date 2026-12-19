@@ -401,19 +401,19 @@ T-023: a span draws as a bar from its start to its end, with the random glyph, t
 ### 22. Each kind of span draws as a bar
 
 1. Click the digital lane in empty space, set Event Time to 40, choose Random (the GPIO fields, with Min 0.02) and save.
-2. Open the servo span. Set Start 21, End 25, Min 0.4, Max 2, Range 20 to 100, Min move 15 and Max move 60. Save.
+2. Open the servo span. Set Start 21, End 25, Min 0.4, Max 2, Range 20 to 100, Min move 15, Max move 60, and Speed Min 0 and Max 0 (case 17 left 30 and 50). Save.
 3. Open the GPIO span. Set Min 0.05 and Max 0.4. Save.
 4. **Pass:** each span is a light bar with a dark border, like a point box's, that runs from its start's tick to its end's. (Case 19's 0.3 s span at 40 s is the exception: it is drawn 56 px wide, over its point at 40.3 s, with an amber stripe where they overlap. Added in the dialog after the point, it stays on top until the page reloads (T-029). Case 23 step 6 checks it in the default order, after a reload.) Its left edge is on the start, not half a box before it, as a point box would be.
 5. **Pass:** each bar has a light handle with a grip of two dark lines inside each end (T-028), and an icon zone just inside the start handle, split from the text by a thin grey line:
    - a die on top;
    - below it, for the servo span, the servo body with its arm upright; for the GPIO and digital spans, a green up arrow beside a grey down arrow.
 6. **Pass:** the summaries read:
-   - servo: "Random · every 0.4–2.0 s / pos 20–100% · move 15–60%";
+   - servo: "Random · every 0.4–2.0 s / pos 20–100% · move 15–60% · speed unlimited";
    - GPIO: "Random · toggle every 0.05–0.40 s";
    - digital: "Random · toggle every …", with its own gaps, written like the GPIO one.
 7. **Pass:** the servo bar has a pale blue band with darker top and bottom lines, in the icon zone behind the die and the servo icon; the summary is clear of it. Its top is just inside the bar's top edge (100 %) and its bottom about three quarters of the way down (20 %). The GPIO and digital bars have no band.
-8. Open the servo span, empty Max move, set Range 40 to 60 and Min move 10, and save.
-9. **Pass:** the summary ends "· move ≥10%", and the band narrows to the middle fifth of the bar's height.
+8. Open the servo span, empty Max move, set Range 40 to 60, Min move 10 and Speed Min 20 and Max 60, and save.
+9. **Pass:** the summary ends "· move ≥10% · speed 20–60" (T-047), and the band narrows to the middle fifth of the bar's height.
 10. **Fail:** a raw key such as `scripter_view.span_summary.servo`, a bar centred on its start, a band under the summary, or a band on a GPIO bar.
 
 ### 23. Bars follow every zoom level, and a short span is still drawn 56 px wide
@@ -641,7 +641,7 @@ T-027: a servo span's min move may be anything from 1 to the position range (max
 8. Set Min move 70 and save. Then save the script.
 9. **Pass:** the save toast shows, with no 400. `sqlite3 $DB "SELECT time, end_time, data FROM script_events WHERE script_id = '<case 38 script id>'"` prints `100|150|` with `"minPos":0,"maxPos":100,"minMove":70,"maxMove":null`.
 10. Reload the page and click the bar.
-11. **Pass:** the bar's summary ends "· move ≥70%". The dialog opens in Random with Start 10, End 15, Range 0 to 100, Min move 70 and Max move blank, and no errors. Close.
+11. **Pass:** the bar's summary ends "· move ≥70% · speed unlimited". The dialog opens in Random with Start 10, End 15, Range 0 to 100, Min move 70 and Max move blank, and no errors. Close.
 12. Upload the script from the Scripts page.
 13. **Pass:** only "Script upload started!": the reply's `skipped` is `[]` (DevTools → Network, the `upload?id=…` request), the API log has no `skipping random span` line, and body acks.
 14. **Fail:** an error at Min move 70 or 100, no error at 101, a 400 on save, a min move that doesn't survive the reload, or a span-skip warning on upload.
@@ -876,6 +876,22 @@ Needs every board flashed with AstrOs.ESP T-014 firmware and the built API from 
 5. **Pass:** case 13's step 3: `… speed 0-0, accel 0`, every `Queueing servo command` carries speed 0, and the moves run at full speed.
 6. **Fail:** case 13's step 4. `Random span skipped (parse FIELD_COUNT): 6|…` with a 13-field command means the script was uploaded before the flash, or from a server without T-032: re-upload it. With a 14-field command it means the board isn't on T-014: flash it. A server log `skipping random span … minSpeed undefined is not an integer` means the span is in the old shape, saved from a tab opened before T-032 or by a hand edit: reload, reopen the span, set Speed, and save it and the script.
 
+### 59. A servo bar's text ends with its speed (T-047)
+
+Needs a script with a 12 s servo span (Min 0.4, Max 2, Range 20 to 100, Min move 15, Max move 60, Speed 0 and 0) on **Right Pan**, and GPIO spans on **RC Body GPIO 0** and **CH 1 Relay**. No boards.
+
+1. Open the script in the scripter. It opens at the closest zoom (ticks 5 s apart).
+2. **Pass:** Right Pan's bar ends "· speed unlimited". The two GPIO bars read "Random · toggle every … s" and show no speed.
+3. Click Right Pan's bar, set Speed Min 20 and Max 60, and save the dialog.
+4. **Pass:** the bar now reads "Random · every 0.4–2.0 s / pos 20–100% · move 15–60% · speed 20–60".
+5. Click it again, set Speed Min 40 and Max 40, and save the dialog.
+6. **Pass:** it ends "· speed 40", not "40–40".
+7. Save the script and reload the page.
+8. **Pass:** it still ends "· speed 40".
+9. Zoom out one level at a time (the − button) until the ticks are 20 s apart.
+10. **Pass:** the text wraps as the bar narrows. At 20 s ticks it no longer fits: its third line ends in "..." and the speed, being last, is cut.
+11. **Fail:** a raw key such as `scripter_view.span_summary.speed_unlimited`, a "?" in the speed, or a speed on a GPIO bar.
+
 ## Edge cases covered by tests
 
 - The dialogs (T-022; `AstrosServoEventModal.spec.ts`, `AstrosGpioEventModal.spec.ts`, `ScripterView.spans.spec.ts`):
@@ -896,6 +912,7 @@ Needs every board flashed with AstrOs.ESP T-014 firmware and the built API from 
   - Every code a kind can report has a message in its dialog's group (`spanMessages.spec.ts`).
 - The bar (T-023; `spanSummary.spec.ts`, `spanBarLayout.spec.ts`):
   - The summary comes from the real `enUS` strings, so a missing key fails the spec. Its kind comes from the lane, as the bar's icons do (T-024, Jeff 2026-12-05): a servo lane's span reads as a servo span, and a GPIO lane's (ESP GPIO or Maestro digital) as toggles, whatever the payload's `isServo` says; a lane of any other type reads "Random".
+  - A servo summary ends with the speed (T-047): "speed 20–60", one speed as "speed 40", 0 and 0 as "speed unlimited". A GPIO lane's never shows one.
   - Both gaps in a range share the fewest decimals, from 1 to 3, that show each exactly: 0.1–1.0, 0.45–2.00, 0.125–0.500. A blank or missing max move reads "≥"; a value that isn't a number (a hand edit) reads "?", and so does every value of a span with no payload.
   - A bar's left edge is its start, with no centring, and its span is (end − start) / 600 × the timeline's width long at each zoom. A span ending at 600 s has its true end at the timeline's edge; a short one is drawn on past it, into the room the timeline scrolls past its end. A bar is drawn at least 56 px wide (T-028: two 8 px handles and the 40 px icon zone), keeping its span's own length for the true-end mark. An end before the start, or one that isn't a number, has no length, not a negative one or NaN, and draws at the minimum.
   - The handles and the icons always fit. The grey line beside the icons needs 64 px, and the summary 96 px (T-028: both 8 px clear of the end handle). The band runs from max position (top) to min position, and positions outside 0–100 % are clamped. A range that isn't two finite numbers with the min below the max draws no band: a min at or above the max (0–0 among them), or a position that isn't a number.

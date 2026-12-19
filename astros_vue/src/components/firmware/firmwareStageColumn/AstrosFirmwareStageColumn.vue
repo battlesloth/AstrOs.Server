@@ -13,6 +13,8 @@ const roleLabel = computed(() => {
       return t('firmware_view.topology.role_master');
     case 'padawan':
       return t('firmware_view.topology.role_padawan');
+    case 'relay':
+      return t('firmware_view.stages.relay_only');
     case 'idle':
       return t('firmware_view.stages.not_in_update');
     default: {
