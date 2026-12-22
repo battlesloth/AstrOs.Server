@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 // Renders the generated overview block of every README under .docs/releases/
-// from the stories' front matter, and validates the tree. Built-ins only.
+// from the stories' front matter and headings, and validates the tree.
+// Built-ins only.
 //
 //   node .docs/tools/release-overview.mjs [--check] [--root <dir>]
 //
-// Without --check it rewrites each README whose generated block differs.
+// Without --check it rewrites each README whose generated block differs, but only
+// when validation passes: if there is any validation error it writes nothing.
 // With --check it writes nothing and exits 1 if any README would change.
 // Validation errors go to stderr as "<path>: <message>" and also exit 1.
+// Unknown arguments print a usage line and exit 2.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,16 +19,21 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
  * @typedef {{ id: string, status: string, repo: string, backlog: string[], pr: string,
  *   title: string, file: string, rel: string, problems: string[] }} Story
  *   `file` is the base name; `rel` is the path from the release folder.
- *   `problems` holds load-time findings (missing keys, a backlog that isn't a list).
+ *   `problems` holds load-time findings (missing keys, malformed front matter). When it is
+ *   non-empty the other fields may be empty or out of range.
  * @typedef {{ slug: string, title: string, order: number | null, readme: string,
  *   problems: string[], stories: Story[] }} Epic
  * @typedef {{ slug: string, title: string, order: number | null, readme: string,
  *   problems: string[], epics: Epic[] }} Initiative
+ * @typedef {{ path: string, message: string }} FileProblem
+ *   `path` is from the repo root.
  * @typedef {{ version: string, readme: string, problems: string[], initiatives: Initiative[],
- *   misplaced: string[], noFrontMatter: string[], strayStories: Story[] }} Release
- *   `readme` is the README's path from the repo root. `misplaced` lists the `T-*.md` files
- *   (paths from the release folder) that are not at <initiative>/<epic>/; `noFrontMatter` lists
- *   those with no front matter; `strayStories` holds the misplaced files that do parse.
+ *   fileProblems: FileProblem[], strayStories: Story[] }} Release
+ *   `readme` is the README's path from the repo root. `fileProblems` has one entry per problem
+ *   file under the release folder: a story-like file that is misplaced, has no front matter,
+ *   is a symlink or can't be read. `strayStories` holds the misplaced story files that do
+ *   parse (each also has a "must be exactly at" entry in `fileProblems`); validate checks them
+ *   like any story.
  */
 
 const RELEASES_DIR = '.docs/releases';
@@ -34,15 +42,18 @@ const END_LINE = /^<!-- overview:end -->[ \t]*\r?$/gm;
 const START = '<!-- overview:start -->';
 
 const REQUIRED_KEYS = ['id', 'status', 'repo', 'backlog', 'pr'];
-const STATUSES = ['planned', 'ready', 'in-progress', 'in-review', 'done', 'dropped'];
-const REPOS = ['server', 'esp', 'both'];
-const PR_FORMAT = /^(server|esp)#\d+(, (server|esp)#\d+)?$/;
+export const STATUSES = ['planned', 'ready', 'in-progress', 'in-review', 'done', 'dropped'];
+export const REPOS = ['server', 'esp', 'both'];
+const PR_FORMAT = /^(server#\d+|esp#\d+|server#\d+, esp#\d+)$/;
+const STORY_FILE = /^T-.*\.md$/;
+const STORY_LOOKALIKE = /^t-?\d.*\.(md|markdown)$/i;
 const ID_FORMAT = /^T-(\d{3,})$/;
 const BACKLOG_ID_FORMAT = /^B\d{3}$/;
 
 /**
  * @param {string} text
- * @returns {{ data: Record<string, string | string[]>, body: string } | null}
+ * @returns {{ data: Record<string, string | string[]>, body: string, problems: string[] } | null}
+ *   `problems` names every front matter line that was ignored or misread.
  */
 export function parseFrontMatter(text) {
   const lines = text.replace(/\r\n/g, '\n').split('\n');
@@ -51,22 +62,32 @@ export function parseFrontMatter(text) {
   if (close === -1) return null;
   /** @type {Record<string, string | string[]>} */
   const data = {};
+  const problems = [];
   for (const line of lines.slice(1, close)) {
+    if (line.trim() === '' || line.trimStart().startsWith('#')) continue;
     const m = /^([A-Za-z_][\w-]*):(.*)$/.exec(line);
-    if (!m) continue;
-    // The comment strip runs before any quote handling; no front matter key is quoted.
+    if (!m) {
+      problems.push(`front matter line ignored, expected "key: value" (lists go on one line, as [a, b]): "${line.trim()}"`);
+      continue;
+    }
+    const key = m[1];
+    if (key in data) problems.push(`front matter key "${key}" is repeated`);
+    if (/^\s*#\S/.test(m[2])) {
+      problems.push(`front matter value of "${key}" starts with "#" and is read as a comment: "${m[2].trim()}"`);
+    }
+    // A ` #` inside quotes is still a comment; no front matter value contains one.
     const value = m[2].replace(/(^|\s)#.*$/, '').trim();
     const list = /^\[(.*)\]$/.exec(value);
     if (list) {
-      data[m[1]] = list[1]
+      data[key] = list[1]
         .split(',')
-        .map((s) => s.trim())
-        .filter((s) => s !== '');
+        .map((x) => x.trim())
+        .filter((x) => x !== '');
     } else {
-      data[m[1]] = value.replace(/^(["'])(.*)\1$/, '$2');
+      data[key] = value.replace(/^(["'])(.*)\1$/, '$2');
     }
   }
-  return { data, body: lines.slice(close + 1).join('\n') };
+  return { data, body: lines.slice(close + 1).join('\n'), problems };
 }
 
 /** First `# ` heading outside code fences, or null. */
@@ -83,13 +104,14 @@ const posix = (...parts) => parts.join('/');
 const toFs = (root, rel) => path.join(root, ...rel.split('/'));
 const scalar = (v) => (Array.isArray(v) ? v.join(', ') : (v ?? ''));
 
-function listDirs(dir) {
-  return fs
-    .readdirSync(dir, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && !d.name.startsWith('.'))
-    .map((d) => d.name)
-    .sort();
-}
+const exists = (abs) => {
+  try {
+    fs.lstatSync(abs);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 function markerCounts(text) {
   const starts = [...text.matchAll(START_LINE)];
@@ -98,16 +120,24 @@ function markerCounts(text) {
   return { starts, ends, ok };
 }
 
-/** Loads a README's title, order and marker problems. */
+/**
+ * Loads a README's title, order and problems.
+ * @returns {{ slug: string, readme: string, title: string, order: number | null, problems: string[] }}
+ */
 function loadNode(root, dirRel, slug) {
   const readme = posix(dirRel, 'README.md');
   const abs = toFs(root, readme);
-  if (!fs.existsSync(abs)) {
+  if (!exists(abs)) {
     return { slug, readme, title: slug, order: null, problems: ['README is missing its markers (file not found)'] };
   }
-  const text = fs.readFileSync(abs, 'utf8');
+  let text;
+  try {
+    text = fs.readFileSync(abs, 'utf8');
+  } catch (e) {
+    return { slug, readme, title: slug, order: null, problems: [`cannot read README (${e.code})`] };
+  }
   const fm = parseFrontMatter(text);
-  const problems = [];
+  const problems = fm ? [...fm.problems] : [];
   const counts = markerCounts(text);
   if (!counts.ok) {
     problems.push(
@@ -124,11 +154,12 @@ function loadNode(root, dirRel, slug) {
   return { slug, readme, title, order, problems };
 }
 
+/** @returns {Story | null} null when the text has no front matter. */
 function loadStory(text, file, rel) {
   const fm = parseFrontMatter(text);
   if (!fm) return null;
   const { data, body } = fm;
-  const problems = [];
+  const problems = [...fm.problems];
   for (const key of REQUIRED_KEYS) {
     if (!(key in data)) problems.push(`missing required key "${key}"`);
   }
@@ -136,7 +167,6 @@ function loadStory(text, file, rel) {
   if (Array.isArray(data.backlog)) backlog = data.backlog;
   else if (typeof data.backlog === 'string' && data.backlog !== '') {
     problems.push(`backlog must be a list such as [B105], got "${data.backlog}"`);
-    backlog = [data.backlog];
   }
   const heading = firstHeading(body) ?? file.replace(/\.md$/, '');
   return {
@@ -165,17 +195,31 @@ const idNumber = (id) => {
 };
 const byId = (a, b) => idNumber(a.id) - idNumber(b.id) || (a.file < b.file ? -1 : a.file > b.file ? 1 : 0);
 
+const MISPLACED = 'story file must be exactly at <release>/<initiative>/<epic>/';
+
+/** Entries of a folder sorted by name; an unreadable folder is recorded in `problems` and gives []. */
+function readDir(root, rel, problems) {
+  try {
+    return fs.readdirSync(toFs(root, rel), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1));
+  } catch (e) {
+    problems.push({ path: rel, message: `cannot read folder (${e.code})` });
+    return [];
+  }
+}
+
+const isVisibleDir = (d) => d.isDirectory() && !d.name.startsWith('.');
+
 /**
  * @param {string} root
  * @returns {Release[]}
  */
 export function loadReleases(root) {
-  const releasesAbs = toFs(root, RELEASES_DIR);
-  if (!fs.existsSync(releasesAbs)) return [];
+  if (!exists(toFs(root, RELEASES_DIR))) return [];
   const releases = [];
-  for (const version of listDirs(releasesAbs)) {
+  for (const dir of readDir(root, RELEASES_DIR, []).filter(isVisibleDir)) {
+    const version = dir.name;
     const releaseRel = posix(RELEASES_DIR, version);
-    if (!fs.existsSync(toFs(root, posix(releaseRel, 'README.md')))) continue;
+    if (!exists(toFs(root, posix(releaseRel, 'README.md')))) continue;
     const base = loadNode(root, releaseRel, version);
     /** @type {Release} */
     const release = {
@@ -183,47 +227,61 @@ export function loadReleases(root) {
       readme: base.readme,
       problems: base.problems,
       initiatives: [],
-      misplaced: [],
-      noFrontMatter: [],
+      fileProblems: [],
       strayStories: [],
     };
+    const fileProblem = (full, message) => release.fileProblems.push({ path: full, message });
+    const relOf = (full) => full.slice(releaseRel.length + 1);
 
-    /** Reads one T-*.md; returns its Story or null (and records it as having no front matter). */
-    const readStory = (relFromRelease, file) => {
-      const text = fs.readFileSync(toFs(root, posix(releaseRel, relFromRelease)), 'utf8');
-      const story = loadStory(text, file, relFromRelease);
-      if (!story) release.noFrontMatter.push(relFromRelease);
+    /** Reads one story file; returns its Story, or null after recording why not. */
+    const readStory = (full, file) => {
+      let text;
+      try {
+        text = fs.readFileSync(toFs(root, full), 'utf8');
+      } catch (e) {
+        fileProblem(full, `cannot read story file (${e.code})`);
+        return null;
+      }
+      const story = loadStory(text, file, relOf(full));
+      if (!story) fileProblem(full, 'story file has no front matter');
       return story;
     };
 
-    // Every T-*.md anywhere under the release; only <initiative>/<epic>/ ones count as stories.
-    const walk = (dirFromRelease, depth) => {
-      const abs = toFs(root, posix(releaseRel, dirFromRelease));
-      for (const entry of fs.readdirSync(abs, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
-        if (entry.isDirectory()) {
-          if (!entry.name.startsWith('.')) walk(dirFromRelease ? posix(dirFromRelease, entry.name) : entry.name, depth + 1);
-        } else if (/^T-.*\.md$/.test(entry.name) && depth !== 2) {
-          const rel = dirFromRelease ? posix(dirFromRelease, entry.name) : entry.name;
-          release.misplaced.push(rel);
-          const story = readStory(rel, entry.name);
+    // Looks at every entry under the release, dot-folders included. Real stories sit in an epic
+    // folder (depth 2, no dot-folder on the way) and are loaded further down; anything else
+    // story-like is reported here.
+    const walk = (dir, depth, visible) => {
+      const inEpic = depth === 2 && visible;
+      for (const entry of readDir(root, dir, release.fileProblems)) {
+        const full = posix(dir, entry.name);
+        const storyLike = STORY_FILE.test(entry.name) || STORY_LOOKALIKE.test(entry.name);
+        if (entry.isSymbolicLink()) {
+          if (storyLike || inEpic) fileProblem(full, 'symlinks are not followed');
+        } else if (entry.isDirectory()) {
+          walk(full, depth + 1, visible && !entry.name.startsWith('.'));
+        } else if (STORY_FILE.test(entry.name)) {
+          if (inEpic) continue;
+          fileProblem(full, MISPLACED);
+          const story = readStory(full, entry.name);
           if (story) release.strayStories.push(story);
+        } else if (STORY_LOOKALIKE.test(entry.name)) {
+          fileProblem(full, "name looks like a story file but isn't named T-NNN-<slug>.md");
         }
       }
     };
-    walk('', 0);
+    walk(releaseRel, 0, true);
 
-    for (const initSlug of listDirs(toFs(root, releaseRel))) {
-      const initRel = posix(releaseRel, initSlug);
-      const initiative = { ...loadNode(root, initRel, initSlug), epics: [] };
-      for (const epicSlug of listDirs(toFs(root, initRel))) {
-        const epicRel = posix(initRel, epicSlug);
-        const epic = { ...loadNode(root, epicRel, epicSlug), stories: [] };
-        const files = fs
-          .readdirSync(toFs(root, epicRel), { withFileTypes: true })
-          .filter((d) => d.isFile() && /^T-.*\.md$/.test(d.name))
-          .map((d) => d.name);
-        for (const file of files) {
-          const story = readStory(posix(initSlug, epicSlug, file), file);
+    for (const initDir of readDir(root, releaseRel, release.fileProblems).filter(isVisibleDir)) {
+      const initRel = posix(releaseRel, initDir.name);
+      /** @type {Initiative} */
+      const initiative = { ...loadNode(root, initRel, initDir.name), epics: [] };
+      for (const epicDir of readDir(root, initRel, release.fileProblems).filter(isVisibleDir)) {
+        const epicRel = posix(initRel, epicDir.name);
+        /** @type {Epic} */
+        const epic = { ...loadNode(root, epicRel, epicDir.name), stories: [] };
+        for (const d of readDir(root, epicRel, release.fileProblems)) {
+          if (!d.isFile() || !STORY_FILE.test(d.name)) continue;
+          const story = readStory(posix(epicRel, d.name), d.name);
           if (story) epic.stories.push(story);
         }
         epic.stories.sort(byId);
@@ -233,11 +291,42 @@ export function loadReleases(root) {
       release.initiatives.push(initiative);
     }
     release.initiatives.sort(byOrderThenSlug);
-    release.misplaced.sort();
-    release.noFrontMatter.sort();
+    release.fileProblems.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
     releases.push(release);
   }
   return releases;
+}
+
+/**
+ * Story-named files that sit outside every release: in a folder under `.docs/releases/` with no
+ * README.md (or a dot-folder), or directly in `.docs/releases/`.
+ * @param {string} root
+ * @returns {string[]} errors as "<path>: <message>"
+ */
+export function findOrphanStories(root) {
+  if (!exists(toFs(root, RELEASES_DIR))) return [];
+  const errors = [];
+  const problems = [];
+  const orphan = (full, why) => errors.push(`${full}: ${MISPLACED} (${why})`);
+  const scan = (dir, folder) => {
+    for (const entry of readDir(root, dir, problems)) {
+      const full = posix(dir, entry.name);
+      if (entry.isDirectory()) scan(full, folder);
+      else if (!entry.isSymbolicLink() && STORY_FILE.test(entry.name)) {
+        orphan(full, `${folder} has no README.md, so it is not a release`);
+      }
+    }
+  };
+  for (const entry of readDir(root, RELEASES_DIR, problems)) {
+    const full = posix(RELEASES_DIR, entry.name);
+    if (entry.isDirectory()) {
+      if (isVisibleDir(entry) && exists(toFs(root, posix(full, 'README.md')))) continue;
+      scan(full, full);
+    } else if (!entry.isSymbolicLink() && STORY_FILE.test(entry.name)) {
+      orphan(full, 'a story file cannot sit directly in the releases folder');
+    }
+  }
+  return [...errors, ...problems.map((p) => `${p.path}: ${p.message}`)];
 }
 
 /**
@@ -284,7 +373,7 @@ export function validate(releases, opts) {
       err(`repo must be one of ${REPOS.join(', ')}, got "${story.repo}"`);
     }
     if (story.pr !== '' && !PR_FORMAT.test(story.pr)) {
-      err(`pr must be empty, server#N, esp#N, or both joined by ", ", got "${story.pr}"`);
+      err(`pr must be empty, "server#N", "esp#N" or "server#N, esp#N", got "${story.pr}"`);
     }
     for (const b of story.backlog) {
       if (!BACKLOG_ID_FORMAT.test(b)) {
@@ -307,17 +396,13 @@ export function validate(releases, opts) {
       }
     }
     for (const story of release.strayStories) checkStory(release, story);
-    for (const rel of release.misplaced) {
-      errors.push(`${posix(RELEASES_DIR, release.version, rel)}: story file must be exactly at <release>/<initiative>/<epic>/`);
-    }
-    for (const rel of release.noFrontMatter) {
-      errors.push(`${posix(RELEASES_DIR, release.version, rel)}: story file has no front matter`);
-    }
+    for (const p of release.fileProblems) errors.push(`${p.path}: ${p.message}`);
   }
   return errors;
 }
 
 const escapeCell = (s) => s.replaceAll('|', '\\|');
+const escapeLink = (s) => s.replace(/[[\]]/g, '\\$&');
 const counts = (stories) => ({
   done: stories.filter((s) => s.status === 'done').length,
   total: stories.filter((s) => s.status !== 'dropped').length,
@@ -352,7 +437,7 @@ export function renderInitiative(initiative) {
   const { done, total } = counts(initiativeStories(initiative));
   const rows = initiative.epics.map((e) => {
     const c = counts(e.stories);
-    return `| [${escapeCell(e.title)}](${e.slug}/README.md) | ${c.done} | ${c.total - c.done} |`;
+    return `| [${escapeCell(escapeLink(e.title))}](${e.slug}/README.md) | ${c.done} | ${c.total - c.done} |`;
   });
   return ['', `**${done} of ${total} stories done**`, '', '| Epic | Done | Open |', '|---|---|---|', ...rows, ''].join('\n');
 }
@@ -363,10 +448,10 @@ export function renderRelease(release) {
   const tree = release.initiatives.flatMap((i) => {
     const c = counts(initiativeStories(i));
     return [
-      `- [${i.title}](${i.slug}/README.md): ${c.done} of ${c.total} done`,
+      `- [${escapeLink(i.title)}](${i.slug}/README.md): ${c.done} of ${c.total} done`,
       ...i.epics.map((e) => {
         const ec = counts(e.stories);
-        return `  - [${e.title}](${i.slug}/${e.slug}/README.md): ${ec.done} of ${ec.total} done`;
+        return `  - [${escapeLink(e.title)}](${i.slug}/${e.slug}/README.md): ${ec.done} of ${ec.total} done`;
       }),
     ];
   });
@@ -401,6 +486,7 @@ export function renderRelease(release) {
 
 /**
  * Replaces the text between the marker lines; the markers and everything outside stay as they are.
+ * The block itself is written with LF line endings, even in a CRLF README.
  * @param {string} readme
  * @param {string} inner
  */
@@ -415,17 +501,31 @@ export function replaceBlock(readme, inner) {
   return readme.slice(0, from) + inner + readme.slice(ends[0].index);
 }
 
+/** Text of an optional file: null if it doesn't exist; any other failure is pushed to `errors`. */
+function readOptional(root, rel, errors) {
+  try {
+    return fs.readFileSync(toFs(root, rel), 'utf8');
+  } catch (e) {
+    if (e.code !== 'ENOENT') errors.push(`${rel}: cannot read (${e.code})`);
+    return null;
+  }
+}
+
 /**
+ * Without `check`, writes the READMEs whose block differs, unless there are validation errors:
+ * then nothing is written. `changed` is what would change (or did).
  * @param {{ root: string, check: boolean }} opts
  * @returns {{ changed: string[], errors: string[] }}
  */
 export function run({ root, check }) {
+  const errors = [];
+  if (!exists(toFs(root, RELEASES_DIR))) {
+    errors.push(`${RELEASES_DIR}: folder not found (is --root the repo root?)`);
+  }
   const releases = loadReleases(root);
-  const nextIdFile = toFs(root, `${RELEASES_DIR}/next-id`);
-  const nextId = fs.existsSync(nextIdFile) ? (fs.readFileSync(nextIdFile, 'utf8').split(/\r?\n/)[0] ?? '').trim() : '';
-  const backlogFile = toFs(root, '.docs/BACKLOG.md');
-  const backlogText = fs.existsSync(backlogFile) ? fs.readFileSync(backlogFile, 'utf8') : null;
-  const errors = validate(releases, { nextId, backlogText });
+  const nextId = (readOptional(root, `${RELEASES_DIR}/next-id`, errors) ?? '').split(/\r?\n/)[0].trim();
+  const backlogText = readOptional(root, '.docs/BACKLOG.md', errors);
+  errors.push(...validate(releases, { nextId, backlogText }), ...findOrphanStories(root));
 
   const targets = [];
   for (const release of releases) {
@@ -435,22 +535,22 @@ export function run({ root, check }) {
       for (const epic of initiative.epics) targets.push([epic.readme, renderEpic(epic)]);
     }
   }
-  const changed = [];
+  const pending = [];
   for (const [rel, inner] of targets) {
-    const abs = toFs(root, rel);
-    if (!fs.existsSync(abs)) continue;
-    const before = fs.readFileSync(abs, 'utf8');
+    let before;
     let after;
     try {
+      before = fs.readFileSync(toFs(root, rel), 'utf8');
       after = replaceBlock(before, inner);
     } catch {
-      continue; // already reported by validate as a missing-markers error
+      continue; // unreadable or without markers: validate already reported it
     }
-    if (after === before) continue;
-    changed.push(rel);
-    if (!check) fs.writeFileSync(abs, after);
+    if (after !== before) pending.push([rel, after]);
   }
-  return { changed, errors };
+  if (!check && errors.length === 0) {
+    for (const [rel, after] of pending) fs.writeFileSync(toFs(root, rel), after);
+  }
+  return { changed: pending.map(([rel]) => rel), errors };
 }
 
 function main(argv) {
@@ -466,10 +566,17 @@ function main(argv) {
   }
   const { changed, errors } = run({ root, check });
   for (const e of errors) process.stderr.write(`${e}\n`);
-  for (const rel of changed) process.stdout.write(`${check ? 'out of date' : 'updated'}: ${rel}\n`);
+  const label = check ? 'out of date' : errors.length > 0 ? 'not written (validation failed)' : 'updated';
+  for (const rel of changed) process.stdout.write(`${label}: ${rel}\n`);
   return errors.length > 0 || (check && changed.length > 0) ? 1 : 0;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exitCode = main(process.argv.slice(2));
+function isEntryPoint() {
+  try {
+    return import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href;
+  } catch {
+    return false;
+  }
 }
+
+if (isEntryPoint()) process.exitCode = main(process.argv.slice(2));
