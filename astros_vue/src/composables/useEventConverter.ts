@@ -23,7 +23,7 @@ export function useEventConverter() {
    * and its times and gaps carry over unchanged. Every guard runs, and every
    * new payload is built, before the first write, so a throw leaves the
    * events as they were. A swap's caller (`updateChannelValues`) has already
-   * re-pointed the lane by then: PLAN.md Backlog. The scripter store's
+   * re-pointed the lane by then (B228). The scripter store's
    * `applyRepairs` tries each conversion on a copy first, and `copyEvent`
    * converts only the new copy.
    */
@@ -96,7 +96,7 @@ export function useEventConverter() {
   // Builds every payload first, so a missing payload (only a hand edit makes
   // one) throws before any event is rewritten. A payload of the wrong shape
   // isn't checked and converts silently: a point comes out Low, a span's
-  // gaps are undefined (PLAN.md Backlog).
+  // gaps are undefined (B231).
   function rewriteInPlace(
     events: { [key: string]: ScriptEvent },
     moduleType: ModuleType,

@@ -10,11 +10,11 @@ import {
 } from 'pixi.js';
 import { isLeftClick } from './pixiButtons';
 
-// The ▲ n of m ▼ control over an overlap on a lane (the timeline event layers
-// spec, § 4; T-030), as the mockup draws it: a dark pill with an amber
-// border at the top of the lane, n in amber. useLayerControl decides where
-// along the lane it goes and what its buttons do; this draws it, keeps it
-// below the timeline header, and takes the presses.
+// The ▲ n of m ▼ control over an overlap on a lane (T-030), as the mockup
+// draws it: a dark pill with an amber border at the top of the lane, n in
+// amber. useLayerControl decides where along the lane it goes and what its
+// buttons do; this draws it, keeps it below the timeline header, and takes the
+// presses.
 
 const HEIGHT = 20;
 // Its top in the row: over the stripe (0–5) and the boxes' top edge (5).

@@ -65,7 +65,7 @@ Covers the login page and `POST /api/login`. A login request must never take the
 
 ## Notes
 
-- The two 401 bodies differ ("User not found" vs "Password is wrong"), which tells an API caller whether a username exists. The login page shows one generic message, and there is a single user. Tightening this is in the `PLAN.md` Backlog.
+- The two 401 bodies differ ("User not found" vs "Password is wrong"), which tells an API caller whether a username exists. The login page shows one generic message, and there is a single user. Tightening this is `.docs/BACKLOG.md` B022.
 - Each unknown-username request writes one ERROR line (`UserRepository.getByUsername`) to the API log. That's expected today and is also in the Backlog.
 - A failed login's 401 goes through the app's global 401 handler, which clears the stored session. A wrong password on the login page therefore signs out other tabs of the same browser. That's existing behaviour and not part of these cases.
 - Automated coverage: `astros_api/src/api_server.login_route.integration.test.ts` boots the real `ApiServer` and runs the API side of cases 1–5, plus a database error, a failure signing the token, and a throw while answering. Each request crash case is followed by a correct login.

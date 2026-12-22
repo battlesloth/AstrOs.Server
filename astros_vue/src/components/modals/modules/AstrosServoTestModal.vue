@@ -59,7 +59,7 @@ const value = ref(props.homePosition);
 // "flash active" notice during a non-flash readonly state would be
 // misleading. If AstrosWriteButton ever drops its readonly tooltip, this
 // modal will need its own readonly notice copy. In this 300 px modal that
-// tooltip is clipped (PLAN.md Backlog, "The servo test modal's other reasons
+// tooltip is clipped (.docs/BACKLOG.md, "The servo test modal's other reasons
 // are clipped or faint").
 const writesBlocked = computed(() => jobLockLocked.value || systemStatusReadOnly.value);
 

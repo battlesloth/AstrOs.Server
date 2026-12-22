@@ -172,9 +172,8 @@ export type FirmwareStageLabelKey = `firmware_view.stages.${FirmwareStage}.label
  * corresponding runtime Set — both stay in sync because both come from
  * this one list. A locale-coverage test pins that every reason has a
  * matching `firmware_view.flash_errors.<reason>` key. Drift between the
- * server surfaces and this tuple is NOT compile-time enforced today
- * (see `.docs/completed_plans/2026/05/18/20260518-0926-firmware-type-design-orphaned-followups.md`
- * Type I6 for the planned tether).
+ * server surfaces (the four listed above) and this tuple is NOT
+ * compile-time enforced today; they are matched by hand.
  */
 export const FLASH_ERROR_REASONS = [
   'invalid_body',

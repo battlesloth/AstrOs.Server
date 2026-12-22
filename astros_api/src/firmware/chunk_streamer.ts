@@ -62,8 +62,8 @@ import type {
 import { MessageGenerator } from '../serial/message_generator.js';
 import { SerialMessageType } from '../serial/serial_message.js';
 
-// Module-level defaults for the transport. Concrete numbers come from the
-// design spec; the streamer merges any caller overrides on top.
+// Module-level defaults for the transport; the streamer merges any caller
+// overrides on top.
 //
 // `ackTimeoutMs` is sized for the worst-case round trip when the sliding
 // window is full: the timer is armed at `bus.send` return, but bytes then

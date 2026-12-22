@@ -2301,7 +2301,7 @@ describe('Script Repository', () => {
         const late = gpioPoint(gpioChannel, 700);
         gpioChannel.events = { [nullEnd.id]: nullEnd, [omitted.id]: omitted, [late.id]: late };
         // A GPIO-tagged point on a serial channel: points keep trusting their
-        // own sub-type (PLAN.md Backlog).
+        // own sub-type (B254).
         const serialChannel = await seedSerialScriptChannel(scriptId);
         const mismatched = gpioPoint(serialChannel, 3.0);
         serialChannel.events[mismatched.id] = mismatched;

@@ -21,8 +21,7 @@ import type {
   RandomSpanHint,
 } from '@/components/modals/scripter/randomSpanFields/types';
 
-// The Single / Random state of the servo and GPIO event dialogs (T-022;
-// spec .docs/specs/20261022-0748-random-span-events-design.md § Dialog).
+// The Single / Random state of the servo and GPIO event dialogs (T-022).
 // The rules themselves are spanRules' (T-021); this holds the form, its
 // defaults and what Save writes.
 

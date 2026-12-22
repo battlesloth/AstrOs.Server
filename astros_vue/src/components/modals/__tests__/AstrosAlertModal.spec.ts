@@ -57,7 +57,7 @@ describe('AstrosAlertModal — reason', () => {
 describe('AstrosAlertModal — as a dialog', () => {
   // Over the repair wizard (itself aria-modal) it is aria-modal too, so a
   // browser that keeps the last aria-modal in the page (WebKit) reaches it; it
-  // takes no focus yet (PLAN.md Backlog), so one that follows focus may not.
+  // takes no focus yet (.docs/BACKLOG.md), so one that follows focus may not.
   it('is a modal alert dialog labelled by its title', () => {
     const wrapper = mountAlert({ message: 'module_view.save' });
 

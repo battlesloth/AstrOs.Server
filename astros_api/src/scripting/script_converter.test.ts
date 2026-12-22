@@ -762,7 +762,7 @@ describe('GPIO and random span conversion', () => {
     expect(logger.error).toHaveBeenCalledTimes(2);
   });
 
-  // The bad row's own controller still gets a NaN delta (PLAN.md Backlog:
+  // The bad row's own controller still gets a NaN delta (B240:
   // non-finite event times); this pins only that it can't spread.
   it("a point with a NaN start does not poison other locations' end buffers", async () => {
     const domeCh = domeSerialScriptCh();

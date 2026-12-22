@@ -2,8 +2,7 @@
 
 Opening a script whose channels are disabled, missing (module deleted) or
 switched servo↔digital shows a wizard that reassigns or removes each broken
-channel (spec `.docs/specs/20261202-1059-scripter-repair-wizard-design.md`;
-PLAN.md § Scripter repair wizard, T-033–T-038). T-033 saves a label on each
+channel (T-033–T-038). T-033 saves a label on each
 script channel, its channel's name, location and module name, so the wizard can
 still name a channel after its module is deleted (case 1). T-034 sends each
 script channel's state with the script, and the scripter's load returns a
@@ -120,8 +119,8 @@ start the cases after it on a fresh copy.
     `ScriptRepository.readScriptChannels` ending `loaded as missing`, with the
     script and lane ids. It also logs
     `UartRepository.readMaestroChannel` at error level once per missing lane:
-    the Maestro reader logs before the load tolerates the missing row (PLAN.md
-    Backlog). That isn't a fail.
+    the Maestro reader logs before the load tolerates the missing row (a
+    `.docs/BACKLOG.md` item). That isn't a fail.
 13. On the Scripts page, press Copy on `T-024 QA`.
 14. **Pass:** the toast `Error copying script. Check logs.`, and no
     `T-024 QA (Copy)` in the list: Copy keeps the strict load. The scripter
@@ -320,7 +319,7 @@ does.
 
 Run it on a **fresh copy** of its own (Preconditions), not after cases 3–9.
 Copy saves each Maestro span's `isServo` from its channel as the channel is
-now (PLAN.md Backlog, "Copy stores a type-changed lane's span…"). So a
+now (`.docs/BACKLOG.md` B064, "Copy stores a type-changed lane's span…"). So a
 digital lane copied after its Maestro channel became a servo carries servo
 spans, which an ESP GPIO channel can't take, and the store refuses the whole
 repair. The original script's spans kept `isServo: false`, so the same

@@ -1,6 +1,5 @@
-// Geometry of a random span's bar on the timeline (T-023; spec
-// .docs/specs/20261022-0748-random-span-events-design.md § The bar).
-// Pure, so it is unit-tested; PixiSpanEvent draws what it returns.
+// Geometry of a random span's bar on the timeline (T-023). Pure, so it is
+// unit-tested; PixiSpanEvent draws what it returns.
 
 // The zone holding the random glyph and the channel-type icon, just inside
 // the start handle.

@@ -8,7 +8,7 @@ const props = defineProps<{
     description: string;
     // T-038: it plays a script that needs repair, directly or nested. Play
     // stays enabled: refusing a run of such a script, from a playlist or a
-    // remote, is the PLAN.md Backlog item "Remote triggers run a script that
+    // remote, is the .docs/BACKLOG.md item "Remote triggers run a script that
     // needs repair".
     needsRepair: boolean;
   };

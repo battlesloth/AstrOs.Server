@@ -22,14 +22,13 @@ import {
 import { spanDragMode, type SpanDragMode } from '@/utils/spanRules';
 import { wrapText } from './helpers';
 
-// A random span on the timeline: a bar from its start to its end (T-023;
-// spec .docs/specs/20261022-0748-random-span-events-design.md § The bar,
-// mockup option A). The icon zone holds the random glyph and the
-// channel-type icon, the summary is written out beside it, and a bar on a
-// servo lane shades its min–max position range in the zone, behind the
-// icons. Every bar has an 8 px handle inside each end, and is at least as
-// wide as its two handles and the icon zone between them (T-028; layers
-// spec § 1); past a shorter span's true end it is greyed out. A press drags
+// A random span on the timeline: a bar from its start to its end (T-023).
+// The icon zone holds the random glyph and the channel-type icon, the
+// summary is written out beside it, and a bar on a servo lane shades its
+// min–max position range in the zone, behind the icons. Every bar has an 8 px
+// handle inside each end, and is at least as wide as its two handles and the
+// icon zone between them (T-028); past a shorter span's true end it is greyed
+// out. A press drags
 // the span's body, or resizes it by a handle (T-024, T-028); useEventBoxes
 // runs the drag.
 

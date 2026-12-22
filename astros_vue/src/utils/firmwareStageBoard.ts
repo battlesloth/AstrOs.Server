@@ -99,7 +99,7 @@ export interface ControllerStageColumnOptions {
    *  stage until then). The glyph can land on a later row than the real
    *  failure: a padawan served after the failed one, or the master's own flash,
    *  moves the shared stage on. Saving each controller's last live stage in
-   *  `applyControllerUpdate` would fix that (PLAN.md Backlog). */
+   *  `applyControllerUpdate` would fix that (B338). */
   failedStage?: FirmwareStage | null;
 }
 

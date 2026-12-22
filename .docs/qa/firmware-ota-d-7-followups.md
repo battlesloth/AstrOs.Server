@@ -1,6 +1,6 @@
 # Firmware OTA d.7 Follow-ups — Manual QA Test Plan
 
-Covers the three fixes from `.docs/plans/20260514-1520-firmware-ota-d-7-followups.md`:
+Covers the three fixes from the OTA D-7 follow-ups:
 
 1. `jobLock` HTTP hydrate on `App.vue` mount.
 2. `AstrosConfirmModal` consumer wiring in `ModulesView` and `ScripterView`.

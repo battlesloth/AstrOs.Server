@@ -41,6 +41,12 @@ pr:
 - **Doc references** in `.docs/qa/*.md` and `.docs/protocol.md`: drop the link, or replace it with the `T-NNN` that built the feature.
 - **The release-tracking initiative README** keeps its pointer to the deleted design through the recipe, as written.
 
+### Contract amendments (2026-12-22, pre-push review)
+
+1. Step 1's grep may also print R6's allowed hits: the release-tracking epic files, the `agentic-workflow.md` recipe lines, `PLAN.md` Log entries from T-053 on, and `.docs/templates/task.md:3` until PR #186 merges.
+2. "No non-comment line in any `.ts`" allows one test title: `AstrosPlaylistRow.spec.ts:36`, which now names `.docs/BACKLOG.md`.
+3. The acceptance scope widens to the name-cited references (spec §, FMI §, "PLAN.md Backlog") that the pre-push reviews found, in source comments, QA plans and `ci.yml`.
+
 ## Task
 
 1. Run `grep -rnE "\.docs/(tasks|plans|completed_plans|specs|code_review)" --include=*.ts --include=*.vue --include=*.md --include=*.mjs --include=*.yml . | grep -v node_modules` and save the list.

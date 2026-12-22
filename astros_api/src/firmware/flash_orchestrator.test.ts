@@ -3923,7 +3923,7 @@ describe('FlashJobOrchestrator', () => {
     }
 
     it('subscriber_attach_failed: bus.subscribeDeployEvents throws → flashJobFailed; controllers Failed; lock released', async () => {
-      // FMI §1: subscribeDeployEvents shouldn't throw under normal
+      // subscribeDeployEvents shouldn't throw under normal
       // conditions, but a hypothetical listener-limit / disposed-bus
       // failure must still produce a typed flashJobFailed rather than an
       // untyped catch fall-through. Note that by this point FW_DEPLOY_BEGIN
@@ -4814,8 +4814,8 @@ describe('FlashJobOrchestrator', () => {
       const failedBefore = emittedFrames(fx.emitWs, TransmissionType.flashJobFailed).length;
       const lockEventsBefore = emittedFrames(fx.emitWs, TransmissionType.lockStateChanged).length;
 
-      // Cancel arrives. Per spec §"Cancel race windows": "cancel in window 2
-      // is a no-op since the work is already done."
+      // Cancel arrives. Cancel in the reboot-wait window is a
+      // no-op since the work is already done.
       const cancelResult = await fx.orchestrator.cancel('too-late');
       expect(cancelResult).toBeNull();
 
@@ -4836,9 +4836,9 @@ describe('FlashJobOrchestrator', () => {
 
     it('cancel race: arrives before currentJob is set (mid-source-resolution): returns null; start continues', async () => {
       // Hold up source resolution by making releaseService.getReleases return
-      // a never-settling promise; cancel() arrives in that window. Per spec
-      // §"Cancel race windows": "cancel in window 1 returns 404 (no
-      // currentJob yet); operator retries cancel after flashJobStarted."
+      // a never-settling promise; cancel() arrives in that window. The rule:
+      // a cancel in this first window returns 404 (no currentJob yet), and
+      // the operator retries the cancel after flashJobStarted.
       let releaseGate: () => void = () => {
         throw new Error('gate not yet captured');
       };
