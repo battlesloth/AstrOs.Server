@@ -1,7 +1,7 @@
 # Backlog
 
 Open findings from AstrOs.Server and AstrOs.ESP that no release has taken yet, by area; within an area P1 (next) comes first, then P2 (soon) and P3 (someday). 1.4's work lives in `.docs/releases/1.4/`.
-A new finding goes in its area with the next B-id, and ids are never reused. Next id: B378
+A new finding goes in its area with the next B-id, and ids are never reused. Next id: B379
 
 ## Scripts: save, validation and upload
 
@@ -301,6 +301,8 @@ A new finding goes in its area with the next B-id, and ids are never reused. Nex
   - From T-046 review (2026-12-18)
 - **B340** · P3 · **A WS reconnect leaves `currentStage` stale.** `applyJobStarted` replaces `controllerStates` from the snapshot but not `currentStage`. If a controller then fails before the next progress frame, its `!` lands on the stage from before the drop. Derive `currentStage` from the snapshot.
   - From T-046 review (2026-12-18)
+- **B378** · P2 · **`.docs/protocol.md` has drifted between AstrOs.Server and AstrOs.ESP (T-057 review, 2026-12-22).** The file's header says both copies are identical and change in the same commit, but they aren't. The server's copy documents the master's self-flash `FW_PROGRESS` stages (VERIFYING → FLASHING → REBOOTING under the sentinel id `00:00:00:00:00:00`) and the `OTA_COMMIT` flow. ESP's copy still has the M4 `OTA_FLASH_RESULT` placeholder variant and its 66-byte payload. Fix: decide which side matches the shipped firmware, make the copies byte-identical, and consider a check that diffs them (or keep one canonical copy).
+  - From T-057 review (2026-12-22); predates T-056/T-057
 
 ## Database, migrations and read-only mode
 
