@@ -1,9 +1,17 @@
+---
+id: T-050
+status: ready
+repo: server
+backlog: []
+pr:
+---
 # T-050: Open the timeline event menu with a long press on touch
 
 <!-- File: .docs/tasks/T-050-event-menu-long-press.md. Branch: feature/T-050-event-menu-long-press. PR title: "T-050: Open the timeline event menu with a long press on touch". -->
 
 ## Context
 
+- Held for the touch seam session (Jeff, 2026-12-19).
 - **On hold** (Jeff, 2026-12-19): waits for 1.4.0's full touch review (`PLAN.md` § 1.4.0, "Full touch support"). Read it again there before starting: the other gestures may change the Contract.
 - Jeff, 2026-12-19: the menu that copies an event (T-049) opens with a right-click on a mouse and a long press on touch. This task adds the long press. It needs T-049.
 - It is separate from T-049 so the mouse version can merge without waiting for a walk on a touchscreen.

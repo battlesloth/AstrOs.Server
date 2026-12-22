@@ -7,7 +7,7 @@ Read this page for the whole release; open an initiative or epic folder to drill
 Most stories start as `planned` stubs: a title, why the work matters, and the full text of the backlog items they fold in. Each epic's seam session turns its stubs into `ready` stories, and may re-cut, merge or drop them. Release tracking is the restructure that built this tree.
 
 <!-- overview:start -->
-**1 of 52 stories done** across 3 initiatives.
+**1 of 69 stories done** across 6 initiatives.
 
 ### Initiatives
 
@@ -25,6 +25,13 @@ Most stories start as `planned` stubs: a title, why the work matters, and the fu
   - [Log level control](web-log-viewer/level-control/README.md): 0 of 4 done
   - [Live log overlay](web-log-viewer/live-log-overlay/README.md): 0 of 4 done
   - [Secure log access](web-log-viewer/secure-log-access/README.md): 0 of 1 done
+- [Every controller or none](every-controller-or-none/README.md): 0 of 5 done
+  - [Deploy to every controller or none](every-controller-or-none/deployment/README.md): 0 of 5 done
+- [Kangaroo action codes](kangaroo-action-codes/README.md): 0 of 2 done
+  - [Match the firmware's action codes](kangaroo-action-codes/action-codes/README.md): 0 of 2 done
+- [Full touch support](full-touch-support/README.md): 0 of 10 done
+  - [Touch in the scripter](full-touch-support/scripter-touch/README.md): 0 of 6 done
+  - [Pages on touch screens](full-touch-support/pages-on-touch-screens/README.md): 0 of 4 done
 - [Release tracking](release-tracking/README.md): 1 of 6 done
   - [Set up the release tracking tree](release-tracking/setup/README.md): 1 of 6 done
 
@@ -39,6 +46,7 @@ _None._
 ### Ready to start
 
 - [T-020](safety-and-reliability/backups/T-020-prune-backups-by-migration.md) Prune backups by the migration they hold, not by file time (server)
+- [T-050](full-touch-support/scripter-touch/T-050-event-menu-long-press.md) Open the timeline event menu with a long press on touch (server)
 - [T-054](release-tracking/setup/T-054-seed-the-1-4-tree.md) Seed the 1.4 tree with its initiatives, epics and stub stories (server)
 - [T-055](release-tracking/setup/T-055-switch-the-workflow-docs.md) Switch PLAN.md, agentic-workflow.md and CLAUDE.md to the release tree (server)
 - [T-056](release-tracking/setup/T-056-remove-old-plan-files.md) Remove the old plan, task and spec files and every link to them (server)
