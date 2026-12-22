@@ -3,7 +3,7 @@ import { ControllerLocation } from 'src/models/control_module/controller_locatio
 
 // Node's timer maximum (2^31-1 ms, ~24.8 days); a longer delay fires after
 // 1 ms instead, so shuffle delays are clamped to it (Wait durations are not
-// yet — PLAN.md Backlog).
+// yet — see .docs/BACKLOG.md).
 export const MAX_TIMER_MS = 2 ** 31 - 1;
 
 export interface QueueTrack {

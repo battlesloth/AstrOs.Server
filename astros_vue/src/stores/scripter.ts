@@ -436,7 +436,7 @@ export const useScripterStore = defineStore('scripter', () => {
     }
 
     // The converter throws for a payload it can't convert (a hand edit, or a
-    // Copy that refreshed a span's isServo: PLAN.md Backlog), and a throw on a
+    // Copy that refreshed a span's isServo: B064), and a throw on a
     // later channel or sub-type would leave the earlier ones converted: try
     // each on a copy first.
     for (const { channel, target } of reassigns) {

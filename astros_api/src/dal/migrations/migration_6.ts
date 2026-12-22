@@ -17,8 +17,8 @@ import { logger } from 'src/logger.js';
 // both the file-backed and in-memory paths. Test code that constructs a
 // Kysely Migrator directly must toggle explicitly — see migration_6.test.ts.
 //
-// `down` throws — recovery is via the backup restore, never a manual down:
-// migrateToLatest only runs `up`.
+// `down` throws: recovery is the pre-migration backup restore (`dal/backup.ts`).
+// `migrateToLatest` only runs `up`.
 
 async function logOrphanDeletion(
   db: Kysely<Database>,

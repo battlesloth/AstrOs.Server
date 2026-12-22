@@ -9,7 +9,7 @@ It covers these cross-repo wire surfaces:
 - **C.** Animation script commands: the per-controller script string inside `DEPLOY_SCRIPT`, including random-span types 6 and 7.
 - **D.** Module config: the per-controller config string inside `DEPLOY_CONFIG`, including the Maestro channel entry and its release-time field.
 
-The Server ↔ Vue WebSocket contract (`flashJobStarted`, `flashControllerUpdate`, etc.) lives in AstrOs.Server only; see the server's `flash_orchestrator.ts` and the Vue `types/firmware.ts`.
+The Server ↔ Vue WebSocket contract (`flashJobStarted`, `flashControllerUpdate`, etc.) lives in AstrOs.Server only; see `astros_api/src/firmware/flash_orchestrator.ts` and `astros_api/src/models/enums.ts` for the senders, and `astros_vue/src/composables/useWebsocket.ts` and `astros_vue/src/stores/firmware.ts` for the receivers.
 
 ## Reserved enum ranges
 
@@ -244,7 +244,7 @@ Master                                 Padawan
 
 Added 2026-10-22 for random span events. Types 0–5 are documented here as they already exist. Types 6 and 7 are new.
 
-Type 6 grew to 14 fields on 2026-12-09, before any release carried it (T-032).
+Type 6 grew to 14 fields on 2026-12-09, before any release carried it (AstrOs.Server T-032).
 
 ### Grammar
 

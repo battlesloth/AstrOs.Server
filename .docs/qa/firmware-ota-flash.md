@@ -230,8 +230,8 @@ fire the DELETE as soon as the first `flashControllerUpdate` showing
    - `flashJobFailed` with `{ jobId, abortReason: 'qa-cancel-deploy', endedAt }`.
    - `lockStateChanged` with `locked === false`.
 5. **Pass / known limitation:** the master continues forwarding chunks to the
-   controllers regardless — this is a protocol-level limitation, documented in
-   the spec §"Error paths" row E. Some controllers may complete their flash in
+   controllers regardless — this is a protocol-level limitation: after a
+   deploy-phase cancel the orchestrator can only stop listening. Some controllers may complete their flash in
    hardware even though the orchestrator marked them `Failed`. Operator must
    re-flash if that mismatch matters.
 6. **Pass:** subsequent POST flash succeeds.
@@ -280,7 +280,7 @@ release service are queried).
 2. **Pass:** HTTP 400 with body `{ error: 'release_not_found', detail: '99.99.99' }`.
 3. **Pass:** WS frame `flashJobFailed` with `{ jobId, reason: 'release_not_found', detail: '99.99.99', endedAt }`.
 4. **Pass:** WS frame `lockStateChanged` with `locked === false`.
-5. **Pass:** no `flashJobStarted` was emitted (currentJob never set per spec).
+5. **Pass:** no `flashJobStarted` was emitted (currentJob is never set: source resolution fails before a job exists).
 6. **Pass:** subsequent `GET /api/firmware/flash` returns 200 with body `null`.
 7. **Variant — `release_lookup_failed`:** if `releaseService.getReleases()`
    itself rejects (network down, GitHub rate-limited, repo not found), HTTP
@@ -379,7 +379,7 @@ repro; clean shutdown via Ctrl-C also works.
    in v1 — the orchestrator + JobLock are pure in-memory).
 4. Re-start the server (`npm run start:tsx`).
 5. **Pass:** on restart, JobLock is in its default `unlocked` state — there
-   is no on-disk persistence of orchestrator state per the FMI §5. The next
+   is no on-disk persistence of orchestrator state (orchestrator state is held in memory only). The next
    POST flash returns 200, not 409.
 6. **Pass:** WS clients reconnecting to the new server see `lockStateChanged { locked: false }`
    on connect (initial-send), confirming the lock is clean.

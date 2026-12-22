@@ -395,13 +395,13 @@ export interface FlashControllersStore {
 //     `controllers_lookup_failed`. These never set `currentJob` and the
 //     `flashJobFailed` emit carries `{ reason, detail }` only.
 //
-//   * Streamer-rejection (bucket "B" in the spec): every c.6b
+//   * Streamer-rejection: every c.6b
 //     `TransferErrorCode` is passed through verbatim as the reason —
 //     `aborted`, `begin_timeout`, `chunk_retry_exhausted`, `flash_full`,
 //     `hash_mismatch`, etc. — plus `streamer_unknown_error` for non-
 //     `TransferError` rejections out of `streamer.run`. The
 //     `flashJobFailed` emit carries `{ reason, abortReason, detail }`
-//     because per spec §"Error paths", the orchestrator stamps
+//     because the orchestrator stamps
 //     `currentJob.abortReason = error.code` and the WS event mirrors that.
 //
 //   * Mid-deploy: `bus_send_failed`, `subscriber_attach_failed`,
@@ -564,7 +564,7 @@ export class FlashJobOrchestrator {
   // AbortController whose signal threads through `streamer.run`'s `opts.signal`.
   // Created at upload-phase entry, fired by `cancel()` during the upload
   // phase to reject the in-flight `streamer.run()` with TransferError 'aborted'
-  // (path B in spec §"Error paths"). Discarded on every exit path; once the
+  // (the streamer-rejection path). Discarded on every exit path; once the
   // streamer settles the controller is no longer load-bearing — `.abort()`
   // becomes a no-op — but we still null the field on release so a stale
   // reference can't leak across jobs.
@@ -856,14 +856,14 @@ export class FlashJobOrchestrator {
           try {
             this.bus.send(beginMsg.msg, { kind: 'firmware' });
           } catch (err) {
-            // FMI §1: a Worker channel / IPC failure here leaves
+            // A Worker channel / IPC failure here leaves
             // controllers stuck in Sending. Convert to a typed reason
             // so the IIFE catch routes cleanup through `failJob`.
             const detail = err instanceof Error ? err.message : String(err);
             throw new FlashOrchestratorError('bus_send_failed', detail);
           }
 
-          // FMI §1: subscribeDeployEvents shouldn't throw, but a
+          // subscribeDeployEvents shouldn't throw, but a
           // listener-limit / disposed-bus failure would leave
           // controllers stuck in Sending mid-deploy. FW_DEPLOY_BEGIN has
           // already been sent so the master may proceed without an
@@ -1047,7 +1047,7 @@ export class FlashJobOrchestrator {
   async cancel(reason: string): Promise<{ jobId: string } | null> {
     if (this.currentJob === null) return null;
     // Cancel-during-reboot-wait: the job already emitted `flashJobDone`,
-    // so per spec §"Cancel race windows" this is a documented no-op.
+    // so this is a deliberate no-op: the work is already done.
     if (this.phase === 'done') return null;
     const jobId = this.currentJob.jobId;
 
@@ -1112,7 +1112,7 @@ export class FlashJobOrchestrator {
     return this.currentJob;
   }
 
-  // Best-effort emit. Per FMI §1: `emitWs` failures must not propagate into
+  // Best-effort emit. `emitWs` failures must not propagate into
   // the orchestrator (e.g., a mid-shutdown WS server throwing inside
   // `updateClients`). `updateClients` itself silently drops disconnected
   // clients, so any throw here is a rare edge case — we log and continue.
@@ -1221,7 +1221,7 @@ export class FlashJobOrchestrator {
   }
 
   // Routes a deploy-phase event (FW_PROGRESS or FW_DEPLOY_DONE) into the
-  // FSM. Hostile-input guards per FMI §6: unknown controllerIds drop with a
+  // FSM. Hostile-input guards: unknown controllerIds drop with a
   // log, invalid stage / outcome / empty results trip protocol_violation.
   private handleDeployEvent(event: FwDeployEvent): void {
     if (this.currentJob === null) return;
@@ -1293,7 +1293,7 @@ export class FlashJobOrchestrator {
       );
     } catch (err) {
       // Illegal transition (e.g., master forwards Verifying when the
-      // controller is in Queued). Surface as protocol_violation per FMI §6.
+      // controller is in Queued). Surface as protocol_violation.
       const detail = err instanceof Error ? err.message : String(err);
       this.failDeployPhase('protocol_violation', detail);
       return;
@@ -1396,7 +1396,7 @@ export class FlashJobOrchestrator {
     this.clearDeployStallTimer();
     if (results.length === 0) {
       // Empty results array = master sent "done" with no per-controller
-      // outcomes. Per FMI §1's hostile-input guard, treat as protocol
+      // outcomes. As a hostile-input guard, treat as protocol
       // violation rather than silently leaving controllers mid-stage.
       this.failDeployPhase('protocol_violation', 'empty FW_DEPLOY_DONE results');
       return;
@@ -1415,7 +1415,7 @@ export class FlashJobOrchestrator {
       }
     }
     // Apply per-result transitions (OK→VersionConfirmed, PENDING→Finalizing,
-    // FAILED→Failed). Unknown controllerIds drop with a log per FMI §6
+    // FAILED→Failed). Unknown controllerIds drop with a log
     // (master might mistakenly include a phantom id; rejecting the whole job
     // over it would be brittle when the rest is sound).
     let updated = this.currentJob.controllers;
@@ -1677,8 +1677,8 @@ export class FlashJobOrchestrator {
   // protocol_violation — funnels through here. Responsibilities:
   //
   //   1. Stamp `currentJob.abortReason` if the caller passes one (bucket-B
-  //      streamer-rejection paths supply `error.code` per spec §"Error
-  //      paths"; pre-streamer paths leave it absent because there's no
+  //      streamer-rejection paths supply `error.code`;
+  //      pre-streamer paths leave it absent because there's no
   //      currentJob to stamp).
   //   2. Transition every non-terminal controller to `Failed` with the
   //      detail-or-reason as the error string and emit

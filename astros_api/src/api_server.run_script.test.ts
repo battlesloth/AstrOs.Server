@@ -26,7 +26,7 @@ type Handler = (req: unknown, res: unknown, next: unknown) => Promise<void>;
 // Since T-038 the Scripts page disables Run for such a script, but AstrOs.Screen
 // and the mobile remote reach runScript through remoteControl: for a deleted
 // module the strict load is the server's only guard. (A disabled or
-// type-changed channel still runs: PLAN.md Backlog, "Remote triggers run a
+// type-changed channel still runs: .docs/BACKLOG.md, "Remote triggers run a
 // script that needs repair".)
 describe('ApiServer script run', () => {
   let server: ApiServer;
