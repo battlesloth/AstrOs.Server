@@ -1,7 +1,7 @@
 # Backlog
 
 Open findings from AstrOs.Server and AstrOs.ESP that no release has taken yet, by area; within an area P1 (next) comes first, then P2 (soon) and P3 (someday). 1.4's work lives in `.docs/releases/1.4/`.
-A new finding goes in its area with the next B-id, and ids are never reused. Next id: B380
+A new finding goes in its area with the next B-id, and ids are never reused. Next id: B384
 
 ## Scripts: save, validation and upload
 
@@ -464,6 +464,15 @@ A new finding goes in its area with the next B-id, and ids are never reused. Nex
   - From AstrOs.ESP backlog
 - **B376** · P3 · **CLAUDE.md's test-filter example collects nothing** (T-013, 2026-12-06): `pio test -e test --filter "*servo*"` matches test folders, and the only one is `test_native`, so it runs 0 tests and passes. The working form is `pio test -e test -a "--gtest_filter=*Servo*"`. Doc-only, so it can go straight to develop.
   - From AstrOs.ESP backlog
+- **B382** · P3 · **Small leftovers in the firmware-flash forwarder** (`lib/OtaForwarder`; deferred from the OTA work of 2026-05, re-checked in the code 2026-12-22).
+  - `PadawanStatus` and its wire strings are matched by hand in `OtaForwarder::emitDeployDoneAndReset` and `AstrOsSerialMessageService::getFwDeployDone`. Use one shared helper.
+  - `computeFileSha256` returns only `false`, so a file that won't open and one that fails mid-read both report `firmware_sha_failed`.
+  - `startNextPadawan` doesn't guard against the master listed twice: the second overwrites `masterRowOriginalIndex_`, and the result has one master row.
+  - `startNextPadawan`'s `no_firmware` branch reports the remaining targets but no row for a master already deferred (found by reading the code, 2026-12-22; not reproduced).
+  - Tidy-ups: `[[nodiscard]]` on `sendPollAckNak`; one `std::optional<size_t>` for `masterRowDeferred_` and `masterRowOriginalIndex_`.
+  - From AstrOs.ESP's OTA notes (2026-05)
+- **B383** · P3 · **No browser flasher or flashing guide.** The CI plan's phase 4, never started: a static page on GitHub Pages with a `manifest.json` that flashes a board from the browser, and a `FLASHING.md`.
+  - From AstrOs.ESP's CI plan (2026-04)
 
 ## Layout, copy and i18n
 

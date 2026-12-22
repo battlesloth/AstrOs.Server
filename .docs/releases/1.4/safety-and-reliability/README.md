@@ -19,14 +19,14 @@ For the seam sessions:
 - Whether free-text values refuse the firmware's separators, or protocol § C defines an escape (script-command-safety).
 
 <!-- overview:start -->
-**0 of 25 stories done**
+**0 of 26 stories done**
 
 | Epic | Done | Open |
 |---|---|---|
 | [Serial link recovery](serial-link-recovery/README.md) | 0 | 6 |
 | [Stop All on the mobile remote](mobile-stop-all/README.md) | 0 | 3 |
 | [Run guards](run-guards/README.md) | 0 | 2 |
-| [Script command safety](script-command-safety/README.md) | 0 | 4 |
+| [Script command safety](script-command-safety/README.md) | 0 | 5 |
 | [Survive server restarts](survive-server-restarts/README.md) | 0 | 2 |
 | [Firmware robustness](firmware-robustness/README.md) | 0 | 5 |
 | [Backups](backups/README.md) | 0 | 1 |

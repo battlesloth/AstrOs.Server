@@ -9,15 +9,15 @@ Most stories start as `planned` stubs: a title, why the work matters, and the fu
 T-050 is ready but held for the full-touch-support seam session.
 
 <!-- overview:start -->
-**4 of 103 stories done** across 10 initiatives.
+**4 of 104 stories done** across 10 initiatives.
 
 ### Initiatives
 
-- [Safety and reliability](safety-and-reliability/README.md): 0 of 25 done
+- [Safety and reliability](safety-and-reliability/README.md): 0 of 26 done
   - [Serial link recovery](safety-and-reliability/serial-link-recovery/README.md): 0 of 6 done
   - [Stop All on the mobile remote](safety-and-reliability/mobile-stop-all/README.md): 0 of 3 done
   - [Run guards](safety-and-reliability/run-guards/README.md): 0 of 2 done
-  - [Script command safety](safety-and-reliability/script-command-safety/README.md): 0 of 4 done
+  - [Script command safety](safety-and-reliability/script-command-safety/README.md): 0 of 5 done
   - [Survive server restarts](safety-and-reliability/survive-server-restarts/README.md): 0 of 2 done
   - [Firmware robustness](safety-and-reliability/firmware-robustness/README.md): 0 of 5 done
   - [Backups](safety-and-reliability/backups/README.md): 0 of 1 done
