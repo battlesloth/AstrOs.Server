@@ -100,6 +100,7 @@ Before each implementation commit, run in order:
 
 All implementation work goes on a feature branch that merges into `develop` via pull request. Never commit directly to `develop` or `main`. Story text and status, `PLAN.md` and other doc-only changes are the exception (below). `develop` is the integration branch for contributor work; `main` is production.
 
+- **Jeff pushes every branch, in both repos, from VS Code.** Never run `git push`. Name the branches and commits that are ready, ask Jeff to push, and `git fetch` to confirm before opening a PR.
 - Branch naming carries the task ID: `feature/T-NNN-<slug>` (e.g., `feature/T-014-poll-nak-handling`).
 - Bring `develop` up to date with `origin/develop` (in whichever checkout has it; if local status commits have diverged, ask Jeff to push first), then cut the story's branch from it after the ready commit: `git switch --no-track -c feature/T-NNN-<slug> develop`. One story per branch — never let a branch accumulate several. The branch carries every `develop` commit not yet on GitHub (`git log --oneline origin/develop..develop`): before Jeff pushes the branch or the PR opens, name them and ask him to push `develop` first, or the PR's diff includes them.
 - A story's text and status commit to `develop`, not the feature branch: the ready text first, then the branch is cut from `develop` (Workflow § Story status). The branch changes only the story's body: its implementation checklist and any Contract amendment.
