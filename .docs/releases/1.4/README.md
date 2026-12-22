@@ -54,12 +54,12 @@ T-050 is ready but held for the full-touch-support seam session.
 
 ### In progress
 
-- [T-056](release-tracking/setup/T-056-remove-old-plan-files.md) Remove the old plan, task and spec files and every link to them (server)
-- [T-057](release-tracking/setup/T-057-esp-repo-switch.md) Point AstrOs.ESP at the shared release tree and remove its old plan files (esp)
+_None._
 
 ### In review
 
-_None._
+- [T-056](release-tracking/setup/T-056-remove-old-plan-files.md) Remove the old plan, task and spec files and every link to them (server) · server#187
+- [T-057](release-tracking/setup/T-057-esp-repo-switch.md) Point AstrOs.ESP at the shared release tree and remove its old plan files (esp) · esp#76
 
 ### Ready to start
 

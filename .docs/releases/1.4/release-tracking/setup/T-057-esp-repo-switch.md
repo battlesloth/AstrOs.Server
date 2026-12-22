@@ -1,9 +1,9 @@
 ---
 id: T-057
-status: in-progress
+status: in-review
 repo: esp
 backlog: []
-pr:
+pr: esp#76
 ---
 # T-057: Point AstrOs.ESP at the shared release tree and remove its old plan files
 
@@ -68,4 +68,13 @@ pr:
 
 ## Implementation checklist
 
-<!-- Added when work starts. -->
+Written at PR time. The work began before `repo: esp` checklists had a home (server `develop`). The commits below are AstrOs.ESP's.
+
+- [x] The old plan, task and template folders removed (`d4ec98b`).
+- [x] `agentic-workflow.md`, `PLAN.md` and `CLAUDE.md`'s Workflow section point at the shared tree (`ceaefc5`). The QA plans, `protocol.md` and `scripts/README.md` drop their references to the removed files (`1cfd7e7`).
+- [x] Review fixes:
+  - `protocol.md`'s pointer is fixed, and its spec-citing lines are byte-identical to the server's (`17ec5bd`, `caf0b99`).
+  - `CLAUDE.md` matches the server's workflow rulings (`2a713d0`, `e4254d1`, `116e7cc`).
+  - The removed code review can be recovered from `code-review-phase-a.md` (`ac9ae54`).
+- [x] The code comments that cited removed plans, and `lib/OtaForwarder/README`'s pointer, are on branch `feature/T-057-esp-repo-switch` (`ec5e002`, `624f226`): ESP PR #76. The README was found by a whole-repo sweep at PR time, because step 1's grep covers no extension-less files.
+- [ ] ESP PR #76 merged. Then the acceptance commands and Verification run again on ESP `develop`, and the status goes to `done`.
