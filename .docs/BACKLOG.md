@@ -1,7 +1,7 @@
 # Backlog
 
 Open findings from AstrOs.Server and AstrOs.ESP that no release has taken yet, by area; within an area P1 (next) comes first, then P2 (soon) and P3 (someday). 1.4's work lives in `.docs/releases/1.4/`.
-A new finding goes in its area with the next B-id, and ids are never reused. Next id: B379
+A new finding goes in its area with the next B-id, and ids are never reused. Next id: B377
 
 ## Scripts: save, validation and upload
 
@@ -58,7 +58,7 @@ A new finding goes in its area with the next B-id, and ids are never reused. Nex
   - From T-045's pre-push review (2026-12-16)
 - **B037** · P3 · **A remote layout load that settles after its page has gone still writes the store** (pre-existing; PR #173's review). `/mobile`'s load replaces the store's pages and resets `isDirty` and `selectedIdx` even if the user has since opened Remote and started editing, so those edits vanish and Unsaved clears; a late failure toasts on whatever page is open. Fix: a load-generation token in `loadRemoteControl`, or an alive flag in the view.
   - From T-045's pre-push review (2026-12-16)
-- **B110** · P3 · **A replaced API key takes up to 60 s to work, and the old one keeps working that long.** `ApiKeyValidator` caches a real key for `API_KEY_CACHE_TTL_MS` (60 s; a first key, or one replacing an empty key, works at once), and `PUT /settings` never clears that cache. This already affected `/remotecontrol` and `/remotecontrolsync`; since T-031 it also affects the Screen's Panic Stop and Clear Panic, and the Screen reads a 401 as "wrong key, or a Server without T-031". The expiry uses `Date.now()`, so a wall clock that steps back (no RTC, an NTP fix; T-017) stretches it. Fix: clear the cache when `apikey` is written, and measure with `performance.now()`. Keep the cache itself: it was added for DB contention from frequent remote commands (April 2026 API review).
+- **B110** · P3 · **A replaced API key takes up to 60 s to work, and the old one keeps working that long.** `ApiKeyValidator` caches a real key for `API_KEY_CACHE_TTL_MS` (60 s; a first key, or one replacing an empty key, works at once), and `PUT /settings` never clears that cache. This already affected `/remotecontrol` and `/remotecontrolsync`; since T-031 it also affects the Screen's Panic Stop and Clear Panic, and the Screen reads a 401 as "wrong key, or a Server without T-031". The expiry uses `Date.now()`, so a wall clock that steps back (no RTC, an NTP fix; T-017) stretches it. Fix: clear the cache when `apikey` is written, and measure with `performance.now()`. Keep the cache itself: API review M-4 (`.docs/code_review/20260409-astros-api-review.md`) added it for DB contention from frequent remote commands.
   - From T-031 reviews (2026-12-05)
 - **B310** · P3 · **AstrOs.Screen shows `Server error 409` for a refused run.** Its `/remotecontrol` client reads any non-2xx as a server fault (Screen T-011's `resultMessage`). A Screen task could read `error: "firmware_below_minimum"` and say which board needs a firmware update.
   - From T-040 reviews (2026-12-14)
@@ -301,8 +301,6 @@ A new finding goes in its area with the next B-id, and ids are never reused. Nex
   - From T-046 review (2026-12-18)
 - **B340** · P3 · **A WS reconnect leaves `currentStage` stale.** `applyJobStarted` replaces `controllerStates` from the snapshot but not `currentStage`. If a controller then fails before the next progress frame, its `!` lands on the stage from before the drop. Derive `currentStage` from the snapshot.
   - From T-046 review (2026-12-18)
-- **B378** · P2 · **`.docs/protocol.md` has drifted between AstrOs.Server and AstrOs.ESP (T-057 review, 2026-12-22).** The file's header says both copies are identical and change in the same commit, but they aren't. The server's copy documents the master's self-flash `FW_PROGRESS` stages (VERIFYING → FLASHING → REBOOTING under the sentinel id `00:00:00:00:00:00`) and the `OTA_COMMIT` flow. ESP's copy still has the M4 `OTA_FLASH_RESULT` placeholder variant and its 66-byte payload. Fix: decide which side matches the shipped firmware, make the copies byte-identical, and consider a check that diffs them (or keep one canonical copy).
-  - From T-057 review (2026-12-22); predates T-056/T-057
 
 ## Database, migrations and read-only mode
 
@@ -376,9 +374,6 @@ A new finding goes in its area with the next B-id, and ids are never reused. Nex
   - From T-015 pre-commit and pre-push reviews (2026-12-01)
 - **B278** · P3 · **The Scripts page's failure toasts ignore the failure kind (T-011 pre-push review, 2026-11-21).** The view always shows "Error copying script. Check logs.": a 503 also gets the interceptor's read-only toast (two toasts), a 401 shows the red toast on the login page after the redirect, and a 423 never mentions the flash. Same for Delete, Run and Upload. Return the status from the store and let the view skip or replace its toast.
   - From T-007 (2026-10-27)
-- **B377** · P3 · **No compile-time tether between the server's flash error codes and Vue's `FLASH_ERROR_REASONS`.** Three server unions (`FlashOrchestratorErrorReason`, `TransferErrorCode`, `FirmwareUploadErrorCode`) feed one Vue union; a new server code passes `tsc` on the server and fails silently in the client (the operator sees the catch-all banner). `firmware.spec.ts` also lists the streamer reasons by hand.
-  - From T-056 pre-push review (2026-12-22)
-  - Option 1, narrow: a CI test that imports both sides and asserts every server reason has a Vue entry and a locale key. Option 2, broad: a shared package for the wire-shape types, imported by both projects (more cost: tsconfig paths, Vite alias). Try option 1 first.
 
 ## Security and auth
 
@@ -401,7 +396,7 @@ A new finding goes in its area with the next B-id, and ids are never reused. Nex
   - `login` is `async` for no reason, which turns a sync throw Express would catch into an unhandled rejection, and it calls `passport.authenticate(...)(req, res)` without `next`.
   - `AuthView.vue` maps every failure (500, 502, network) to "Invalid email or password". In `STARTUP_OPEN_FAILED` read-only mode a correct password gets that message forever. Map only 401 to it, and give others a server-error message.
   - `User.generateJwt` (and `reauth`) sign with `process.env.JWT_KEY as string`, while the JWT check verifies with `configOverrides.jwtKey ?? process.env.JWT_KEY`. Pass the resolved key in.
-- **B112** · P3 · **The API key now also allows `panicClear`, which can undo an operator's stop.** It's 10 characters from `Math.random`, compared with `!==` rather than in constant time. Neither matters much on a LAN, but a stronger generator (`crypto.getRandomValues`, 32+ characters) is cheap. AstrOs.Screen also logs the key in plain text at INFO (its `astros_http_client.cpp`): a note for that repo.
+- **B112** · P3 · **The API key now also allows `panicClear`, which can undo an operator's stop.** It's 10 characters from `Math.random` (M-4 in `.docs/code_review/20260409-astros-vue-review.md`), compared with `!==` rather than in constant time. Neither matters much on a LAN, but a stronger generator (`crypto.getRandomValues`, 32+ characters) is cheap. AstrOs.Screen also logs the key in plain text at INFO (its `astros_http_client.cpp`): a note for that repo.
   - From T-031 reviews (2026-12-05)
 
 ## Deployment and container
