@@ -135,7 +135,6 @@ Plan: AstrOs.ESP T-014 first, then T-032 here. T-014's bench runs in T-032's QA 
 - [x] T-005 — Pad repeat passes shorter than 1 s so zero-duration loops cannot flood (`.docs/tasks/completed/T-005-zero-duration-repeat-passes.md`, branch `feature/T-005-zero-duration-repeat-passes`; merged 2026-09-28, PR #130; shipped in 1.0.2; bench log-verified 2026-09-28, cases 14, 16–19 — 15 covered by case 9 and unit tests)
 - [x] T-011 — Fix the Scripts page's Copy button (`.docs/tasks/completed/T-011-fix-script-copy.md`, branch `feature/T-011-fix-script-copy`; merged 2026-11-21, PR #138; QA-walked with Jeff 2026-11-21, Verification steps 1–4; Jeff, 2026-10-29) — Vue sent `GET /api/scripts/copy`, but since `b1573eb5` (2026-03-25) the API registers `POST`, so every copy answered 404 (shipped broken in 1.0.0, 1.0.1 and 1.0.2). The fix posts `{ id }` in the body, as playlist copy does
 - [x] T-017 — Check migration order by name, not by the clock (`.docs/tasks/completed/T-017-migration-order-by-name.md`, branch `feature/T-017-migration-order-by-name`; Jeff, 2026-11-26: stop using the clock; merged 2026-11-27, PR #142; by-hand Verification 2026-11-26, `develop`'s build against the fix on dev-DB copies; QA `system-readonly-mode.md` cases 19–20 not yet walked) — from the T-012 pre-push Backlog; ships in the next server release from `develop` (which already carries the unreleased migration 9)
-- [ ] T-019 — Delete the unused timeline-rendering module (`.docs/tasks/T-019-delete-timeline-rendering.md`, branch `feature/T-019-delete-timeline-rendering`; Jeff, 2026-11-27) — after T-018. `timelineRendering.ts` is imported by nothing; the live timeline passes a `ZoomLevelConfig`
 - [x] T-026 — Refuse an upload the converter can't fully convert (`.docs/tasks/completed/T-026-refuse-unconvertible-upload.md`, branch `feature/T-026-refuse-unconvertible-upload`; Jeff, 2026-12-02; merged 2026-12-03, PR #146; QA-walked with Jeff 2026-12-02, `scripts-page.md` cases 16–21 and `scripter-script-test.md` Upload refused) — after T-010, before T-021. A script plays whole or not at all: any point event that can't be converted answers 422 with coded problems and nothing is posted, so the controllers keep their copy. Takes the "Converter throw → empty upload" Backlog item and T-008's Maestro no-op for a bad `position`; spans stay best-effort
 - [x] T-031 — Accept the API key on `/panicStop` and `/panicClear` (`.docs/tasks/completed/T-031-panic-routes-accept-api-key.md`, branch `feature/T-031-panic-routes-accept-api-key`; Jeff, 2026-12-05: the server is correct, the Screen catches up; merged 2026-12-06, PR #151; QA-walked with Jeff 2026-12-06, `panic-state.md` cases 12–16 and the edge cases; the joint bench with the Screen not yet run) — for AstrOs.Screen T-005 (Panic Stop) and T-006 (Clear Panic), whose benches need it. The Screen still sends the pre-v0.2.0 `GET /remotecontrol?id=panic` (404 since `b59cac87`) and can't hold a JWT
 - [x] T-046 — Show the master's Download and Transfer stages when only padawans are flashed (`.docs/tasks/completed/T-046-relay-stages.md`, branch `feature/T-046-relay-stages`; Jeff, 2026-12-18; merged 2026-12-18, PR #177; walked with Jeff on a mock bench, case 15; the real-bench run is open) — flashing Core without Body left the STAGES board with no active row for the whole upload, so the page looked stuck. Vue only
@@ -188,15 +187,6 @@ From the 1.3.0-RC.1 release regression (2026-12-14). Jeff reviews its defects on
 ## Backlog (unscheduled candidates)
 
 Moved to .docs/BACKLOG.md (T-053).
-
-### Open local branches
-
-Pre-workflow threads, unmerged into `develop`:
-
-- `debug/serial-rx-frame-diag` — temp serial-RX + deploy-route diagnostics
-- `fix/protocol-crc-doc-correction` — protocol doc CRC reference fix
-- `feature/ota-phase2-protocol-sync` — frame CRC scope doc clarification
-- `ota_testing` — flash-orchestrator windowSize experiment
 
 ## Completed projects
 
