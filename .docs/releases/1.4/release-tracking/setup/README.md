@@ -49,7 +49,7 @@ T-052 → T-053 → T-054 → T-055 → T-056. T-057 follows T-055: the ESP docs
 
 | Story | Title | Status | Repo | PR |
 |---|---|---|---|---|
-| [T-052](T-052-release-overview-generator.md) | Build the release overview generator and its check | in-progress | server |  |
+| [T-052](T-052-release-overview-generator.md) | Build the release overview generator and its check | in-review | server | server#186 |
 | [T-053](T-053-backlog-file.md) | Move both repos' backlogs into .docs/BACKLOG.md | done | both |  |
 | [T-054](T-054-seed-the-1-4-tree.md) | Seed the 1.4 tree with its initiatives, epics and stub stories | ready | server |  |
 | [T-055](T-055-switch-the-workflow-docs.md) | Switch PLAN.md, agentic-workflow.md and CLAUDE.md to the release tree | ready | server |  |

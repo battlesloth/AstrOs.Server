@@ -1,9 +1,9 @@
 ---
 id: T-052
-status: in-progress
+status: in-review
 repo: server
 backlog: []
-pr:
+pr: server#186
 ---
 # T-052: Build the release overview generator and its check
 

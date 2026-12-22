@@ -14,11 +14,11 @@ Read this page for the whole release; open an initiative or epic folder to drill
 
 ### In progress
 
-- [T-052](release-tracking/setup/T-052-release-overview-generator.md) Build the release overview generator and its check (server)
+_None._
 
 ### In review
 
-_None._
+- [T-052](release-tracking/setup/T-052-release-overview-generator.md) Build the release overview generator and its check (server) · server#186
 
 ### Ready to start
 
