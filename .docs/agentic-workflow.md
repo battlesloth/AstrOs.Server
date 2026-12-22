@@ -63,7 +63,7 @@ PLAN.md                        ← Status, Open checks, Log (§5)
 
 - **One tree for both repos.** A story's `repo:` (`server`, `esp` or `both`) says where its branch and PR go. An AstrOs.ESP session commits its stories' status into this repo.
 - **Slugs** are lowercase kebab-case. A README's optional `order:` front matter sets its place in the overviews.
-- **READMEs** have a hand-written top (goal, scope, notes; an epic's top may list the backlog items it expects to absorb) and a generated block between the `overview:start` and `overview:end` comment markers. `node .docs/tools/release-overview.mjs` rewrites every generated block from the stories' front matter and validates the tree. Never edit inside the markers by hand. `node .docs/tools/release-overview.mjs --check` writes nothing, prints each README that would change and each validation error, and exits 1 if there are any. CI runs it as `Plan / overview` on PRs into `main`, `develop` and `release`, and on pushes to `develop`.
+- **READMEs** have a hand-written top (goal, scope, notes; an epic's top may list the backlog items it expects to absorb) and a generated block between the `overview:start` and `overview:end` comment markers. `node .docs/tools/release-overview.mjs` rewrites every generated block from the stories' front matter and validates the tree. Never edit inside the markers by hand. `node .docs/tools/release-overview.mjs --check` writes nothing, prints each README that would change and each validation error, and exits 1 if there are any. CI runs it as `Plan / overview` on PRs into `main`, `develop` and `release` that touch `.docs/`, and on such pushes to `develop`.
 - **Design docs** live in their initiative's folder, as `design.md`. There is no separate specs folder any more.
 - **`.docs/BACKLOG.md`** holds the findings and ideas no release has taken yet, from both repos: one section per area, P1 first. Each item has a permanent B-id; a new finding takes the next one, named at the top of the file. A story that folds in an item moves its full text into the story and lists its id in `backlog:`, and the item leaves `BACKLOG.md` in the same commit.
 - **Patch releases.** A fix for a patch release (1.3.2, say) is a story in `.docs/releases/<patch>/fixes/fixes/`: one `fixes` initiative with one `fixes` epic, so every release has the same three levels. The first story that needs the folder creates it.
@@ -99,7 +99,7 @@ pr:                      # e.g. "server#190" or "esp#77"; "server#190, esp#77" f
 - **ready** means Context, Contract, Task, Acceptance criteria, Out of scope and Verification are written and committed. A story becomes ready at its epic's seam session (§4).
 - **in-progress** is set when work on the story begins (its branch is cut).
 - **in-review** is set when the PR opens, together with `pr:`.
-- **done** means merged, Verification green, and the owning QA plan updated.
+- **done** means merged, Verification green, and the owning QA plan updated. It is set after Jeff merges the PR, by the first session that sees the merge. A doc-only story with no PR is done when its Verification is green.
 - **dropped** is for a stub a seam session didn't keep. The file stays until the release ends, with a line saying why.
 
 The sections:
@@ -118,11 +118,12 @@ Everything above the checklist is written and committed **before implementation 
 
 Status is read on GitHub's `develop`, so `develop` always shows the true state, firmware stories included.
 
-- **On `develop`, as doc-only commits:** every change to a story's front matter, every stub or ready text, and every regenerated README. Run `node .docs/tools/release-overview.mjs` before each such commit, the way prettier runs before a code commit, and commit the READMEs it rewrites with the change.
-- **The ready text** is committed on `develop` before the story's branch is cut from `develop`, so the branch starts with the full story.
-- **On the story's branch:** only the story's body changes: the implementation checklist and any Contract amendment made mid-work. A branch never edits front matter or generated READMEs, so the PR merges without touching the status changes on `develop`.
+- **On `develop`, as doc-only commits:** every change to a story's front matter, every stub or ready text, every regenerated README and every `PLAN.md` edit. Run `node .docs/tools/release-overview.mjs` before each such commit, the way prettier runs before a code commit, and commit the READMEs it rewrites with the change. The generator works on the checkout it sits in, so in the `develop` worktree run its copy: `node ../AstrOs.Server-develop/.docs/tools/release-overview.mjs`.
+- **The ready text** is committed on `develop` before the story's branch is cut from `develop`, so the branch starts with the full story. Bring `develop` up to date with `origin/develop` first, then `git switch --no-track -c feature/T-NNN-<slug> develop`.
+- **On the story's branch:** only the story's body changes: the implementation checklist and any Contract amendment made mid-work. A branch never edits front matter, generated READMEs or `PLAN.md`, so the PR merges without touching the status changes on `develop`. A doc-only story has no branch: its checklist and status flips are all on `develop`.
 - **When the server checkout is on another branch,** another session may be using it, so commit through a separate `develop` worktree: `git worktree add ../AstrOs.Server-develop develop`, created on first need. If the main checkout is on `develop`, commit there.
 - **Jeff pushes `develop` from VS Code.** Status commits show on GitHub once pushed. While a feature branch is checked out, `develop` is pushed separately. The agent's close-out message says when `develop` has unpushed status commits.
+- **Unpushed `develop` commits ride along.** A story's branch cut from `develop`, and a project branch that `develop` is merged into, carry every `develop` commit not yet on GitHub (`git log --oneline origin/develop..develop`). Before Jeff pushes such a branch or its PR opens, name them and ask him to push `develop` first, or the PR's diff includes them.
 
 ### Finding removed history
 
@@ -150,7 +151,7 @@ Pre-commit review (`superpowers:requesting-code-review`) and the pre-push toolki
 
 Every story starts as a `planned` stub in its epic: a title, why the work matters, and the full text of the backlog items it folds in. Before any implementation:
 
-1. **Seam session** (Jeff + agent, via `superpowers:brainstorming`), one per initiative, or one per epic when the initiative is large: split the epic's scope against the five sizing rules until every piece passes. The session may re-cut, merge or drop stubs, and add stories with new ids. Design questions surfacing here is the point. Contracts get pinned into `.docs/` (`protocol.md`, the initiative's `design.md`).
+1. **Seam session** (Jeff + agent, via `superpowers:brainstorming`), one per initiative, or one per epic when the initiative is large: split its scope against the five sizing rules until every piece passes. The session may re-cut, merge or drop stubs, and add stories with new ids. Design questions surfacing here is the point. Contracts get pinned into `.docs/` (`protocol.md`, the initiative's `design.md`).
 2. **Write the ready text** of each story — context, pinned contract, acceptance criteria, out-of-scope, verification — and commit it on `develop` with `status: ready` and the regenerated READMEs.
 3. **Order by dependency**, noting which stories pin contracts later stories consume. Put the order in the epic's README.
 4. **Implement one story per session.** Fresh session per story unless stories are trivially small and share context.
@@ -202,9 +203,9 @@ Last:    <date — last completed outcome>
 
 **Session ritual:**
 
-- **Open:** read `PLAN.md` and the current release's README (`.docs/releases/1.4/README.md`), and state status back (active work, stories in progress, next) before touching code. If the summary surprises Jeff, something is wrong *before* any code is written.
+- **Open:** read `PLAN.md` and the current release's README (`.docs/releases/1.4/README.md`) as they are on `develop` (the `develop` worktree, or `git show develop:<path>`, when this checkout is on another branch), and state status back (active work, stories in progress, next) before touching code. If the summary surprises Jeff, something is wrong *before* any code is written.
 - **During:** flip story statuses on `develop` as work moves ("Status commits" in §3).
-- **Close:** update the Status block and Open checks; append the Log entry for any completed story; say whether `develop` has unpushed status commits. A session that ends without this is not finished.
+- **Close:** on `develop`, update the Status block and Open checks; append the Log entry for any completed story; say whether `develop` has unpushed status commits. A session that ends without this is not finished.
 
 ---
 

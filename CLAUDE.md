@@ -98,14 +98,14 @@ Before each implementation commit, run in order:
 
 ## Branching & PRs
 
-All implementation work goes on a feature branch that merges into `develop` via pull request. Never commit directly to `develop` or `main`. `develop` is the integration branch for contributor work; `main` is production.
+All implementation work goes on a feature branch that merges into `develop` via pull request. Never commit directly to `develop` or `main`. Story text and status, `PLAN.md` and other doc-only changes are the exception (below). `develop` is the integration branch for contributor work; `main` is production.
 
 - Branch naming carries the task ID: `feature/T-NNN-<slug>` (e.g., `feature/T-014-poll-nak-handling`).
-- Branch off `develop`, brought up to date with `origin/develop`, at the start of each story, after its ready commit. One task per branch — never let a branch accumulate multiple tasks.
+- Bring `develop` up to date with `origin/develop`, then cut the story's branch from it after the ready commit: `git switch --no-track -c feature/T-NNN-<slug> develop`. One story per branch — never let a branch accumulate several. The branch carries every `develop` commit not yet on GitHub (`git log --oneline origin/develop..develop`): before Jeff pushes the branch or the PR opens, name them and ask him to push `develop` first, or the PR's diff includes them.
 - A story's text and status commit to `develop`, not the feature branch: the ready text first, then the branch is cut from `develop` (Workflow § Story status). The branch changes only the story's body: its implementation checklist and any Contract amendment.
 - Open the PR with `gh pr create --base develop` when the work is ready. PR title: `T-NNN: <task title>`; body carries the verification evidence.
 
-**Exception — project branch:** when an initiative's or epic's README names a project branch for it (so a release cut mid-project ships none of it), each of its stories branches off the latest project branch instead of `develop` and opens its PR with `--base <project branch>`. The project branch merges to `develop` by its own PR once every task is done; run the pre-push review against the project branch for each task PR, and against `develop` for the project PR. Merge `develop` into the project branch as it moves, and check migration numbers at the project PR: "merge time" (above) is when the project branch reaches `develop`, so renumber a migration that `develop` has taken meanwhile. Create the branch with `--no-track` (as for any feature branch), so VS Code doesn't push it to `develop`. The stories' text and status still commit to `develop`: merge `develop` into the project branch after a story's ready commit, before cutting the story's branch. CI's Plan check doesn't run on PRs into a project branch, so run `node .docs/tools/release-overview.mjs --check` before each story's PR.
+**Exception — project branch:** when an initiative's or epic's README names a project branch for it (so a release cut mid-project ships none of it), each of its stories branches off the latest project branch instead of `develop` and opens its PR with `--base <project branch>`. The project branch merges to `develop` by its own PR once every story is done; run the pre-push review against the project branch for each story's PR, and against `develop` for the project PR. Merge `develop` into the project branch as it moves, and check migration numbers at the project PR: "merge time" (above) is when the project branch reaches `develop`, so renumber a migration that `develop` has taken meanwhile. Create the branch with `--no-track` (as for any feature branch), so VS Code doesn't push it to `develop`. The stories' text and status still commit to `develop`: merge `develop` into the project branch after a story's ready commit, before cutting the story's branch. That merge carries `develop`'s unpushed commits too, so name them and ask Jeff to push `develop` before he pushes the project branch. CI's Plan check doesn't run on PRs into a project branch, so run `node .docs/tools/release-overview.mjs --check` before each story's PR.
 
 **Exception — doc-only changes:** A "doc-only" branch is one whose entire diff is limited to `CLAUDE.md`, `README.md`, `PLAN.md`, `.docs/`, or other prose files — with no `.ts`/`.tsx`/`.vue`/`.css`/`.json` config or asset changes. A story file committed alongside implementation work does NOT make a branch doc-only. Doc-only branches may be committed directly to `develop` and skip the pre-push toolkit; PR overhead isn't justified for pure meta edits.
 
@@ -141,12 +141,12 @@ Before pushing a feature branch, run a comprehensive multi-agent review on the f
 
 ## Workflow (MANDATORY)
 
-**NEVER write implementation code without a story at status `ready`, committed on `develop`.** Quick-tier fixes are the only exception. Rationale and templates: [`.docs/agentic-workflow.md`](./.docs/agentic-workflow.md).
+**NEVER write implementation code without a story whose ready text is committed on `develop` (status `ready` or later).** Quick-tier fixes are the only exception. Rationale and templates: [`.docs/agentic-workflow.md`](./.docs/agentic-workflow.md).
 
 ### Session ritual
 
-- **Open:** read `PLAN.md` (repo root) and the current release's README (`.docs/releases/1.4/README.md`), and state current status — active work, in-progress story, what's next — before touching code.
-- **Close:** update the `PLAN.md` Status block and Open checks; append a Log entry (dated header + short sub-bullets) for any completed story. Quick fixes stay out of the Log. Say whether `develop` has unpushed status commits. A session that ends without this is not finished.
+- **Open:** read `PLAN.md` (repo root) and the current release's README (`.docs/releases/1.4/README.md`) as they are on `develop` (the `develop` worktree, or `git show develop:<path>`, when this checkout is on another branch), and state current status — active work, in-progress story, what's next — before touching code.
+- **Close:** on `develop`, update the `PLAN.md` Status block and Open checks; append a Log entry (dated header + short sub-bullets) for any completed story. Quick fixes stay out of the Log. Say whether `develop` has unpushed status commits. A session that ends without this is not finished.
 - The repo is authoritative over agent memory: a story's status is its front matter on `develop`, and the rest of the project's state is in `PLAN.md`. When memory disagrees, the repo wins.
 
 ### Three tiers
@@ -157,19 +157,19 @@ Before pushing a feature branch, run a comprehensive multi-agent review on the f
 
 ### Task rules
 
-- The story's Context / Contract / Task / Acceptance criteria / Out of scope / Verification sections are written and **committed before implementation code**, on `develop`, with `status: ready`. The Implementation checklist is added when work starts, on the story's branch; check off + commit as work proceeds.
+- The story's Context / Contract / Task / Acceptance criteria / Out of scope / Verification sections are written and **committed before implementation code**, on `develop`, with `status: ready`. The Implementation checklist is added when work starts, on the story's branch; check off + commit as work proceeds. A doc-only story has no branch: its checklist and status flips are all on `develop`.
 - **Sizing rules** (all must hold, else split): one session with headroom; zero unmade architectural decisions; independently verifiable; pinned interfaces; a diff small enough that it will actually be read.
 - Treat the **Contract** section as immutable. If it seems wrong, stop and raise it — do not adapt it silently. If a needed contract doesn't exist, designing it is its own task.
 - Respect **Out of scope**. Adjacent improvements go in a note or `.docs/BACKLOG.md`, not the diff.
 - Never make an architectural decision mid-task. If one surfaces, stop, state the options, and wait.
-- A story is done only when its **Verification** section runs green — never claim completion without running it. Done also includes updating the owning feature's QA plan in `.docs/qa/`, setting the story's `status:` to `done` on `develop`, and running the generator. A bench or droid check still owed after the merge goes in `PLAN.md`'s Open checks.
+- A story is done only when its PR has merged (a doc-only story has none) and its **Verification** section runs green — never claim completion without running it. Done also includes updating the owning feature's QA plan in `.docs/qa/`, then, after the merge, setting the story's `status:` to `done` on `develop` and running the generator. A bench or droid check still owed after the merge goes in `PLAN.md`'s Open checks.
 - If the diff is ballooning past what the task implies, stop and propose a split.
 
 ### Story status
 
-- Status is read on GitHub's `develop`. Every change to a story's front matter, every stub or ready text, and every regenerated README is a doc-only commit on `develop`. A story's branch never edits front matter or generated READMEs.
-- Flip `status:` as work moves: `ready` when its text is committed, `in-progress` when its branch is cut, `in-review` (with `pr:`) when the PR opens, `done` as above. A stub a seam session doesn't keep is `dropped`, with a line saying why.
-- Before each such commit, run `node .docs/tools/release-overview.mjs`, which rewrites the READMEs' generated blocks, and commit what it rewrites. `node .docs/tools/release-overview.mjs --check` must exit 0; CI runs it as `Plan / overview`.
+- Status is read on GitHub's `develop`. Every change to a story's front matter, every stub or ready text, every regenerated README and every `PLAN.md` edit is a doc-only commit on `develop`. A story's branch never edits front matter, generated READMEs or `PLAN.md`.
+- Flip `status:` as work moves: `ready` when its text is committed, `in-progress` when its branch is cut, `in-review` (with `pr:`) when the PR opens, `done` once Jeff has merged it (the first session that sees the merge flips it). A doc-only story with no PR is `done` when its Verification is green; it has no branch, so its checklist and status flips are all on `develop`. A stub a seam session doesn't keep is `dropped`, with a line saying why.
+- Before each such commit, run `node .docs/tools/release-overview.mjs`, which rewrites the READMEs' generated blocks, and commit what it rewrites. In the `develop` worktree, run its copy: `node ../AstrOs.Server-develop/.docs/tools/release-overview.mjs`. `node .docs/tools/release-overview.mjs --check` must exit 0; CI runs it as `Plan / overview`.
 - When this checkout is on another branch, commit status through a separate worktree: `git worktree add ../AstrOs.Server-develop develop`, created on first need.
 - Ids, the tree's layout, patch releases, what happens when a release ships, and how to find removed history: [`.docs/agentic-workflow.md`](./.docs/agentic-workflow.md) §3.
 
