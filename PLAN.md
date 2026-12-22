@@ -194,6 +194,19 @@ Moved to .docs/BACKLOG.md (T-053).
 
 ## Log
 
+- 2026-12-22 T-054 — Seed the 1.4 tree with its initiatives, epics and stub stories
+  - `.docs/releases/1.4/` now holds the 1.4 plan for both repos: 10 initiatives (nine new, plus release tracking), 28 epics (27 new) and 93 planned stub stories, T-058–T-150. Next id: T-151.
+  - Each stub has a title, a paragraph on why, and the full text of the backlog items it folds in. 93 items moved out of `.docs/BACKLOG.md` (305 → 212); merged duplicates came along in their survivor's "Also logged as" line. Its "Logging and diagnostics" and "Accessibility" sections emptied and went.
+  - T-018, T-019, T-020 and T-050 moved in with `git mv`, as `ready`. T-050 is still held for the touch seam session.
+  - `PLAN.md` § 1.4.0 moved to the every-controller-or-none, kangaroo-action-codes and full-touch-support READMEs, and the open local branches to delete-dead-code's stale-branches README. AstrOs.ESP's `PLAN.md` § "main.cpp decomposition" moved to esp-main-decomposition, with one stub per domain.
+  - Placed by judgment, where design §6 doesn't say:
+    - every-controller-or-none and kangaroo-action-codes had no epics, so each got one: `deployment` and `action-codes`.
+    - AstrOs.ESP items: B356, B346, and B367 with B359 (the triage pairs them) in firmware-robustness; B355 and B364 in serial-link-recovery; B360 with B361 in script-command-safety; B347 with B043 and B308, and B369 with B370, in logs-you-can-trust.
+    - `repo: both` where a story changes the protocol or both repos: B003 (in firmware-robustness, which design §6 marks esp), B015 with B163, B355, B219, B347's group, the controller log level, log forwarding and the Kangaroo codes.
+    - Design §6 names one bullet each of B029 (`mockServiceWorker.js`), B054 (the two dispatch tables) and B262 (`supportsRandomSpan`). Those bullets moved into T-133, T-142 and T-136, and the items stay in `BACKLOG.md` with a pointer.
+    - Stubs with no backlog item: 1.4.0's no-controller bullet (T-103; the partial-deployment bullet is T-104, with B050), the Kangaroo codes and their folded-in checks (T-108, T-109), and the stale branches (T-134). `PwmChannel` shares T-129 with B208.
+    - The grouping of items into stubs is mine. Each epic's seam session may re-cut it.
+
 - 2026-12-22 T-053 — Move both repos' backlogs into .docs/BACKLOG.md
   - Both `PLAN.md` Backlogs now live in `.docs/BACKLOG.md`: one section per area, P1 first, with permanent B-ids. Server items keep the 2026-12-20 triage's ids; AstrOs.ESP's are B346–B376. The next id is B377.
   - Carried over: 275 server items and 30 AstrOs.ESP items, 305 in all. 28 duplicates merged into 20 survivors, each with an "Also logged as" line and the facts only the duplicates held. Struck-through items weren't carried over.

@@ -1,6 +1,6 @@
 ---
 id: T-054
-status: ready
+status: done
 repo: server
 backlog: []
 pr:
@@ -77,11 +77,12 @@ pr:
 
 ## Acceptance criteria
 
-- [ ] All ten initiatives and every epic in design §6 exist, each README with its markers.
-- [ ] Every B-id design §6 names (and each ESP item tagged `SAFE`/`ESPMAIN`, or placed by step 2) is in exactly one story's `backlog:` and is no longer an item in `.docs/BACKLOG.md`.
-- [ ] `git log --follow --oneline .docs/releases/1.4/named-constructor-fields/control-module-models/T-018-named-constructor-fields.md` shows T-018's commits from before the move.
-- [ ] `PLAN.md` no longer has the 1.4.0 section, or the T-018, T-019 and T-020 lines.
-- [ ] `node .docs/tools/release-overview.mjs --check` exits 0.
+- [x] All ten initiatives and every epic in design §6 exist, each README with its markers.
+- [x] Every B-id design §6 names (and each ESP item tagged `SAFE`/`ESPMAIN`, or placed by step 2) is in exactly one story's `backlog:` and is no longer an item in `.docs/BACKLOG.md`.
+  - Except B029, B054 and B262: design §6 names one bullet of each, so those bullets moved (into T-133, T-142 and T-136) and the items stay in `.docs/BACKLOG.md`, each with a pointer.
+- [x] `git log --follow --oneline .docs/releases/1.4/named-constructor-fields/control-module-models/T-018-named-constructor-fields.md` shows T-018's commits from before the move.
+- [x] `PLAN.md` no longer has the 1.4.0 section, or the T-018, T-019 and T-020 lines.
+- [x] `node .docs/tools/release-overview.mjs --check` exits 0 (run with T-052's branch generator, `--root` this checkout, until T-052 merges).
 
 ## Out of scope
 
@@ -97,4 +98,7 @@ pr:
 
 ## Implementation checklist
 
-<!-- Added when work starts. -->
+- [x] Initiatives safety-and-reliability (with T-020), web-log-viewer, every-controller-or-none, kangaroo-action-codes and full-touch-support (with T-050; PLAN.md § 1.4.0 out), accessibility-pass and named-constructor-fields (with T-018), delete-dead-code (with T-019; open local branches out) and esp-main-decomposition, committed in five steps.
+- [x] AstrOs.ESP `PLAN.md` § "main.cpp decomposition" points here.
+- [x] Verification: `--check` exits 0; the rollup lists ten initiatives in order; `BACKLOG.md` items 305 → 212, and the stories' `backlog:` lists hold 93 ids; every removed `BACKLOG.md` line is in the tree.
+- [x] `PLAN.md` Log entry; status `done`; overviews regenerated.
