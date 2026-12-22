@@ -18,6 +18,7 @@ Last:    2026-12-22 — T-055: `PLAN.md`, `.docs/agentic-workflow.md` and `CLAUD
 - T-017: `system-readonly-mode.md` cases 19–20, not yet walked.
 - T-031: the joint bench with AstrOs.Screen (its T-005 Panic Stop and T-006 Clear Panic), not yet run.
 - 1.3.0: Jeff's test on a real droid with a Raspberry Pi, and the triage of what it finds. So far it found T-047 and T-048 (2026-12-18).
+- ESP T-009: a 5-minute GPIO random span on the next bench. The master's gap mean read 202 ms against 225 expected (n = 130); the padawan read 225 (2026-11-22).
 - 1.3.0: the RC.2 sign-off walk (phase 2), published as an artifact but not walked, since Jeff cut the release on phase 1 (2026-12-16): Maestro 16, 22, 25–29 on a relay or LED; watchdog 2–3; mobile-remote 5 on a phone.
 
 ## Log
