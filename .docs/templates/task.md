@@ -8,7 +8,7 @@ pr:                      # e.g. "server#190" or "esp#77"; "server#190, esp#77" f
 # T-NNN: <imperative title — what this task accomplishes>
 
 <!-- Front matter: a stub (`planned`) has a title, Context and its backlog items' text; `ready` needs Context, Contract, Task, Acceptance criteria, Out of scope and Verification written (Failure-mode inventory only for high-stakes modules). -->
-<!-- File: .docs/tasks/T-NNN-<slug>.md. Branch: feature/T-NNN-<slug>. PR title: "T-NNN: <title>".
+<!-- File: .docs/releases/<version>/<initiative>/<epic>/T-NNN-<slug>.md. Branch: feature/T-NNN-<slug>. PR title: "T-NNN: <title>".
      Everything above "Implementation checklist" is written and committed BEFORE implementation code.
      Sizing rules and rationale: .docs/agentic-workflow.md §1. -->
 

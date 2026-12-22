@@ -1,6 +1,6 @@
 ---
 id: T-052
-status: in-review
+status: done
 repo: server
 backlog: []
 pr: server#186
@@ -143,11 +143,11 @@ pr: server#186
 
 ## Acceptance criteria
 
-- [ ] `node --test .docs/tools/release-overview.test.mjs` passes, with every test in the Task table present.
-- [ ] `node .docs/tools/release-overview.mjs --check` exits 0 on `develop` with this branch merged.
-- [ ] Mutation check: changing T-053's `status:` without regenerating makes `--check` exit 1 and name `.docs/releases/1.4/release-tracking/setup/README.md` and `.docs/releases/1.4/README.md`.
-- [ ] The `Plan` workflow runs and passes on the PR.
-- [ ] `.docs/templates/task.md` starts with the front matter block.
+- [x] `node --test .docs/tools/release-overview.test.mjs` passes, with every test in the Task table present.
+- [x] `node .docs/tools/release-overview.mjs --check` exits 0 on `develop` with this branch merged.
+- [x] Mutation check: changing T-053's `status:` without regenerating makes `--check` exit 1 and name `.docs/releases/1.4/release-tracking/setup/README.md` and `.docs/releases/1.4/README.md`.
+- [x] The `Plan` workflow runs and passes on the PR.
+- [x] `.docs/templates/task.md` starts with the front matter block.
 
 ## Out of scope
 
@@ -164,4 +164,11 @@ pr: server#186
 
 ## Implementation checklist
 
-<!-- Added when work starts. -->
+Written at close-out: the branch never added this section.
+
+- [x] Tests first, then `.docs/tools/release-overview.mjs` to the Contract, the bootstrap READMEs filled, and `.github/workflows/plan.yml` (`84b1209a`).
+- [x] The template's front matter block and its ready line (`84b1209a`, `37ac6aaa`).
+- [x] Per-commit review fixes: empty keys are validated, folders named like stories are skipped, and the check is named `Plan / overview` (`75bc3b4b`).
+- [x] Pre-push review fixes: the generator reports what it used to drop, writes nothing when validation fails, and has tests for each finding (`28f44a03`, `4966c173`). Contract amendments 1–7 (`37ac6aaa`).
+- [x] PR #186 merged (2026-12-22). Verification on `develop`: 76 tests pass; `--check` exits 0; the T-053 mutation prints three `out of date:` lines (the release, initiative and epic READMEs) and exits 1; `Plan / overview` passed on the PR.
+- [x] `PLAN.md` Log entry; status `done`; overviews regenerated with `develop`'s own generator.

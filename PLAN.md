@@ -5,10 +5,10 @@ Work: .docs/releases/1.4/README.md (stories for both repos) · Backlog: .docs/BA
 ## Status
 
 Active:  1.4, planned in `.docs/releases/1.4/` for both repos. Its release-tracking initiative (T-052–T-057) moves the planning into that tree. 1.3.1 is released (2026-12-19): server PR #185 into `release`, bumped to 1.3.1 by `65f2130a`, carrying T-046–T-049 and T-051. AstrOs.ESP's latest release is still v1.3.0. `develop` is still `1.3.1-dev.1`: the post-release version bump hasn't been made
-Now:     The release-tracking setup is finished and waiting on Jeff's pushes and merges. T-052 (the generator and `Plan / overview`) is in review as PR #186: merge it first. T-056 (remove the old plan, task and spec files) is reviewed and ready for its PR. T-057 (AstrOs.ESP's docs) is done on ESP `develop`; its two code-comment fixes wait on a small ESP PR. T-053, T-054 and T-055 are done
-Next:    Merge #186, then close T-052 out: fix `.docs/templates/task.md:3`, drop the worktree-generator sentence below, and run develop's own generator. Then the T-056 and T-057 PRs. Then the post-release bump of `develop` from `1.3.1-dev.1` (a chore PR), the Open checks below, and the ready 1.4 stories: T-018 → T-019, and T-020. T-050 is ready but held for full touch support's seam session. The rest of 1.4 starts with each epic's seam session. Until #186 merges, run the generator from the T-052 worktree: `node ../AstrOs.Server-T-052/.docs/tools/release-overview.mjs --root .`
+Now:     The release-tracking setup waits on two merges. T-056 (remove the old plan, task and spec files) is in review as PR #187. T-057's last piece (two code comments and a library README in AstrOs.ESP) is in review as ESP PR #76. T-052, T-053, T-054 and T-055 are done
+Next:    Merge #187 and ESP #76, then close T-056 and T-057 out (status `done`, the acceptance boxes, T-056's Log entry and both checklists). Then the post-release bump of `develop` from `1.3.1-dev.1` (a chore PR), the Open checks below, and the ready 1.4 stories: T-018 → T-019, and T-020. T-050 is ready but held for full touch support's seam session. The rest of 1.4 starts with each epic's seam session
 Blocked: nothing
-Last:    2026-12-22 — the final cross-story review of T-052–T-057 and its fix wave: the workflow rules agree across both repos, B-ids are taken only on `develop`, and B377–B379 were logged. Before that: T-057 (AstrOs.ESP switched), T-055 (`PLAN.md`, `.docs/agentic-workflow.md` and `CLAUDE.md` switched to the release tree), T-054 (the 1.4 tree seeded) and T-053 (`.docs/BACKLOG.md`). 2026-12-19 — 1.3.1 released (PR #185)
+Last:    2026-12-22 — T-052 merged (PR #186) and closed out; T-056 and T-057 PRs opened. Before that: the final cross-story review of T-052–T-057 and its fix wave (the workflow rules agree across both repos, B-ids are taken only on `develop`, B377–B379 logged); T-057, T-055, T-054 and T-053. 2026-12-19 — 1.3.1 released (PR #185)
 
 ## Open checks
 
@@ -25,11 +25,17 @@ Last:    2026-12-22 — the final cross-story review of T-052–T-057 and its fi
 
 Entries from T-052 on. Older entries are in the `PLAN.md` that T-055 replaced: see "Finding removed history" in `.docs/agentic-workflow.md`.
 
+- 2026-12-22 T-052 — Build the release overview generator and its check (PR #186)
+  - `.docs/tools/release-overview.mjs` reads every story's front matter under `.docs/releases/` and rewrites the generated blocks in the release, initiative and epic READMEs. `--check` writes nothing and exits 1 when a block is out of date or the tree fails validation. The validation covers bad front matter, misplaced or misnamed story files, unknown statuses, repos or `pr:` shapes, duplicate ids and ids at or above `next-id`, and a backlog id that sits in two stories or is still an item in `.docs/BACKLOG.md`.
+  - 76 `node:test` tests in `.docs/tools/release-overview.test.mjs`. The new `Plan` workflow (`.github/workflows/plan.yml`, check `Plan / overview`) runs them and `--check` on PRs that touch `.docs/` and on pushes to `develop`. It uses Node 22.
+  - `.docs/templates/task.md` starts with the story front matter and says what `planned` and `ready` need. Its `File:` line now names the release tree.
+  - Seven Contract amendments from the pre-push review make the generator report what it used to drop silently, and make it write nothing when validation fails.
+
 - 2026-12-22 T-057 — Point AstrOs.ESP at the shared release tree and remove its old plan files
-  - AstrOs.ESP `develop` (three doc-only commits, not pushed): `.docs/completed-plans/`, `.docs/plans/`, `.docs/tasks/` and `.docs/templates/` are deleted, so its `.docs/` holds `qa/`, `protocol.md` and `agentic-workflow.md`. The last is now a pointer to this repo's workflow, to the `repo: esp` and `repo: both` stories here, and to the recipe for finding removed history.
+  - AstrOs.ESP `develop` (doc-only commits): `.docs/completed-plans/`, `.docs/plans/`, `.docs/tasks/` and `.docs/templates/` are deleted, so its `.docs/` holds `qa/`, `protocol.md` and `agentic-workflow.md`. The last is now a pointer to this repo's workflow, to the `repo: esp` and `repo: both` stories here, and to the recipe for finding removed history.
   - Its `PLAN.md` is a title, the Work line, Status (v1.3.0 released; the 1.4 firmware stories named) and Log. Its `CLAUDE.md` Workflow section is restated for the shared tree: story files here, status as doc-only commits to this repo's `develop`, ids from `next-id`, `feature/T-NNN-<slug>` branches, push `develop` before a PR, `done` after the merge. Ids T-001 to T-016 are that repo's history; new ids are shared. Its other rules are unchanged.
   - The references in its QA plans, `protocol.md` and `scripts/README.md` to the removed files are dropped or reworded; where a reader still needs a design, the text says it was removed in T-057 and gives the `git log --diff-filter=D` search.
-  - Still to do: a small PR in AstrOs.ESP (branch `feature/T-057-esp-repo-switch`, one commit) that rewrites the two code comments that cited removed plans (`test/test_native/astros_string_utils_tests.cpp`, `scripts/version_gen.py`). Comments only; opened after Jeff pushes both `develop`s.
+  - In review as ESP PR #76 (branch `feature/T-057-esp-repo-switch`): the two code comments that cited removed plans (`test/test_native/astros_string_utils_tests.cpp`, `scripts/version_gen.py`) and `lib/OtaForwarder/README`'s pointer, which the `*.md`-only sweep missed. Comments and prose only.
 
 - 2026-12-22 T-055 — Switch PLAN.md, agentic-workflow.md and CLAUDE.md to the release tree
   - `PLAN.md` is now Status, Open checks and Log. The project sections, the task lists, Completed projects and the Log entries before T-052 are gone; "Finding removed history" in `.docs/agentic-workflow.md` finds them.

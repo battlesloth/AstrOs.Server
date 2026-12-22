@@ -9,7 +9,7 @@ Most stories start as `planned` stubs: a title, why the work matters, and the fu
 T-050 is ready but held for the full-touch-support seam session.
 
 <!-- overview:start -->
-**3 of 103 stories done** across 10 initiatives.
+**4 of 103 stories done** across 10 initiatives.
 
 ### Initiatives
 
@@ -49,8 +49,8 @@ T-050 is ready but held for the full-touch-support seam session.
   - [One rule, one home](delete-dead-code/dry-consolidation/README.md): 0 of 8 done
 - [AstrOs.ESP main.cpp decomposition](esp-main-decomposition/README.md): 0 of 7 done
   - [Extract the domains from main.cpp](esp-main-decomposition/extract-domains/README.md): 0 of 7 done
-- [Release tracking](release-tracking/README.md): 3 of 6 done
-  - [Set up the release tracking tree](release-tracking/setup/README.md): 3 of 6 done
+- [Release tracking](release-tracking/README.md): 4 of 6 done
+  - [Set up the release tracking tree](release-tracking/setup/README.md): 4 of 6 done
 
 ### In progress
 
@@ -59,7 +59,7 @@ T-050 is ready but held for the full-touch-support seam session.
 
 ### In review
 
-- [T-052](release-tracking/setup/T-052-release-overview-generator.md) Build the release overview generator and its check (server) · server#186
+_None._
 
 ### Ready to start
 
