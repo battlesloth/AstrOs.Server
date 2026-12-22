@@ -11,11 +11,11 @@ pr:
 
 The master's serial read hands a short command over only after a 1 s timeout. That second is most of Stop All's latency, and every run and deploy waits it too.
 
-Triaged P2; the T-053 review argued P1 (kill-switch latency / boot loop). Jeff decides at the seam session.
+P1 (Jeff, 2026-12-22; first triaged P2).
 
 ### B364
 
-- **B364** · P2 · **The master holds every server command for 1 s.**
+- **B364** · P1 · **The master holds every server command for 1 s.**
   - From AstrOs.ESP backlog
   - Cause: `astrosRxTask` calls `uart_read_bytes(ASTRO_PORT, data, RX_BUF_SIZE = 1024, 1000 ms)` (`src/main.cpp` ~line 1158). ESP-IDF returns only when it has all 1024 bytes or one receive waits the full timeout, so a short command is handed over 1 s after its last byte.
   - Measured 2026-11-22: HTTP panic → master 1.09 s, then → padawan +9 ms; deploy and run ~1.2 s. Commands sent within the same second arrive in one read.
