@@ -193,7 +193,7 @@ position (any one, if the query lists several):
        missing: open the script to repair it` and `can't be fully converted
        (1 problem(s))`, and no `Exception converting script`.
        (`UartRepository.readMaestroChannel` also logs the missing row at
-       error: PLAN.md Backlog.)
+       error: a `.docs/BACKLOG.md` item.)
     6. **Pass:** body's ESP console logs no new
        `Saved /sdcard/scripts/<script id>`.
     7. **Fail:** "it couldn't be prepared. Check the server log" and one

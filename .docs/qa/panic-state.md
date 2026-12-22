@@ -33,7 +33,7 @@ Clients can clear a server panic-stop and always know the current panic state (o
 ## API key (AstrOs.Screen)
 T-031: `/panicStop` and `/panicClear` also accept the API key in an `x-token` header, for AstrOs.Screen, which can't hold a JWT. The web UI keeps its JWT. Every other route keeps its own credential.
 
-- **Key.** The Utility page shows the stored API key (generate one there if none is set). Below, `KEY` is that key and `API` is `http://localhost:3000/api`. The server caches a key for 60 s from its last lookup: if a key was already stored and looked up in the last minute, a newly generated one can get 401 until then. Wait a minute or restart the API before step 12 (PLAN.md Backlog). A first key works at once.
+- **Key.** The Utility page shows the stored API key (generate one there if none is set). Below, `KEY` is that key and `API` is `http://localhost:3000/api`. The server caches a key for 60 s from its last lookup: if a key was already stored and looked up in the last minute, a newly generated one can get 401 until then. Wait a minute or restart the API before step 12 (`.docs/BACKLOG.md` B110). A first key works at once.
 - **Panic state.** `curl -s $API/panicState` reads it; it needs no credential.
 
 12. `curl -s -X POST -H "x-token: $KEY" $API/panicStop` → `{"message":"success"}`. The API log shows `panic stop`, `panicState` reads `{"inPanicStop":true}`, and an open web UI shows the panicked state (mobile **Clear Panic**, desktop **Clear Panic Stop**).

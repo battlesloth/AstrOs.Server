@@ -62,7 +62,7 @@ sends a script; the ESP logs `Queue is full` when it drops a `SCRIPT_RUN`.
   10× short, the flood this plan tests for — and after upgrading again,
   migration 8 does not re-run, so that script stays wrong until it is re-saved
   on the new build. Expected: re-save such scripts after re-upgrading (known
-  risk, T-004 / PLAN.md Backlog).
+  risk, T-004; a `.docs/BACKLOG.md` item).
 - **Last event's own run time** is not counted: in case 4 the Wait starts when
   Forty-five's action *starts*, so a long action overlaps the Wait (Backlog).
   This is for point events; a random span counts at its end (T-007).
@@ -120,8 +120,8 @@ attached, also watch that the actions match. Case 13 is a UI check.
   "Interrupt" dispatches it once and nothing from before the panic returns.
 - **Interrupt during a Wait track** (Sequential, Interruptible: Short A, Wait 10.0 s, Short B;
   run "Interrupt" ~2 s into the Wait) switches when the Wait ends, not immediately — by design
-  (PLAN.md Backlog: "Interrupt during a Wait track or shuffle gap waits for the silence to
-  end…").
+  (`.docs/BACKLOG.md` B181: "Interrupt during a Wait track, shuffle gap, or repeat-pass
+  padding waits for the silence to end…").
 
 ## Zero-length loops (T-005)
 
@@ -158,7 +158,7 @@ The Playlists page flags a playlist that plays a script needing repair
 a nested Playlist track. The flag is an amber `A script needs repair` badge
 after the playlist's name. Play stays enabled, although a playlist's run, like
 a remote's, plays the controllers' stored copy of a script that needs repair:
-blocking those runs is the PLAN.md Backlog item "Remote triggers run a script
+blocking those runs is a `.docs/BACKLOG.md` item, "Remote triggers run a script
 that needs repair". The playlist editor marks each Script track whose script
 needs repair with the Scripts page's `Needs repair` badge.
 
@@ -189,7 +189,7 @@ Maestro channel that `Short A`, `Point three` and six QA scripts use):
     3. Open `Nested Loop`.
     4. **Pass:** its `Nested` track, a Playlist track, shows no badge (the
        Contract marks Script tracks only; marking a Playlist track is a
-       PLAN.md Backlog item).
+       `.docs/BACKLOG.md` item, B046).
     5. Open `Seq AB` and pick `Point three` for its `Short B` track.
     6. **Pass:** that track now shows the badge. Leave without saving.
 22. **Restored.** Re-enable `CH 1 Relay`, then reload the Playlists page:

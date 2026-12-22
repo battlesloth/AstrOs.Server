@@ -208,7 +208,7 @@ several seconds.
 6. **Pass:** a POST flash made **at least 10 s after the cancel** succeeds (the lock was cleanly released).
    - The OTA protocol has no abort frame, so the master holds the half-open transfer until its 10 s OTA watchdog.
    - A POST inside that window fails with `begin_rejected: master rejected transfer: status=busy`, and the location badges go grey for about 8 s while the master skips polls.
-   - That is expected, not a failure of this case: regression 1.3.0-RC.1 issue 29, in the `PLAN.md` Backlog.
+   - That is expected, not a failure of this case: regression 1.3.0-RC.1 issue 29, `.docs/BACKLOG.md` B027.
 7. **Fail:** HTTP 423 (writeGuard mis-blocked the cancel — the
    `ALLOWED_DURING_FLASH` carve-out regressed); job continues despite the cancel;
    lock not released; subsequent POST returns 409.
@@ -231,9 +231,10 @@ fire the DELETE as soon as the first `flashControllerUpdate` showing
    - `lockStateChanged` with `locked === false`.
 5. **Pass / known limitation:** the master continues forwarding chunks to the
    controllers regardless — this is a protocol-level limitation: after a
-   deploy-phase cancel the orchestrator can only stop listening. Some controllers may complete their flash in
-   hardware even though the orchestrator marked them `Failed`. Operator must
-   re-flash if that mismatch matters.
+   deploy-phase cancel the orchestrator can only stop listening. Some
+   controllers may complete their flash in hardware even though the
+   orchestrator marked them `Failed`. Operator must re-flash if that mismatch
+   matters.
 6. **Pass:** subsequent POST flash succeeds.
 7. **Fail:** HTTP 423; lock not released; deployUnsubscriber leaks (next job's
    events trigger handlers from this job — observable as ghost
@@ -379,8 +380,8 @@ repro; clean shutdown via Ctrl-C also works.
    in v1 — the orchestrator + JobLock are pure in-memory).
 4. Re-start the server (`npm run start:tsx`).
 5. **Pass:** on restart, JobLock is in its default `unlocked` state — there
-   is no on-disk persistence of orchestrator state (orchestrator state is held in memory only). The next
-   POST flash returns 200, not 409.
+   is no on-disk persistence of orchestrator state (orchestrator state is held
+   in memory only). The next POST flash returns 200, not 409.
 6. **Pass:** WS clients reconnecting to the new server see `lockStateChanged { locked: false }`
    on connect (initial-send), confirming the lock is clean.
 7. **Note:** the master may have been left mid-deploy with partial state —

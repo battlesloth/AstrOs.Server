@@ -53,7 +53,7 @@ controller's address with `true` (answered) or `false` (silent):
 
 Read only type 11 lines this way. A channel's Test in the scripter (type 15)
 always logs a timeout with its controller `false`, even when it worked
-(`PLAN.md` Backlog, "Direct commands: false timeout ERROR").
+(a `.docs/BACKLOG.md` item, "Direct commands: false timeout ERROR").
 
 ## Negative / edge
 

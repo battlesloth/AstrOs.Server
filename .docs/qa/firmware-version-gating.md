@@ -161,14 +161,14 @@ Watch the DevTools Network tab for the page checks, and the API log and both boa
 **The toast**, below, is the warning toast `Ashoka: firmware 1.2.2 is older than 1.3.0, update its firmware first`, once per click, with no red error toast.
 
 1. With both boards still on 1.3.0, open a second tab on the scripter with `RC ch1 single move`. Click **Test** (top right, beside **Save**), wait for `Upload Complete.`, and leave the modal open: step 13 runs it after the downgrade.
-2. On `/mobile`, hold **Stop All**, then hold **Clear Panic**. A looping playlist already queued would keep sending runs after the downgrade (`PLAN.md` Backlog, "A queued run isn't re-checked").
+2. On `/mobile`, hold **Stop All**, then hold **Clear Panic**. A looping playlist already queued would keep sending runs after the downgrade (`.docs/BACKLOG.md` B307, "A queued run isn't re-checked").
 3. On the Firmware page, pick the v1.2.2 release, turn on **Allow downgrades**, tick the padawan and click **Flash firmware**. In the confirm dialog, tick the downgrade acknowledgement and click **Push firmware**.
 4. **Pass:** after one poll cycle, core shows the red warning on the Modules page (case 3). Don't sync.
 5. In the scripter, open `RC reg spans core`. In the **RC Core Servo 1** row's header, left of the timeline, click the play icon (the middle one, between the bin and the swap icon). Set a position, and click the dialog's **Test**. Not **Test** beside **Save**: step 15 covers that.
 6. **Pass:** the toast, not `Failed to send test command.` `POST /api/directcommand` answers **409**, with `error: "firmware_below_minimum"` and a `refused` entry for Ashoka (`location: "core"`, `firmwareVersion: "1.2.2"`, `minimum: "1.3.0"`).
 7. **Pass (logs):** the API log has `firmware gate: refusing direct command for core (Ashoka): firmware 1.2.2, minimum 1.3.0`. The padawan logs no `Queueing servo command` or `Setting servo` line, and the channel doesn't move.
 8. Do the same in `RC ch1 single move`, with the **Right Pan** row's play icon.
-9. **Pass:** `POST /api/directcommand` answers `200`: the gate lets a body channel through. Until the `PLAN.md` Backlog item "The scripter's channel Test never moves a Maestro channel" is fixed, the channel doesn't move and the master logs `Invalid channel -1`.
+9. **Pass:** `POST /api/directcommand` answers `200`: the gate lets a body channel through. Until the `.docs/BACKLOG.md` item "The scripter's channel Test never moves a Maestro channel" is fixed, the channel doesn't move and the master logs `Invalid channel -1`.
 10. On the Scripts page, **Run** `RC ch1 single move`, then **Upload** it. It has no core lane, but a run or upload messages every controller.
 11. **Pass:** `GET /api/scripts/run` and `GET /api/scripts/upload` each answer **409** with the same `refused` entry. Each click shows the toast, not `Error starting script. Check logs.` or `Error requesting upload. Check logs.`
 12. **Pass (logs):** nothing plays on either board, and the master's console shows no `DEPLOY_SCRIPT` or run received.
@@ -221,7 +221,7 @@ Core turns DOWN (grey) about 6 s after its last poll answer, when the master's P
 5. **Pass:** the Script Test modal (step 15) shows `Body: Success` and `Core: Success`, and **Run** enables.
 6. Click that modal's **Run**.
 7. **Pass:** `GET /api/scripts/run` answers `200`, and the modal closes.
-8. **Pass (logs):** the channel Test's `200` reaches the padawan as a `RUN_COMMAND`. Core's channel moves only once the `PLAN.md` Backlog item "The scripter's channel Test never moves a Maestro channel" is fixed.
+8. **Pass (logs):** the channel Test's `200` reaches the padawan as a `RUN_COMMAND`. Core's channel moves only once the `.docs/BACKLOG.md` item "The scripter's channel Test never moves a Maestro channel" is fixed.
 9. **Pass:** servo test on core has **Enable** enabled, shows no firmware notice, and moves core's servo.
 10. **Fail:** any `409`, which would mean the server kept the old version.
 

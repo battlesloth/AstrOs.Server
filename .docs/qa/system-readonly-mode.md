@@ -89,7 +89,7 @@ For each view below, navigate to it and confirm:
 
 ### 5. Login still works
 
-Run this under a mode that keeps the database (scenario 5, or 2–4): scenario 1's in-memory fallback database has no users, so no login can succeed there. RC.1 crashed the API on that login (issue 17); since T-039 it answers 500 (`auth-login.md` case 6). The login page shows "Invalid email or password" for that 500, a known gap in the `PLAN.md` Backlog ("Login handler follow-ups").
+Run this under a mode that keeps the database (scenario 5, or 2–4): scenario 1's in-memory fallback database has no users, so no login can succeed there. RC.1 crashed the API on that login (issue 17); since T-039 it answers 500 (`auth-login.md` case 6). The login page shows "Invalid email or password" for that 500, a known gap, `.docs/BACKLOG.md` B023 ("Login handler follow-ups").
 
 1. Click "Logout".
 2. Verify the auth page loads. It shows no banner: the banner is part of the app layout, which the auth page doesn't use (regression 1.3.0-RC.1).
