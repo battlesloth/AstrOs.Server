@@ -1,6 +1,6 @@
 ---
 id: T-053
-status: ready
+status: done
 repo: both
 backlog: []
 pr:

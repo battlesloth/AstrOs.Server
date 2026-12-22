@@ -45,12 +45,12 @@ T-052 → T-053 → T-054 → T-055 → T-056. T-057 follows T-055: the ESP docs
 - T-053, T-054, T-055 and T-057 are doc-only and commit to `develop`.
 
 <!-- overview:start -->
-**0 of 6 done**
+**1 of 6 done**
 
 | Story | Title | Status | Repo | PR |
 |---|---|---|---|---|
 | [T-052](T-052-release-overview-generator.md) | Build the release overview generator and its check | in-progress | server |  |
-| [T-053](T-053-backlog-file.md) | Move both repos' backlogs into .docs/BACKLOG.md | ready | both |  |
+| [T-053](T-053-backlog-file.md) | Move both repos' backlogs into .docs/BACKLOG.md | done | both |  |
 | [T-054](T-054-seed-the-1-4-tree.md) | Seed the 1.4 tree with its initiatives, epics and stub stories | ready | server |  |
 | [T-055](T-055-switch-the-workflow-docs.md) | Switch PLAN.md, agentic-workflow.md and CLAUDE.md to the release tree | ready | server |  |
 | [T-056](T-056-remove-old-plan-files.md) | Remove the old plan, task and spec files and every link to them | ready | server |  |
