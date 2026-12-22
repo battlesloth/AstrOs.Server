@@ -7,7 +7,7 @@ pr:
 ---
 # T-019: Delete the unused timeline-rendering module
 
-<!-- File: .docs/tasks/T-019-delete-timeline-rendering.md. Branch: feature/T-019-delete-timeline-rendering. PR title: "T-019: Delete the unused timeline-rendering module". -->
+<!-- Branch: feature/T-019-delete-timeline-rendering. PR title: "T-019: Delete the unused timeline-rendering module". -->
 
 ## Context
 

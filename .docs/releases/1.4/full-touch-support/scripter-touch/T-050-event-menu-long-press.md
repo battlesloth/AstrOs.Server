@@ -7,7 +7,7 @@ pr:
 ---
 # T-050: Open the timeline event menu with a long press on touch
 
-<!-- File: .docs/tasks/T-050-event-menu-long-press.md. Branch: feature/T-050-event-menu-long-press. PR title: "T-050: Open the timeline event menu with a long press on touch". -->
+<!-- Branch: feature/T-050-event-menu-long-press. PR title: "T-050: Open the timeline event menu with a long press on touch". -->
 
 ## Context
 

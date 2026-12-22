@@ -7,7 +7,7 @@ pr:
 ---
 # T-020: Prune backups by the migration they hold, not by file time
 
-<!-- File: .docs/tasks/T-020-prune-backups-by-migration.md. Branch: feature/T-020-prune-backups-by-migration. PR title: "T-020: Prune backups by the migration they hold, not by file time". -->
+<!-- Branch: feature/T-020-prune-backups-by-migration. PR title: "T-020: Prune backups by the migration they hold, not by file time". -->
 
 ## Context
 
