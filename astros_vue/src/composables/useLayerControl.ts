@@ -8,9 +8,9 @@ import {
 } from '@/utils/laneLayers';
 
 // The ▲▼ control over an overlap (T-030): which group it shows, from the
-// pointer, and what ▲ and ▼ bring to the top. A group is a stripe and every box in any of its stretches (Jeff,
-// 2026-12-08), so the control covers the whole stripe under the pointer. No
-// Pixi here: the view draws the control and says where the pointer is.
+// pointer, and what ▲ and ▼ bring to the top. A group is a stripe and every
+// box in any of its stretches (Jeff, 2026-12-08), so the control covers the
+// whole stripe under the pointer. No Pixi here: the view draws the control and says where the pointer is.
 
 /** The control as drawn: placed by its left edge in the lane's row, in row px. */
 export interface LayerControlView {

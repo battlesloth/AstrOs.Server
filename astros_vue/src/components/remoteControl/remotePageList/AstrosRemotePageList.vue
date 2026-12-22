@@ -42,8 +42,9 @@ watch(
 // in one tick, but parent-driven mutation of `pages` (Phase 5 reorder, an
 // async insert, a realtime sync) re-renders v-for with shifted indices —
 // an idx-based binding would re-attach the rename input to whatever page
-// now sits at the stale index. The emit shape stays {idx, name}, which the parent's
-// onRenamePage reads; the idx is resolved at commit time from the captured page id.
+// now sits at the stale index. The emit shape stays {idx, name}, which the
+// parent's onRenamePage reads; the idx is resolved at commit time from the
+// captured page id.
 const renamingId = ref<string | null>(null);
 // renameDraft only carries meaning when renamingId !== null; the two refs
 // form a 2-state machine (idle | renaming).

@@ -4836,9 +4836,9 @@ describe('FlashJobOrchestrator', () => {
 
     it('cancel race: arrives before currentJob is set (mid-source-resolution): returns null; start continues', async () => {
       // Hold up source resolution by making releaseService.getReleases return
-      // a never-settling promise; cancel() arrives in that window. Per spec
-      // §"Cancel race windows": "cancel in window 1 returns 404 (no
-      // currentJob yet); operator retries cancel after flashJobStarted."
+      // a never-settling promise; cancel() arrives in that window. The rule:
+      // a cancel in this first window returns 404 (no currentJob yet), and
+      // the operator retries the cancel after flashJobStarted.
       let releaseGate: () => void = () => {
         throw new Error('gate not yet captured');
       };
