@@ -6,7 +6,7 @@
 
 ## Context
 
-<!-- Why this work exists. Link specs, bench findings, log analyses, the PLAN.md project section. -->
+<!-- Why this work exists. Link specs, bench findings, log analyses, the epic's README. -->
 
 ## Contract (pinned — do not change)
 
@@ -22,14 +22,14 @@
 ## Acceptance criteria
 
 <!-- Agent ticks each box as it is verified, before the PR opens. Human-gated criteria
-     (bench sign-off) are ticked at post-merge upkeep. -->
+     (bench sign-off) stay open until the check has run; the story's `done` flip and `PLAN.md` Open checks record it on `develop`. -->
 
 - [ ]
 - [ ]
 
 ## Out of scope
 
-<!-- The fence. Adjacent improvements observed during work go in a note (or the PLAN.md Backlog),
+<!-- The fence. Adjacent improvements observed during work go in a note (or `.docs/BACKLOG.md`, on `develop`),
      not the diff. Name the tasks that own the excluded work if they exist. -->
 
 ## Verification
