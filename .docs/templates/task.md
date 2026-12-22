@@ -1,5 +1,13 @@
+---
+id: T-NNN
+status: planned          # planned | ready | in-progress | in-review | done | dropped
+repo: server             # server | esp | both
+backlog: []              # B-ids folded into this story (from BACKLOG.md); [] if none
+pr:                      # e.g. "server#190" or "esp#77"; "server#190, esp#77" for both
+---
 # T-NNN: <imperative title — what this task accomplishes>
 
+<!-- Front matter: a stub (`planned`) has a title, Context and its backlog items' text; `ready` needs every section above the Implementation checklist. -->
 <!-- File: .docs/tasks/T-NNN-<slug>.md. Branch: feature/T-NNN-<slug>. PR title: "T-NNN: <title>".
      Everything above "Implementation checklist" is written and committed BEFORE implementation code.
      Sizing rules and rationale: .docs/agentic-workflow.md §1. -->

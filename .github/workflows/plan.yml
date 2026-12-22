@@ -1,0 +1,35 @@
+name: Plan
+
+on:
+  pull_request:
+    branches:
+      - 'main'
+      - 'develop'
+      - 'release'
+    paths:
+      - '.docs/**'
+      - '.github/workflows/plan.yml'
+  push:
+    branches:
+      - 'develop'
+    paths:
+      - '.docs/**'
+      - '.github/workflows/plan.yml'
+
+jobs:
+  overview:
+    name: Release overview
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Test the generator
+        run: node --test .docs/tools/*.test.mjs
+
+      - name: Check the overviews are current
+        run: node .docs/tools/release-overview.mjs --check
