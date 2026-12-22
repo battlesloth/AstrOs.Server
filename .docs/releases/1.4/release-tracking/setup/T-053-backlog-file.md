@@ -1,6 +1,6 @@
 ---
 id: T-053
-status: ready
+status: done
 repo: both
 backlog: []
 pr:
@@ -65,12 +65,12 @@ pr:
 
 ## Acceptance criteria
 
-- [ ] `make_backlog.py`'s coverage and count asserts pass.
-- [ ] `grep -c '^- \*\*B[0-9]\{3\}\*\*' .docs/BACKLOG.md` equals the count the script reports.
-- [ ] No struck-through item, no merged duplicate and no closed item appears as an item.
-- [ ] Both `PLAN.md` Backlog sections point at `.docs/BACKLOG.md`.
-- [ ] The Log entry names every item closed without merging.
-- [ ] `node .docs/tools/release-overview.mjs --check` exits 0.
+- [x] `make_backlog.py`'s coverage and count asserts pass.
+- [x] `grep -c '^- \*\*B[0-9]\{3\}\*\*' .docs/BACKLOG.md` equals the count the script reports.
+- [x] No struck-through item, no merged duplicate and no closed item appears as an item.
+- [x] Both `PLAN.md` Backlog sections point at `.docs/BACKLOG.md`.
+- [x] The Log entry names every item closed without merging.
+- [x] `node .docs/tools/release-overview.mjs --check` exits 0.
 
 ## Out of scope
 

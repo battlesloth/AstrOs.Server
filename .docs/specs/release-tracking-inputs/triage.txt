@@ -305,3 +305,35 @@ B338|FW|P3|
 B339|FW|P3|
 B340|FW|P3|
 B341|A11Y|P3|
+# AstrOs.ESP's Backlog, triaged by Claude for T-053 (2026-12-22) with the same rubric; no review pass (design §5)
+B346|ESP|P2|A failing SD card reboot-loops the board instead of booting without scripts and saying why. Seen once; the second boot mounted. Fits firmware-robustness.
+B347|ESP|P2|About 750 false ERROR lines per 30 s of slider drag bury real errors on the master's console. The firmware half of B043 (P2).
+B348|ESP|P3|A pointer, not a finding: hardening with no known failure. The catalog was deleted in be46124 (2026-05-31); `git show be46124^:.docs/code-review/code-review.md` prints it, and CLAUDE.md's Known-fragile list keeps the headlines.
+B349|ESP|P3|Leak hardening from the same deleted catalog; no failure seen (idle heap holds flat, B366).
+B350|ESP|P3|A toolchain upgrade; the 6.13.0 pin works.
+B351|ESP|P3|In its own words: fix if it ever bites. Needs the Maestro RX path.
+B352|ESP|P3|Nothing reaches it today: the PCA9685 servo module is retired (`ServoModule.cpp.dep` isn't built), and the server's `PwmChannel` is dead code (design §6).
+B353|ESP|P3|A healthy relay goes out in 30 ms; the seconds-long case needs every bound hit at once. Decide after QA 7a measures it.
+B354|ESP|P3|Jeff (2026-09-07): document rather than fix; revisit if a real incident traces to one of these.
+B355|ESP|P2|The server can't tell whether a kill reached hardware. Needs a wire contract pinned in both repos. Calibrated with B107 (P2).
+B356|ESP|P1|A reload drives a disabled Default High output to its active level and holds it: the same harm as B045 (P1). Rare (one save while the servo is energized), and the fix is known.
+B357|ESP|P3|Only a corrupt config entry reaches it (as B253).
+B358|ESP|P3|Bench only (a Test on a disabled channel), and the servo still releases on its normal deadline.
+B359|ESP|P2|Its worst part: a failed SD read keeps old channel state behind a log line that reads like a successful load. Do with B367. Jeff left the module-removal part unscheduled.
+B360|ESP|P2|A non-numeric field reboots the controller; only an old server or corrupt data sends one. The same fix as B361 (strtol), so do them together.
+B361|ESP|P2|The firmware half of B080 (P2): validate in both repos. Only a hand-made or stale client sends a non-numeric value.
+B362|ESP|P3|Nothing sends channel == size today. A one-character fix that can ride with B360.
+B363|ESP|Close|Merged into B219 (the same drift, logged in both repos).
+B364|ESP|P2|Every command waits about 1 s, Stop All included: most of the kill switch's latency. The fix is a shorter UART read timeout.
+B365|ESP|P3|A fixed offset of about 10 ms per same-time command; the fix (absolute scheduling) is a design decision.
+B366|ESP|P3|About 16 KB per 1000 runs; a droid runs 1–2 h on a battery, nowhere near that.
+B367|ESP|P1|A short write still logs "Saved", so a cut-off script or config can pass as saved, and a read error silently drops a config's last entries: failures that hide from the logs. Goes with B003.
+B368|ESP|P3|Test coverage; bench case 18 pins it today.
+B369|ESP|P3|CI hardening for B370.
+B370|ESP|P3|Console noise per command and per server message.
+B371|ESP|P3|Contention only (up to ~0.35 s when the channels alternate speeds), plus a mutex leaked at the second Init.
+B372|ESP|P3|Nothing posts the command today: fix or delete.
+B373|ESP|P3|An idea for if T-012's limits ever bite.
+B374|ESP|P3|Diagnostics for a refused span; pairs with B083 (the server's side).
+B375|ESP|P3|Defence in depth: its one caller checks first.
+B376|ESP|P3|A quick doc fix in AstrOs.ESP's CLAUDE.md.

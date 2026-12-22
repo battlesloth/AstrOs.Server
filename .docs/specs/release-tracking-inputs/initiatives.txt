@@ -3,4 +3,6 @@ NCF|Named constructor fields|T-018 (task written, ready to start)|B128 B144
 DEAD|Delete dead code and consolidate duplication|T-019 (task written, after T-018); PwmChannel; the four pre-workflow branches; DRY review|B017 B025 B053 B096 B135 B171 B208 B257 B106 B119 B145 B196 B230 B304 B324
 TOUCH|Full touch support|1.4.0 section; T-050 (held)|B009 B028 B034 B072 B088 B099 B133 B149 B272
 A11Y|Full accessibility pass|none yet|B006 B013 B030 B035 B039 B068 B143 B150 B271 B341
-LOGV|Web log viewer|none yet|B011 B021 B043 B058 B059 B108 B111 B113 B159 B165 B191 B219 B223 B235 B241 B260 B298 B308 B316 B335
+LOGV|Web log viewer|none yet|B011 B021 B043 B058 B059 B108 B111 B113 B159 B165 B191 B219 B223 B235 B241 B260 B298 B308 B316 B335 B347 B369 B370
+SAFE|Safety and reliability|design §6 places the server's items; this line tags AstrOs.ESP's (T-053)|B346 B355 B356 B359 B360 B361 B364 B367
+ESPMAIN|AstrOs.ESP main.cpp decomposition|AstrOs.ESP PLAN.md "main.cpp decomposition" (seven domains); no backlog item is a decomposition step|

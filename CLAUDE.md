@@ -94,20 +94,20 @@ Before each implementation commit, run in order:
 - Treat doc/header text as code. If feedback says "header claims X but code does Y," fix whichever side is wrong AND verify the other isn't making sibling claims that just slipped past.
 - A reviewer flagging the same conceptual issue twice is a signal of an incomplete sweep, not a flaky reviewer. Re-grep the symbol/claim across the module before replying "fixed" the second time.
 
-**Carve-outs that may skip step 3:** task-file-only commits (no source changes), trivial typo / comment-only fixes, and check-off-only updates to a task file or `PLAN.md`. Everything else — including any change to a `.ts` / `.tsx` / test file with logic — requires the review.
+**Carve-outs that may skip step 3:** story-file-only commits (no source changes), trivial typo / comment-only fixes, and story-status-only commits (a story's front matter, the regenerated READMEs and `PLAN.md`). Everything else — including any change to a `.ts` / `.tsx` / test file with logic — requires the review.
 
 ## Branching & PRs
 
-All implementation work goes on a feature branch that merges into `develop` via pull request. Never commit directly to `develop` or `main`. `develop` is the integration branch for contributor work; `main` is production.
+All implementation work goes on a feature branch that merges into `develop` via pull request. Never commit directly to `develop` or `main`. Story text and status, `PLAN.md` and other doc-only changes are the exception (below). `develop` is the integration branch for contributor work; `main` is production.
 
 - Branch naming carries the task ID: `feature/T-NNN-<slug>` (e.g., `feature/T-014-poll-nak-handling`).
-- Branch off the latest `origin/develop` at the start of each task. One task per branch — never let a branch accumulate multiple tasks.
-- Task files commit to the feature branch too — the "commit the task file first" rule in the Workflow section still applies.
+- Bring `develop` up to date with `origin/develop` (in whichever checkout has it; if local status commits have diverged, ask Jeff to push first), then cut the story's branch from it after the ready commit: `git switch --no-track -c feature/T-NNN-<slug> develop`. One story per branch — never let a branch accumulate several. The branch carries every `develop` commit not yet on GitHub (`git log --oneline origin/develop..develop`): before Jeff pushes the branch or the PR opens, name them and ask him to push `develop` first, or the PR's diff includes them.
+- A story's text and status commit to `develop`, not the feature branch: the ready text first, then the branch is cut from `develop` (Workflow § Story status). The branch changes only the story's body: its implementation checklist and any Contract amendment.
 - Open the PR with `gh pr create --base develop` when the work is ready. PR title: `T-NNN: <task title>`; body carries the verification evidence.
 
-**Exception — project branch:** when `PLAN.md` names a project branch for a project (so a release cut mid-project ships none of it), each of its tasks branches off the latest project branch instead of `develop` and opens its PR with `--base <project branch>`. The project branch merges to `develop` by its own PR once every task is done; run the pre-push review against the project branch for each task PR, and against `develop` for the project PR. Merge `develop` into the project branch as it moves, and check migration numbers at the project PR: "merge time" (above) is when the project branch reaches `develop`, so renumber a migration that `develop` has taken meanwhile. Create the branch with `--no-track` (as for any feature branch), so VS Code doesn't push it to `develop`.
+**Exception — project branch:** when an initiative's or epic's README names a project branch for it (so a release cut mid-project ships none of it), each of its stories branches off the latest project branch instead of `develop` and opens its PR with `--base <project branch>`. The project branch merges to `develop` by its own PR once every story is done; run the pre-push review against the project branch for each story's PR, and against `develop` for the project PR. Merge `develop` into the project branch as it moves, and check migration numbers at the project PR: "merge time" (above) is when the project branch reaches `develop`, so renumber a migration that `develop` has taken meanwhile. Create the branch with `--no-track` (as for any feature branch), so VS Code doesn't push it to `develop`. The stories' text and status still commit to `develop`: merge `develop` into the project branch after a story's ready commit, before cutting the story's branch. That merge carries `develop`'s unpushed commits too, so name them and ask Jeff to push `develop` before he pushes the project branch. CI's Plan check doesn't run on PRs into a project branch, so run `node .docs/tools/release-overview.mjs --check` before each story's PR.
 
-**Exception — doc-only changes:** A "doc-only" branch is one whose entire diff is limited to `CLAUDE.md`, `README.md`, `PLAN.md`, `.docs/`, or other prose files — with no `.ts`/`.tsx`/`.vue`/`.css`/`.json` config or asset changes. A task file committed alongside implementation work does NOT make a branch doc-only. Doc-only branches may be committed directly to `develop` and skip the pre-push toolkit; PR overhead isn't justified for pure meta edits.
+**Exception — doc-only changes:** A "doc-only" change (a branch's whole diff, or a doc-only story's) is one limited to `CLAUDE.md`, `README.md`, `PLAN.md`, `.docs/`, or other prose files — with no `.ts`/`.tsx`/`.vue`/`.css`/`.json` config or asset changes. A story file committed alongside implementation work does NOT make a branch doc-only. Doc-only changes may be committed directly to `develop` and skip the pre-push toolkit; PR overhead isn't justified for pure meta edits. `.docs/tools/` is code: a change there rides a branch, a PR and the pre-push review.
 
 ## Pre-push branch review
 
@@ -141,33 +141,41 @@ Before pushing a feature branch, run a comprehensive multi-agent review on the f
 
 ## Workflow (MANDATORY)
 
-**NEVER write implementation code without a committed task file.** Quick-tier fixes are the only exception. Rationale and templates: [`.docs/agentic-workflow.md`](./.docs/agentic-workflow.md).
+**NEVER write implementation code without a story whose ready text is committed on `develop` (status `ready` or later).** Quick-tier fixes are the only exception. Rationale and templates: [`.docs/agentic-workflow.md`](./.docs/agentic-workflow.md).
 
 ### Session ritual
 
-- **Open:** read `PLAN.md` (repo root) and state current status — active project, in-progress task, what's next — before touching code.
-- **Close:** update the `PLAN.md` Status block; append a Log entry (dated header + short sub-bullets) for any completed task. Quick fixes stay out of the Log. A session that ends without this is not finished.
-- `PLAN.md` is authoritative over agent memory: when they disagree, `PLAN.md` wins.
+- **Open:** read `PLAN.md` (repo root) and the current release's README (`.docs/releases/1.4/README.md`) as they are on `develop` (the `develop` worktree, or `git show develop:<path>`, when this checkout is on another branch), and state current status — active work, in-progress story, what's next — before touching code.
+- **Close:** on `develop`, update the `PLAN.md` Status block and Open checks; add a Log entry at the top (dated header + short sub-bullets) for any completed story. Story Log entries go only in this repo's `PLAN.md`; AstrOs.ESP's `PLAN.md` Log holds firmware-only events (releases, RCs, version bumps). Quick fixes stay out of the Log. Say whether `develop` has unpushed status commits. A session that ends without this is not finished.
+- The repo is authoritative over agent memory: a story's status is its front matter on `develop`, and the rest of the project's state is in `PLAN.md`. When memory disagrees, the repo wins.
 
 ### Three tiers
 
-- **Quick** — small, minimally invasive fixes during bench testing or feature review (CSS, copy, spacing, typos). No artifact; fix directly on the active branch. If it grows, stop and promote to a task.
-- **Task** — anything else that passes the five sizing rules as one unit. One file: `.docs/tasks/T-NNN-<slug>.md` from [`.docs/templates/task.md`](./.docs/templates/task.md).
-- **Project** — work that fails the sizing rules. Run a seam-discovery session (`superpowers:brainstorming`) to split it into task files + a `PLAN.md` section before implementing anything.
+- **Quick** — small, minimally invasive fixes during bench testing or feature review (CSS, copy, spacing, typos). No artifact; fix directly on the active branch. If it grows, stop and promote to a story.
+- **Story** — anything else that passes the five sizing rules as one unit. One file in the release tree, `.docs/releases/<version>/<initiative>/<epic>/T-NNN-<slug>.md`, from [`.docs/templates/task.md`](./.docs/templates/task.md). Take its id from `.docs/releases/next-id` and bump that file in the same commit; ids are never reused. A fix for a patch release goes in `.docs/releases/<patch>/fixes/fixes/`.
+- **Epic / initiative** — work that fails the sizing rules. An epic is a folder of stories, and an initiative a folder of epics, each with a README. Run a seam session (`superpowers:brainstorming`) per initiative, or per epic when the initiative is large, to turn its `planned` stubs into `ready` stories before implementing anything. Rolling wave: one epic deep.
 
 ### Task rules
 
-- The task file's Context / Contract / Task / Acceptance criteria / Out of scope / Verification sections are written and **committed before implementation code**. The Implementation checklist is added when work starts; check off + commit as work proceeds.
+- The story's Context / Contract / Task / Acceptance criteria / Out of scope / Verification sections are written and **committed before implementation code**, on `develop`, with `status: ready`. The Implementation checklist is added when work starts, on the story's branch; check off + commit as work proceeds. A doc-only story has no branch: its checklist and status flips are all on `develop`. A `repo: esp` story's Implementation checklist and Contract amendments are doc-only commits on server `develop`. A `both` story keeps them on its server branch.
 - **Sizing rules** (all must hold, else split): one session with headroom; zero unmade architectural decisions; independently verifiable; pinned interfaces; a diff small enough that it will actually be read.
 - Treat the **Contract** section as immutable. If it seems wrong, stop and raise it — do not adapt it silently. If a needed contract doesn't exist, designing it is its own task.
-- Respect **Out of scope**. Adjacent improvements go in a note or the `PLAN.md` Backlog, not the diff.
+- Respect **Out of scope**. Adjacent improvements go in a note, or in `.docs/BACKLOG.md` on `develop`, not the diff.
 - Never make an architectural decision mid-task. If one surfaces, stop, state the options, and wait.
-- A task is done only when its **Verification** section runs green — never claim completion without running it. Done also includes updating the owning feature's QA plan in `.docs/qa/`, moving the task file to `.docs/tasks/completed/`, and flipping the `PLAN.md` checkbox.
+- A story is done only when its PR has merged (a doc-only story has none) and its **Verification** section runs green — never claim completion without running it. Done also includes updating the owning feature's QA plan in `.docs/qa/`, then, after the merge, setting the story's `status:` to `done` on `develop` and running the generator. A bench or droid check still owed after the merge goes in `PLAN.md`'s Open checks.
 - If the diff is ballooning past what the task implies, stop and propose a split.
+
+### Story status
+
+- Status is read on GitHub's `develop`. Every change to a story's front matter, every stub or ready text, every regenerated README and every `PLAN.md` edit is a doc-only commit on `develop`. A `repo: esp` story's Implementation checklist and Contract amendments are doc-only commits on server `develop`. A `both` story keeps them on its server branch. A story's branch never edits front matter, generated READMEs or `PLAN.md`.
+- Flip `status:` as work moves: `ready` when its text is committed, `in-progress` when its branch is cut (a doc-only story is `in-progress` from its first work commit after the ready text), `in-review` (with `pr:`) when the PR opens, `done` once Jeff has merged it (the first session that sees the merge flips it). A doc-only story with no PR is `done` when its Verification is green; it has no branch, so its checklist and status flips are all on `develop`. A stub a seam session doesn't keep is `dropped` (dropped or merged into another), with a line saying why. In the same commit its `backlog:` becomes `[]`, and its why-line names where each item went (`T-NNN`, or back to `.docs/BACKLOG.md`).
+- Before each such commit, run `node .docs/tools/release-overview.mjs`, which rewrites the READMEs' generated blocks, and commit what it rewrites. In the `develop` worktree, run its copy: `node ../AstrOs.Server-develop/.docs/tools/release-overview.mjs`. `node .docs/tools/release-overview.mjs --check` must exit 0; CI runs it as `Plan / overview`.
+- When this checkout is on another branch, commit status through a separate worktree: `git worktree add ../AstrOs.Server-develop develop`, created on first need. The develop worktree `../AstrOs.Server-develop` exists only while the main checkout is on another branch. Remove it (`git worktree remove ../AstrOs.Server-develop`) once the main checkout is back on `develop`. Update `develop` in whichever checkout has it; if local status commits have diverged from `origin/develop`, ask Jeff to push before you merge.
+- Ids, the tree's layout, patch releases, what happens when a release ships, and how to find removed history: [`.docs/agentic-workflow.md`](./.docs/agentic-workflow.md) §3.
 
 ### Failure-mode inventory — for high-stakes modules
 
-For modules involving filesystem state, concurrency, network I/O, crash-recovery, or cross-process state, fill out a **failure-mode inventory** in the task file before writing implementation code. Template at [`.docs/templates/failure-mode-inventory.md`](./.docs/templates/failure-mode-inventory.md). The c.4 firmware cache hit ~10 PR-feedback rounds catching real bugs (Windows rename, hung downloads, mismatched-bytes hit, unbounded garbage) that the inventory's error-coverage and crash-recovery sections would have surfaced upfront. Skip for simple CRUD endpoints or pure-compute modules.
+For modules involving filesystem state, concurrency, network I/O, crash-recovery, or cross-process state, fill out a **failure-mode inventory** in the story before writing implementation code. Template at [`.docs/templates/failure-mode-inventory.md`](./.docs/templates/failure-mode-inventory.md). The c.4 firmware cache hit ~10 PR-feedback rounds catching real bugs (Windows rename, hung downloads, mismatched-bytes hit, unbounded garbage) that the inventory's error-coverage and crash-recovery sections would have surfaced upfront. Skip for simple CRUD endpoints or pure-compute modules.
 
 ## QA Test Plans
 
@@ -184,8 +192,8 @@ QA plans should be committed alongside the feature work they cover. Completing a
 
 Use the following skills and subagents as part of the development workflow:
 
-- **Brainstorming** (`superpowers:brainstorming`): Always brainstorm before building new features — this is also the vehicle for seam-discovery sessions that decompose project-tier work into tasks.
-- **Write Plan** (`superpowers:writing-plans`): Use when authoring project-tier task sets. The output lands as task files in `.docs/tasks/` (template: `.docs/templates/task.md`), not standalone plan documents.
+- **Brainstorming** (`superpowers:brainstorming`): Always brainstorm before building new features — this is also the vehicle for seam sessions that decompose initiatives and epics into stories.
+- **Write Plan** (`superpowers:writing-plans`): Use when authoring an epic's stories. The output lands as story files in the epic's folder under `.docs/releases/` (template: `.docs/templates/task.md`), not standalone plan documents.
 - **Execute Plan** (`superpowers:executing-plans`): Use to execute written implementation plans with review checkpoints.
 - **TDD** (`superpowers:test-driven-development`): Write tests before implementation code for features and bug fixes. **Exceptions**: serial/hardware integration code, PixiJS rendering code, and UI layout work where the feedback loop is inherently manual — for these, write tests after implementation where feasible, or rely on manual QA.
 - **Frontend Design** (`frontend-design:frontend-design`): Use for all Vue component and page work to produce polished, production-grade UI.
