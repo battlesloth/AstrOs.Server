@@ -1,7 +1,7 @@
 # Backlog
 
 Open findings from AstrOs.Server and AstrOs.ESP that no release has taken yet, by area; within an area P1 (next) comes first, then P2 (soon) and P3 (someday). 1.4's work lives in `.docs/releases/1.4/`.
-A new finding goes in its area with the next B-id, and ids are never reused. Next id: B377
+A new finding goes in its area with the next B-id, and ids are never reused. Next id: B380
 
 ## Scripts: save, validation and upload
 
@@ -58,7 +58,7 @@ A new finding goes in its area with the next B-id, and ids are never reused. Nex
   - From T-045's pre-push review (2026-12-16)
 - **B037** · P3 · **A remote layout load that settles after its page has gone still writes the store** (pre-existing; PR #173's review). `/mobile`'s load replaces the store's pages and resets `isDirty` and `selectedIdx` even if the user has since opened Remote and started editing, so those edits vanish and Unsaved clears; a late failure toasts on whatever page is open. Fix: a load-generation token in `loadRemoteControl`, or an alive flag in the view.
   - From T-045's pre-push review (2026-12-16)
-- **B110** · P3 · **A replaced API key takes up to 60 s to work, and the old one keeps working that long.** `ApiKeyValidator` caches a real key for `API_KEY_CACHE_TTL_MS` (60 s; a first key, or one replacing an empty key, works at once), and `PUT /settings` never clears that cache. This already affected `/remotecontrol` and `/remotecontrolsync`; since T-031 it also affects the Screen's Panic Stop and Clear Panic, and the Screen reads a 401 as "wrong key, or a Server without T-031". The expiry uses `Date.now()`, so a wall clock that steps back (no RTC, an NTP fix; T-017) stretches it. Fix: clear the cache when `apikey` is written, and measure with `performance.now()`. Keep the cache itself: API review M-4 (`.docs/code_review/20260409-astros-api-review.md`) added it for DB contention from frequent remote commands.
+- **B110** · P3 · **A replaced API key takes up to 60 s to work, and the old one keeps working that long.** `ApiKeyValidator` caches a real key for `API_KEY_CACHE_TTL_MS` (60 s; a first key, or one replacing an empty key, works at once), and `PUT /settings` never clears that cache. This already affected `/remotecontrol` and `/remotecontrolsync`; since T-031 it also affects the Screen's Panic Stop and Clear Panic, and the Screen reads a 401 as "wrong key, or a Server without T-031". The expiry uses `Date.now()`, so a wall clock that steps back (no RTC, an NTP fix; T-017) stretches it. Fix: clear the cache when `apikey` is written, and measure with `performance.now()`. Keep the cache itself: it was added for DB contention from frequent remote commands (April 2026 API review).
   - From T-031 reviews (2026-12-05)
 - **B310** · P3 · **AstrOs.Screen shows `Server error 409` for a refused run.** Its `/remotecontrol` client reads any non-2xx as a server fault (Screen T-011's `resultMessage`). A Screen task could read `error: "firmware_below_minimum"` and say which board needs a firmware update.
   - From T-040 reviews (2026-12-14)
@@ -85,7 +85,7 @@ A new finding goes in its area with the next B-id, and ids are never reused. Nex
   - From T-030's reviews (2026-12-07 and 2026-12-08)
 - **B087** · P3 · **At a fractional screen scale (125%, 150%)** the control's snap can put it, clamped to the lane's right edge, up to half a device pixel under the vertical scrollbar.
   - From T-030's reviews (2026-12-07 and 2026-12-08)
-- **B091** · P3 · **Loading a dense lane costs more since T-029.** Every `addEventBox` works out the whole lane's overlaps again (and redraws when a stripe changes), and the view's load loop adds one event at a time, so each add costs O(k log k) in the k boxes already there and a lane's load grows faster than its size. Measured once with real boxes in jsdom, points 0.5 s apart on one lane, no warm-up (the develop figures are noise-level): 200 points load in 30 ms (6.5 ms on develop), 500 in 73 ms (12 ms), 1,000 in 170 ms (3.7 ms). A one-off at load, and outside the layers spec's "no stall when zooming or dragging" (a drag move is 0.1–1.4 ms). T-030's ▲▼ groups are worked out only when the control reads them, so they add nothing to a load. If dense lanes matter: refresh each lane once after the load loop, and/or work out a stretch's ids only when `laneStretches` is read.
+- **B091** · P3 · **Loading a dense lane costs more since T-029.** Every `addEventBox` works out the whole lane's overlaps again (and redraws when a stripe changes), and the view's load loop adds one event at a time, so each add costs O(k log k) in the k boxes already there and a lane's load grows faster than its size. Measured once with real boxes in jsdom, points 0.5 s apart on one lane, no warm-up (the develop figures are noise-level): 200 points load in 30 ms (6.5 ms on develop), 500 in 73 ms (12 ms), 1,000 in 170 ms (3.7 ms). A one-off at load, and outside the timeline's rule of no visible stall when zooming or dragging on a busy lane (a drag move is 0.1–1.4 ms). T-030's ▲▼ groups are worked out only when the control reads them, so they add nothing to a load. If dense lanes matter: refresh each lane once after the load loop, and/or work out a stretch's ids only when `laneStretches` is read.
   - From T-029 pre-push review (2026-12-07)
 - **B092** · P3 · **A failed box replacement leaves the old box off its row.** `rebuildEventBox` takes the old box off the row before `addToRow` places the replacement (so the old box doesn't decide its place). If `addToRow` threw, the old box would stay tracked but invisible, and the replacement untracked. Nothing makes it throw today. Fix: on a throw, put the old box back at its index, destroy the replacement and rethrow.
   - From T-029 pre-push review (2026-12-07)
@@ -359,6 +359,8 @@ A new finding goes in its area with the next B-id, and ids are never reused. Nex
   - Not done in T-016: plain read-only still runs the serial worker and the WS handlers, and an unguarded write there would then throw at runtime. That needs its own audit of those handlers first.
 - **B305** · P3 · **The sentinel's `backupPath` is stored as the process saw it** (absolute in Docker; relative under a dev `DATABASE_PATH` such as `../.data`). A data dir reached by another path later (a changed `DATABASE_PATH`, a different `$HOME` over the same volume) reads as "its backup … is missing" and stops; the log then asks for a copy at a path the operator may not be able to reach (one outside the Docker mount, say). Moving the data dir back is the way out. A fallback to the same basename beside the database would avoid that. Checking `backupPath === <db>.backup-<lastApplied>` would also catch a hand-edited sentinel naming any file.
   - From T-016 reviews (2026-11-22): two pre-existing issues in `initializeDatabase`, then T-016's deferred items
+- **B378** · P3 · **The migrate catch reports MIGRATION_FAILED_RESTORE_FAILED when the restore worked and only the reopen after it threw.** A locked file reaches it since T-016 sets `synchronous` at open. Fix: tell a failed restore from a failed reopen, and report each as it is.
+  - From T-016 reviews; the open half of the prune-throw item T-020 closes
 
 ## Error handling and messages
 
@@ -374,6 +376,9 @@ A new finding goes in its area with the next B-id, and ids are never reused. Nex
   - From T-015 pre-commit and pre-push reviews (2026-12-01)
 - **B278** · P3 · **The Scripts page's failure toasts ignore the failure kind (T-011 pre-push review, 2026-11-21).** The view always shows "Error copying script. Check logs.": a 503 also gets the interceptor's read-only toast (two toasts), a 401 shows the red toast on the login page after the redirect, and a 423 never mentions the flash. Same for Delete, Run and Upload. Return the status from the store and let the view skip or replace its toast.
   - From T-007 (2026-10-27)
+- **B377** · P3 · **No compile-time tether between the server's flash error codes and Vue's `FLASH_ERROR_REASONS`.** Three server unions (`FlashOrchestratorErrorReason`, `TransferErrorCode`, `FirmwareUploadErrorCode`) feed one Vue union; a new server code passes `tsc` on the server and fails silently in the client (the operator sees the catch-all banner). `firmware.spec.ts` also lists the streamer reasons by hand.
+  - From T-056 pre-push review (2026-12-22)
+  - Option 1, narrow: a CI test that imports both sides and asserts every server reason has a Vue entry and a locale key. Option 2, broad: a shared package for the wire-shape types, imported by both projects (more cost: tsconfig paths, Vite alias). Try option 1 first.
 
 ## Security and auth
 
@@ -414,7 +419,7 @@ A new finding goes in its area with the next B-id, and ids are never reused. Nex
   - From 2026-08-06 bench log review (`.tmp/astros.2026-08-06.1.log` analysis)
 - **B205** · P3 · ESP drops `SCRIPT_RUN` silently when its 30-slot queue is full (`Queue is full`); the server never learns (pairs with the `SCRIPT_RUN` envelope item above)
   - From T-004 planning (2026-09-27, script duration units)
-- **B348** · P3 · Known-fragile catalog: `.docs/code-review/code-review.md` (P0–P3) — headline items also listed in CLAUDE.md "Known-fragile areas" (timer-callback leaks/stack pressure, `peers` vector mutex, `AnimationController` unlocked reads, `setKeyId` peer-index assumption, cross-core globals). Promote individually as tasks.
+- **B348** · P3 · Known-fragile catalog: the April 2026 code review (removed in be46124; `git show be46124^:.docs/code-review/code-review.md`) (P0–P3) — headline items also listed in CLAUDE.md "Known-fragile areas" (timer-callback leaks/stack pressure, `peers` vector mutex, `AnimationController` unlocked reads, `setKeyId` peer-index assumption, cross-core globals). Promote individually as tasks.
   - From AstrOs.ESP backlog
 - **B349** · P3 · Queue consumers that fail to `free()` embedded pointers (same review catalog) — sweepable as one task or per-consumer.
   - From AstrOs.ESP backlog
@@ -518,6 +523,8 @@ A new finding goes in its area with the next B-id, and ids are never reused. Nex
   - From T-007 (2026-10-27)
 - **B277** · P3 · **No test crosses the Vue → API boundary for the Scripts page (T-011 pre-push review, 2026-11-21).** CI's Playwright job runs the real API in test mode, but there is no scripts or playlists spec. A Copy e2e (seed a script, click Copy, expect the `(Copy)` row and the toast) would have caught T-011; the same spec could guard the list layout (no window scroll at 800×600 with ~40 rows; the thead stays put after scrolling), which today relies on QA cases 10–15 and on `AstrosLayout`'s 100vh column.
   - From T-007 (2026-10-27)
+- **B379** · P3 · **The generator's BACKLOG check matches only `- **B###**` at line start.** An item written any other way is invisible to it, and nothing flags duplicate B-ids or ids at or above Next id. Fail on zero matches, on duplicate items, and on ids at or above Next id.
+  - From the T-052 review and the release-tracking final review (2026-12-22)
 
 ## Code health: types and refactors
 
