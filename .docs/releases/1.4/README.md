@@ -6,6 +6,8 @@ Read this page for the whole release; open an initiative or epic folder to drill
 
 Most stories start as `planned` stubs: a title, why the work matters, and the full text of the backlog items they fold in. Each epic's seam session turns its stubs into `ready` stories, and may re-cut, merge or drop them. Release tracking is the restructure that built this tree.
 
+T-050 is ready but held for the full-touch-support seam session.
+
 <!-- overview:start -->
 **3 of 103 stories done** across 10 initiatives.
 

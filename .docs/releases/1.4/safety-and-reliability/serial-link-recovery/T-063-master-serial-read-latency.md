@@ -11,6 +11,8 @@ pr:
 
 The master's serial read hands a short command over only after a 1 s timeout. That second is most of Stop All's latency, and every run and deploy waits it too.
 
+Triaged P2; the T-053 review argued P1 (kill-switch latency / boot loop). Jeff decides at the seam session.
+
 ### B364
 
 - **B364** · P2 · **The master holds every server command for 1 s.**
@@ -21,7 +23,7 @@ The master's serial read hands a short command over only after a 1 s timeout. Th
   - Fix candidates: a short timeout (e.g. 20 ms), or the UART event queue / pattern detect on the command terminator. Keep the 8 KB command-buffer assembly, which already joins partial reads.
   - Re-measure QA `maestro-servo-release.md` case 7 after.
   - Found 2026-11-22 (T-009 bench).
-  - Cross-repo: measured 2026-09-07 — ~1.0 s (±30 ms) between an HTTP call and the master receiving it, for `scripts/run` and `panicStop` alike. The 2026-09 note blamed the server's serial pipeline. The 2026-11-22 bench found the master's own serial read holds each command 1 s (Backlog above), which covers all but ~0.1 s of it, so it is firmware. AstrOs.Server's `PLAN.md` Backlog holds the server-side serial findings from the 2026-08-06 bench log (e.g., server discards master-emitted POLL_NAK). Wire-format changes, if any come out of that, pin their contract in both repos first.
+  - Cross-repo: measured 2026-09-07 — ~1.0 s (±30 ms) between an HTTP call and the master receiving it, for `scripts/run` and `panicStop` alike. The 2026-09 note blamed the server's serial pipeline. The 2026-11-22 bench found the master's own serial read holds each command 1 s (Backlog above), which covers all but ~0.1 s of it, so it is firmware. AstrOs.Server's `.docs/BACKLOG.md` ("Serial link and controller commands") holds the server-side serial findings from the 2026-08-06 bench log (B151, for one). Wire-format changes, if any come out of that, pin their contract in both repos first.
 
 ## Contract (pinned — do not change)
 

@@ -18,10 +18,10 @@ pr:
   - It logs only a failed delete.
 - **Problem 1, the clock.** A droid without a battery-backed clock that upgrades before reaching the network can have a clock that is behind. The backup it just took then has the oldest mtime, and the prune deletes it at once, so that upgrade has no rollback copy. A clock that ran ahead (a backup stamped 2099) instead pins one slot forever.
   - This predates T-017. T-017 lets clock-skewed droids reach the prune, where before they stopped read-only.
-- **Problem 2, sidecars** (PLAN.md Backlog, T-016 PR review). The prefix also matches a backup's `-wal`, `-shm` and `-journal`.
+- **Problem 2, sidecars** (backlog, T-016 PR review). The prefix also matches a backup's `-wal`, `-shm` and `-journal`.
   - Sidecars count as backups and push out real ones sooner.
   - Pruning a backup leaves its sidecars behind.
-- **Problem 3, a throw** (PLAN.md Backlog, T-016 reviews). A throw from the prune (`readdir`, `stat`) lands in the migrate `catch`. It restores the backup over a migration that worked, and enters `MIGRATION_FAILED_RESTORED`.
+- **Problem 3, a throw** (backlog, T-016 reviews). A throw from the prune (`readdir`, `stat`) lands in the migrate `catch`. It restores the backup over a migration that worked, and enters `MIGRATION_FAILED_RESTORED`.
 - **Problem 4:** deletions are silent.
 - **The clock-free order already exists.** `createBackup` names each file `<db>.backup-<last applied migration>`, so the name says which migration state the file holds. Backups taken by later upgrades hold later migrations.
 
@@ -40,7 +40,7 @@ pr:
 
 - **`dal/backup.ts` `pruneOldBackups`:** per the Contract. Reuse `compareMigrationNames` and its patterns; don't add a second copy of the naming rules.
 - **Tests** (`backup.test.ts` § pruneOldBackups). Set mtimes with `fs.utimesSync`, against the name order, so a test can tell the two orders apart.
-- **PLAN.md Backlog:** strike the sidecar item and the prune half of the "throw from `pruneOldBackups`" item, pointing to T-020. That item's second half (the reopen after a working restore reporting `MIGRATION_FAILED_RESTORE_FAILED`) stays.
+- **Backlog:** nothing to strike: T-053 closed the sidecar and prune-throw items as T-020's; the reopen half is B378.
 - **QA plan `.docs/qa/system-readonly-mode.md`:** a case that stages backups with reversed mtimes, a sidecar and a `backup-manual`, then upgrades.
 
 ## Acceptance criteria
@@ -56,7 +56,7 @@ pr:
 - [ ] Each deleted file gets an `info` line, and a failed delete gets a `warn`, with the prune carrying on (Linux: a 0555 directory, or an injected `unlinkSync` failure).
 - [ ] A listing failure is logged and doesn't throw. Through `initializeDatabase`, a successful migration whose prune fails still comes up writable, with no restore.
   - Mutation: rethrow and see it enter `MIGRATION_FAILED_RESTORED`.
-- [ ] The QA case is added, and the Backlog items are struck.
+- [ ] The QA case is added.
 
 ## Out of scope
 

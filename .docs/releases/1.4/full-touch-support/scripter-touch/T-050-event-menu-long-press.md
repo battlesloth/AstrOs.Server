@@ -12,7 +12,7 @@ pr:
 ## Context
 
 - Held for the touch seam session (Jeff, 2026-12-19).
-- **On hold** (Jeff, 2026-12-19): waits for 1.4.0's full touch review (`PLAN.md` § 1.4.0, "Full touch support"). Read it again there before starting: the other gestures may change the Contract.
+- **On hold** (Jeff, 2026-12-19): waits for 1.4.0's full touch review (the full-touch-support README). Read it again there before starting: the other gestures may change the Contract.
 - Jeff, 2026-12-19: the menu that copies an event (T-049) opens with a right-click on a mouse and a long press on touch. This task adds the long press. It needs T-049.
 - It is separate from T-049 so the mouse version can merge without waiting for a walk on a touchscreen.
 - What a finger does on the timeline today, read from the code and not tried on a touchscreen:
@@ -20,7 +20,7 @@ pr:
   - Chrome on Android and Windows also sends `contextmenu` on a long press. Safari on iOS doesn't.
   - When the browser takes a touch away it sends a DOM `pointercancel`. Pixi doesn't listen for that where pointer events are supported, and nothing else does, so a drag can outlive the finger (Backlog, "A drag can outlive its button").
 - `composables/useHoldGesture.ts` is a tested hold timer, used by the mobile remote's Stop All.
-- Full touch support is a target for 1.4 (`PLAN.md` § 1.4.0). This task is only the long press.
+- Full touch support is a target for 1.4 (the full-touch-support README). This task is only the long press.
 
 ## Contract (pinned — do not change)
 
