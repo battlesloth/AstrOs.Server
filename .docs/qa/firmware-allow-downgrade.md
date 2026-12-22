@@ -1,6 +1,6 @@
 # Firmware downgrade opt-in QA
 
-Tests for the "Allow downgrades" feature: a contextual toggle in the controllers panel that lets an operator deliberately flash older firmware on a controller, with an explicit ack in the confirm modal. The toggle is per-session (resets on page reload). See `.docs/plans/20260515-2253-firmware-allow-downgrade.md` for context.
+Tests for the "Allow downgrades" feature: a contextual toggle in the controllers panel that lets an operator deliberately flash older firmware on a controller, with an explicit ack in the confirm modal. The toggle is per-session (resets on page reload).
 
 ## Preconditions
 

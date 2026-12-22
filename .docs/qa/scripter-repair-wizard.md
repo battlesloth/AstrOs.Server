@@ -2,8 +2,7 @@
 
 Opening a script whose channels are disabled, missing (module deleted) or
 switched servo↔digital shows a wizard that reassigns or removes each broken
-channel (spec `.docs/specs/20261202-1059-scripter-repair-wizard-design.md`;
-PLAN.md § Scripter repair wizard, T-033–T-038). T-033 saves a label on each
+channel (T-033–T-038). T-033 saves a label on each
 script channel, its channel's name, location and module name, so the wizard can
 still name a channel after its module is deleted (case 1). T-034 sends each
 script channel's state with the script, and the scripter's load returns a
