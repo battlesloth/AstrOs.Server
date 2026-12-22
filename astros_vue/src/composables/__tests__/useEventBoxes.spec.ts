@@ -773,8 +773,7 @@ describe('useEventBoxes', () => {
 
         // [590, 591] is drawn 56 px wide, to 612.4 s, past the end of the
         // timeline: the end goes to 600 s, even dragged left, until the
-        // pointer is more than 31 px left of the press (clampSpanEdge; the
-        // layers spec, § 1).
+        // pointer is more than 31 px left of the press (clampSpanEdge).
         it('near 600 s, takes the end to 600 from a drawn end past it, even dragged left', () => {
           add(span('s', 590, 591));
           bar('s').dragModeAt.mockReturnValue('end');

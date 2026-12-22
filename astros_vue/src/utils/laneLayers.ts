@@ -1,6 +1,6 @@
 // Where boxes on one lane of the timeline overlap at the current zoom, and the
-// order they go in by default (the timeline event layers spec, § 2 and § 3;
-// T-029), and the ▲▼ control's groups and arithmetic (§ 4; T-030, below).
+// order they go in by default (T-029), and the ▲▼ control's groups and
+// arithmetic (T-030, below).
 // Pure: useEventBoxes gives it the lane's boxes and draws the result, and
 // useLayerControl places the control and picks the box to raise.
 
@@ -125,7 +125,7 @@ export function compareDefaultLayer(
   return a.time < b.time ? -1 : a.time > b.time ? 1 : 0;
 }
 
-// The ▲▼ control on a group (the timeline event layers spec, § 4; T-030).
+// The ▲▼ control on a group (T-030).
 // A group's ids are its boxes in time order; a lane's layer order is its
 // ids bottom to top (laneLayerOrder), which may hold boxes outside the
 // group.

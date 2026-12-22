@@ -7,9 +7,8 @@ import {
   type OverlapGroup,
 } from '@/utils/laneLayers';
 
-// The ▲▼ control over an overlap (the timeline event layers spec, § 4;
-// T-030): which group it shows, from the pointer, and what ▲ and ▼ bring to
-// the top. A group is a stripe and every box in any of its stretches (Jeff,
+// The ▲▼ control over an overlap (T-030): which group it shows, from the
+// pointer, and what ▲ and ▼ bring to the top. A group is a stripe and every box in any of its stretches (Jeff,
 // 2026-12-08), so the control covers the whole stripe under the pointer. No
 // Pixi here: the view draws the control and says where the pointer is.
 
@@ -64,7 +63,7 @@ export function useLayerControl(deps: {
 
   // The lane under the control: the control is wider than a narrow stripe,
   // so the way from the stripe up to ▲ or ▼ crosses lane where no boxes
-  // overlap (the spec leaves this grace to the builder).
+  // overlap (a grace period that keeps the control from flickering).
   function underControl(channelId: string, x: number): boolean {
     return shown?.channelId === channelId && x >= shown.left && x < shown.left + deps.view.width;
   }

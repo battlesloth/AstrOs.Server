@@ -38,9 +38,8 @@ const DRAG_THRESHOLD_PX = 2;
 // timeline pan's hasDragged does.
 const DRAG_FLAG_CLEAR_MS = 50;
 
-// The amber stripe along a lane's top wherever its boxes overlap (the
-// timeline event layers spec, § 2; T-029): the 5 px above the boxes, which
-// start at y 5.
+// The amber stripe along a lane's top wherever its boxes overlap (T-029):
+// the 5 px above the boxes, which start at y 5.
 const STRIPES_LABEL = 'overlap-stripes';
 const STRIPE_HEIGHT = 5;
 const STRIPE_COLOR = 0xf59e0b;

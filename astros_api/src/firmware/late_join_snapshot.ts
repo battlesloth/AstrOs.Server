@@ -15,7 +15,7 @@ export type LateJoinSnapshot = { kind: 'none' } | { kind: 'flashJobStarted'; dat
  *   lock (the up-to-15s reboot-wait window) → no snapshot. Emitting
  *   `flashJobStarted` for a terminal job would mislead the client into
  *   thinking a new flash is starting; the imminent `lockStateChanged`
- *   event tells them the system is settling. Pinned by case 6 ("WS late-join
+ *   event tells them the system is settling. See case 6 ("WS late-join
  *   mid-flash") in `.docs/qa/firmware-ota-flash.md`.
  */
 export function decideLateJoinSnapshot(currentJob: FlashJobState | null): LateJoinSnapshot {

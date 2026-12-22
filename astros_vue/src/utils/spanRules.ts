@@ -455,7 +455,7 @@ function isWhole(value: unknown): value is number {
 }
 
 /**
- * Every rule of the spec's § Validation that `fields` breaks, in the
+ * Every rule of the span fields (the SpanFieldError codes) that `fields` breaks, in the
  * SpanFieldError order, each at most once. A field that isn't a finite
  * number breaks its own rule. A code that only follows from another is left
  * out: the length (against both gaps) and the overlap are judged only when
