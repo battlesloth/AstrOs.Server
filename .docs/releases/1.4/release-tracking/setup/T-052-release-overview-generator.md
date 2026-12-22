@@ -94,6 +94,16 @@ pr:
   - A `T-*.md` file isn't exactly at `<release>/<initiative>/<epic>/`.
   - A README is missing its markers.
 
+### Contract amendments (2026-12-22, pre-push review)
+
+1. Front matter that would be dropped silently is a problem on its story or README: a non-blank line that isn't `key: value` (such as a YAML list item), a repeated key, and a value starting with `#` followed by a non-space (such as `pr: #12`).
+2. An unreadable `T-*.md` file or README, a README that is a folder, and a broken symlink are validation errors (`cannot read … (<code>)`), never a crash.
+3. The walk covers all of `.docs/releases/`, dot-folders and README-less folders included: a `T-*.md` there is misplaced. Symlinks are not followed, and a symlink named like a story or inside an epic is reported. A name like `t-058-x.md`, `T058-x.md` or `T-054-x.markdown` is reported. Other non-story files are ignored.
+4. `run` writes nothing when validation fails. It still returns `changed` and the errors, and the CLI exits 1.
+5. A missing `.docs/releases/` folder is an error.
+6. `pr` is exactly `server#N`, `esp#N` or `server#N, esp#N`.
+7. The CLI compares `import.meta.url` with the real path of `process.argv[1]`, so a symlinked script path still runs. A malformed `backlog: [B1` gives one error. `[` and `]` in epic and initiative titles are escaped as link text.
+
 ## Task
 
 1. **Write the tests first** in `.docs/tools/release-overview.test.mjs`, using `node:test` and `node:assert/strict`. A helper `makeTree(files: Record<string, string>): string` writes a fixture repo under `fs.mkdtempSync(os.tmpdir())` and returns its root.
@@ -115,9 +125,9 @@ pr:
    | `check reports stale READMEs and writes nothing` | `changed` lists the README, and its file bytes are unchanged |
    | `cli exits 1 on a stale tree and 0 after a run` | `spawnSync(process.execPath, [script, '--check', '--root', root])` gives status 1, then 0 after a run without `--check` |
 
-2. **Run** `node --test .docs/tools/` and confirm every test fails, because the module doesn't exist yet.
+2. **Run** `node --test .docs/tools/release-overview.test.mjs` and confirm every test fails, because the module doesn't exist yet.
 3. **Implement** `.docs/tools/release-overview.mjs` to the Contract. Guard the CLI with `if (import.meta.url === pathToFileURL(process.argv[1]).href)`.
-4. **Run** `node --test .docs/tools/` again: all pass.
+4. **Run** `node --test .docs/tools/release-overview.test.mjs` again: all pass.
 5. **Run** `node .docs/tools/release-overview.mjs` on the real tree. It fills the six bootstrap READMEs' blocks, and `--check` then exits 0.
 6. **Add `.github/workflows/plan.yml`:**
    - `name: Plan`;
@@ -125,7 +135,7 @@ pr:
    - one job, `overview`, on `ubuntu-latest`:
      - `actions/checkout@v4`;
      - `actions/setup-node@v4` with `node-version: 22`;
-     - `node --test .docs/tools/`;
+     - `node --test .docs/tools/release-overview.test.mjs`;
      - `node .docs/tools/release-overview.mjs --check`.
 7. **Add the front matter block** from design §2 to the top of `.docs/templates/task.md`, with the status comments. Add one comment line: a stub (`planned`) has a title, Context and its backlog items' text; `ready` needs every section above the Implementation checklist.
 8. **Pre-commit** per CLAUDE.md. No sub-project's prettier or lint covers `.docs/tools/`, so run `node --check` on both `.mjs` files. Then run `superpowers:requesting-code-review` on the diff and commit.
@@ -133,7 +143,7 @@ pr:
 
 ## Acceptance criteria
 
-- [ ] `node --test .docs/tools/` passes, with every test in the Task table present.
+- [ ] `node --test .docs/tools/release-overview.test.mjs` passes, with every test in the Task table present.
 - [ ] `node .docs/tools/release-overview.mjs --check` exits 0 on `develop` with this branch merged.
 - [ ] Mutation check: changing T-053's `status:` without regenerating makes `--check` exit 1 and name `.docs/releases/1.4/release-tracking/setup/README.md` and `.docs/releases/1.4/README.md`.
 - [ ] The `Plan` workflow runs and passes on the PR.
@@ -147,7 +157,7 @@ pr:
 
 ## Verification
 
-- `node --test .docs/tools/` is green.
+- `node --test .docs/tools/release-overview.test.mjs` is green.
 - `node .docs/tools/release-overview.mjs --check; echo $?` prints `0`.
 - The mutation in the acceptance criteria prints `out of date:` lines and `1`.
 - `gh pr checks` shows `Plan / overview` passing.
