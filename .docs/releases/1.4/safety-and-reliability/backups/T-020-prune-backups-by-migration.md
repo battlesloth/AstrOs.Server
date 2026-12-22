@@ -61,8 +61,8 @@ pr:
 ## Out of scope
 
 - How many backups to keep (`keep = 5`), and backups from before this task's naming (all already use `createBackup`'s names).
-- The T-017 Backlog items about refusals (a refusal still backs up and restores; the banner text).
-- The reopen half of the "throw from `pruneOldBackups`" Backlog item.
+- The T-017 backlog items about refusals (B289: a refusal still backs up and restores; B290: the banner text).
+- The reopen half of the "throw from `pruneOldBackups`" item (B378).
 
 ## Verification
 

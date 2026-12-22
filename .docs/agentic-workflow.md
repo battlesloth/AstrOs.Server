@@ -97,7 +97,7 @@ pr:                      # e.g. "server#190" or "esp#77"; "server#190, esp#77" f
 
 - **planned** is a stub: a title, a Context paragraph, and the full text of each backlog item it folds in. The other sections stay empty.
 - **ready** means Context, Contract, Task, Acceptance criteria, Out of scope and Verification are written and committed. A story becomes ready at its epic's seam session (§4).
-- **in-progress** is set when work on the story begins (its branch is cut). A doc-only story is `in-progress` from its first commit.
+- **in-progress** is set when work on the story begins (its branch is cut). A doc-only story is `in-progress` from its first work commit after the ready text.
 - **in-review** is set when the PR opens, together with `pr:`. A story with two PRs lists `server#N` first in `pr:`, whatever order they opened in; it is `in-review` from the first PR, and `done` when both have merged.
 - **done** means merged, Verification green, and the owning QA plan updated. It is set after Jeff merges the PR, by the first session that sees the merge. A doc-only story with no PR is done when its Verification is green.
 - **dropped** is for a stub a seam session didn't keep (dropped or merged into another story). The file stays until the release ends, with a line saying why. In the same commit its `backlog:` becomes `[]`, and its why-line names where each item went (`T-NNN`, or back to `.docs/BACKLOG.md`).

@@ -401,7 +401,7 @@ A new finding goes in its area with the next B-id, and ids are never reused. Nex
   - `login` is `async` for no reason, which turns a sync throw Express would catch into an unhandled rejection, and it calls `passport.authenticate(...)(req, res)` without `next`.
   - `AuthView.vue` maps every failure (500, 502, network) to "Invalid email or password". In `STARTUP_OPEN_FAILED` read-only mode a correct password gets that message forever. Map only 401 to it, and give others a server-error message.
   - `User.generateJwt` (and `reauth`) sign with `process.env.JWT_KEY as string`, while the JWT check verifies with `configOverrides.jwtKey ?? process.env.JWT_KEY`. Pass the resolved key in.
-- **B112** · P3 · **The API key now also allows `panicClear`, which can undo an operator's stop.** It's 10 characters from `Math.random` (M-4 in `.docs/code_review/20260409-astros-vue-review.md`), compared with `!==` rather than in constant time. Neither matters much on a LAN, but a stronger generator (`crypto.getRandomValues`, 32+ characters) is cheap. AstrOs.Screen also logs the key in plain text at INFO (its `astros_http_client.cpp`): a note for that repo.
+- **B112** · P3 · **The API key now also allows `panicClear`, which can undo an operator's stop.** It's 10 characters from `Math.random` (April 2026 Vue review, M-4), compared with `!==` rather than in constant time. Neither matters much on a LAN, but a stronger generator (`crypto.getRandomValues`, 32+ characters) is cheap. AstrOs.Screen also logs the key in plain text at INFO (its `astros_http_client.cpp`): a note for that repo.
   - From T-031 reviews (2026-12-05)
 
 ## Deployment and container
