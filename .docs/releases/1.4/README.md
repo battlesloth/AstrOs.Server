@@ -7,7 +7,7 @@ Read this page for the whole release; open an initiative or epic folder to drill
 Most stories start as `planned` stubs: a title, why the work matters, and the full text of the backlog items they fold in. Each epic's seam session turns its stubs into `ready` stories, and may re-cut, merge or drop them. Release tracking is the restructure that built this tree.
 
 <!-- overview:start -->
-**2 of 103 stories done** across 10 initiatives.
+**3 of 103 stories done** across 10 initiatives.
 
 ### Initiatives
 
@@ -47,8 +47,8 @@ Most stories start as `planned` stubs: a title, why the work matters, and the fu
   - [One rule, one home](delete-dead-code/dry-consolidation/README.md): 0 of 8 done
 - [AstrOs.ESP main.cpp decomposition](esp-main-decomposition/README.md): 0 of 7 done
   - [Extract the domains from main.cpp](esp-main-decomposition/extract-domains/README.md): 0 of 7 done
-- [Release tracking](release-tracking/README.md): 2 of 6 done
-  - [Set up the release tracking tree](release-tracking/setup/README.md): 2 of 6 done
+- [Release tracking](release-tracking/README.md): 3 of 6 done
+  - [Set up the release tracking tree](release-tracking/setup/README.md): 3 of 6 done
 
 ### In progress
 
@@ -64,7 +64,6 @@ _None._
 - [T-050](full-touch-support/scripter-touch/T-050-event-menu-long-press.md) Open the timeline event menu with a long press on touch (server)
 - [T-018](named-constructor-fields/control-module-models/T-018-named-constructor-fields.md) Give the control-module model classes named constructor fields (server)
 - [T-019](delete-dead-code/known-dead-code/T-019-delete-timeline-rendering.md) Delete the unused timeline-rendering module (server)
-- [T-055](release-tracking/setup/T-055-switch-the-workflow-docs.md) Switch PLAN.md, agentic-workflow.md and CLAUDE.md to the release tree (server)
 - [T-056](release-tracking/setup/T-056-remove-old-plan-files.md) Remove the old plan, task and spec files and every link to them (server)
 - [T-057](release-tracking/setup/T-057-esp-repo-switch.md) Point AstrOs.ESP at the shared release tree and remove its old plan files (esp)
 <!-- overview:end -->

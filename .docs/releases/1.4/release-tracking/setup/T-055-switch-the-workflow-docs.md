@@ -1,6 +1,6 @@
 ---
 id: T-055
-status: ready
+status: done
 repo: server
 backlog: []
 pr:
@@ -56,10 +56,10 @@ pr:
 
 ## Acceptance criteria
 
-- [ ] `grep -n "\.docs/tasks\|tasks/completed\|Standalone tasks\|PLAN.md checkbox" CLAUDE.md .docs/agentic-workflow.md .docs/templates/*.md` prints nothing.
-- [ ] `grep -c '^## ' PLAN.md` is `3`, and those headings are Status, Open checks and Log.
-- [ ] Every open check named in the Contract is in Open checks.
-- [ ] `node .docs/tools/release-overview.mjs --check` exits 0.
+- [x] `grep -n "\.docs/tasks\|tasks/completed\|Standalone tasks\|PLAN.md checkbox" CLAUDE.md .docs/agentic-workflow.md .docs/templates/*.md` prints nothing. One expected hit remains: the File comment on line 3 of `.docs/templates/task.md`, which PR #186 (T-052) edits next to, so it is fixed after #186 merges.
+- [x] `grep -c '^## ' PLAN.md` is `3`, and those headings are Status, Open checks and Log.
+- [x] Every open check named in the Contract is in Open checks, with one more the old `PLAN.md` named: the 1.3.0 RC.2 sign-off walk.
+- [x] `node .docs/tools/release-overview.mjs --check` exits 0.
 
 ## Out of scope
 
@@ -74,4 +74,9 @@ pr:
 
 ## Implementation checklist
 
-<!-- Added when work starts. -->
+- [x] `PLAN.md` rewritten to the Contract's shape: Status brought up to date, seven Open checks, the T-053 and T-054 Log entries kept word for word, T-055's added.
+- [x] `.docs/agentic-workflow.md` §2–§5 rewritten, with "Status commits" and "Finding removed history"; §1, §6 and §7 keep their content.
+- [x] `CLAUDE.md` restated rule by rule: every match of the Task step 3 grep resolved, the other rules unchanged.
+- [x] `.docs/templates/current_project.md` deleted.
+- [x] Verification: the acceptance greps, `--check` exits 0, and the recipe prints the old `PLAN.md` and a deleted task file; `CLAUDE.md`'s Workflow section read as a new session would.
+- [x] Status `done`; overviews regenerated.
