@@ -1,3 +1,10 @@
+---
+id: T-018
+status: ready
+repo: server
+backlog: []
+pr:
+---
 # T-018: Give the control-module model classes named constructor fields
 
 <!-- File: .docs/tasks/T-018-named-constructor-fields.md. Branch: feature/T-018-named-constructor-fields. PR title: "T-018: Give the control-module model classes named constructor fields". -->

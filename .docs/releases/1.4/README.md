@@ -7,7 +7,7 @@ Read this page for the whole release; open an initiative or epic folder to drill
 Most stories start as `planned` stubs: a title, why the work matters, and the full text of the backlog items they fold in. Each epic's seam session turns its stubs into `ready` stories, and may re-cut, merge or drop them. Release tracking is the restructure that built this tree.
 
 <!-- overview:start -->
-**1 of 69 stories done** across 6 initiatives.
+**1 of 79 stories done** across 8 initiatives.
 
 ### Initiatives
 
@@ -32,6 +32,14 @@ Most stories start as `planned` stubs: a title, why the work matters, and the fu
 - [Full touch support](full-touch-support/README.md): 0 of 10 done
   - [Touch in the scripter](full-touch-support/scripter-touch/README.md): 0 of 6 done
   - [Pages on touch screens](full-touch-support/pages-on-touch-screens/README.md): 0 of 4 done
+- [Full accessibility pass](accessibility-pass/README.md): 0 of 7 done
+  - [App shell](accessibility-pass/app-shell/README.md): 0 of 2 done
+  - [Keyboard](accessibility-pass/keyboard/README.md): 0 of 2 done
+  - [Dialogs and notices](accessibility-pass/dialogs-and-notices/README.md): 0 of 2 done
+  - [Contrast](accessibility-pass/contrast/README.md): 0 of 1 done
+- [Named constructor fields](named-constructor-fields/README.md): 0 of 3 done
+  - [Control-module models](named-constructor-fields/control-module-models/README.md): 0 of 2 done
+  - [Vue helpers](named-constructor-fields/vue-helpers/README.md): 0 of 1 done
 - [Release tracking](release-tracking/README.md): 1 of 6 done
   - [Set up the release tracking tree](release-tracking/setup/README.md): 1 of 6 done
 
@@ -47,6 +55,7 @@ _None._
 
 - [T-020](safety-and-reliability/backups/T-020-prune-backups-by-migration.md) Prune backups by the migration they hold, not by file time (server)
 - [T-050](full-touch-support/scripter-touch/T-050-event-menu-long-press.md) Open the timeline event menu with a long press on touch (server)
+- [T-018](named-constructor-fields/control-module-models/T-018-named-constructor-fields.md) Give the control-module model classes named constructor fields (server)
 - [T-054](release-tracking/setup/T-054-seed-the-1-4-tree.md) Seed the 1.4 tree with its initiatives, epics and stub stories (server)
 - [T-055](release-tracking/setup/T-055-switch-the-workflow-docs.md) Switch PLAN.md, agentic-workflow.md and CLAUDE.md to the release tree (server)
 - [T-056](release-tracking/setup/T-056-remove-old-plan-files.md) Remove the old plan, task and spec files and every link to them (server)

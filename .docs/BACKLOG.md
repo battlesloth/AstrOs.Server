@@ -471,36 +471,6 @@ A new finding goes in its area with the next B-id, and ids are never reused. Nex
 - **B376** · P3 · **CLAUDE.md's test-filter example collects nothing** (T-013, 2026-12-06): `pio test -e test --filter "*servo*"` matches test folders, and the only one is `test_native`, so it runs 0 tests and passes. The working form is `pio test -e test -a "--gtest_filter=*Servo*"`. Doc-only, so it can go straight to develop.
   - From AstrOs.ESP backlog
 
-## Accessibility (the a11y pass)
-
-- **B013** · P2 · **Keyboard reorder on the remote's page list loses focus after ArrowUp** (regression issue 19; Jeff, 2026-12-14: every accessibility issue waits for the a11y pass, not 1.3.0). A move up re-inserts the grabbed `<li>`, so focus drops to `<body>`, the grab ring sticks and Unsaved shows. ArrowDown is fine. Fix: in `AstrosRemotePageList.vue` `onHandleMove` (and the Escape undo), `nextTick` → refocus the grabbed page's handle by id. A spec can pin it, because jsdom also drops focus on a detached node. Since 2026-05-31.
-  - From 1.3.0-RC.1 release regression (2026-12-14)
-- **B030** · P2 · **Keyboard and landmark gaps found by the regression** (regression issue 11; same decision, for the a11y pass):
-  - From 1.3.0-RC.1 release regression (2026-12-14)
-  - The Modules page's Body/Core/Dome headers (`role="button"`) aren't focusable or keyboard-operable.
-  - Modals have duplicate "Cancel" buttons and unnamed "×" close buttons.
-  - The app has no `<main>` landmark and no skip link (CLAUDE.md's a11y rules ask for both).
-  - The home page has no `<h1>`.
-- **B035** · P2 · **No page change moves focus** (PR #173's review; for the a11y pass). After Mobile view, Desktop view, a drawer link or Logout, focus stays on `<body>` where the clicked button was. Move it to the new page's `<h1>` or `<main>` on each route change, with the `<main>` landmark and skip link above. With the same pass: with enlarged text the mobile remote's grid and Stop All may not fit a short phone (unmeasured), since nothing on `/mobile` scrolls.
-  - From T-045's pre-push review (2026-12-16)
-- **B150** · P2 · **The toast container has no `aria-live`**, so screen readers don't announce toasts. Pre-existing; for the a11y pass.
-  - From T-015 pre-commit and pre-push reviews (2026-12-01)
-  - Also logged as B156
-  - B156 names the component, `AstrosToastContainer`, and the Sync warnings among the toasts it doesn't announce.
-- **B006** · P3 · **Scripts page: a partly visible focused button keeps its focus ring under the scrollbar** (regression issue 41; Jeff, 2026-12-16: Backlog; for the a11y pass). At 800×700 with real scrollbars, Tab to the first row's Copy (x 753–791 while the list's visible area ends at 785): the list doesn't scroll sideways for a partly visible button, so the ring's right edge sits under the vertical scrollbar. From the next Tab on the list scrolls. `scripts-page.md` case 14 exercises only the pinned header, so it still passes.
-  - From 1.3.0-RC.2 release regression (2026-12-16)
-- **B039** · P3 · **The servo test modal's other reasons are clipped or faint** (pre-existing; for the a11y pass).
-  - From T-041's per-commit review (2026-12-15)
-  - `AstrosWriteButton`'s tooltips sit on Enable in the 300 px modal and clip as T-041's did: the read-only one was rendered with "This a" cut off, and the flash-lock one is in the same spot. Read-only has no visible notice in the modal (its comment says the tooltip is the only place), so that reason is lost.
-  - The flash-lock notice (`lock-active-notice`) is `text-warning` on white, about 1.4:1 in the winter theme. T-041's firmware notice uses `alert alert-warning` instead (13.5:1).
-  - The flash-lock notice is a `role="status"` region inserted with its text by `v-if`, which many screen readers don't announce. T-041's firmware notice keeps its region always present and only the text conditional; the lock notice should do the same.
-- **B068** · P3 · **The repair wizard's focus and wording, beyond its Contract** (for the a11y pass). The step counter ("2 of 4") isn't part of what a screen reader reads when focus lands on the step heading. Closing the refused-Apply alert doesn't put focus back in the wizard, and the timeline gets no focus when the wizard closes; the alert takes no focus either (the item "The alert modal isn't announced" below). The heading's ` · ` separator and the times' one-decimal seconds are formatted in code, not `enUS.json`, and the heading's and each target's location show as stored (`body`).
-  - From T-036's per-commit review (2026-12-13)
-- **B143** · P3 · **The alert modal isn't announced** (it has `role="alertdialog"`, `aria-modal` and `aria-labelledby` since T-036, but takes no focus), and every release field has the same accessible name across 24 channels × N modules. For the a11y pass.
-  - From T-015 pre-commit and pre-push reviews (2026-12-01)
-- **B341** · P3 · **The STAGES board's skipped rows have low contrast** (a11y pass): `#93a3b3` on white, about 2.6:1. Also, a row without a percent reads the same to a screen reader whether pending or done (the ✓ is `aria-hidden`).
-  - From T-046 review (2026-12-18)
-
 ## Layout, copy and i18n
 
 - **B008** · P3 · **Playlists table: the Actions cell's row border sits 4 px high** (regression issue 43; Jeff, 2026-12-16: Backlog). The cell is `display:flex`, so its border doesn't line up with the other cells'. Pre-existing.
@@ -522,8 +492,6 @@ A new finding goes in its area with the next B-id, and ids are never reused. Nex
 - **B265** · P3 · **`AstrosScriptRow` leftovers (T-011 review, 2026-11-21).** `getUploadStatus` hard-codes English ("Not uploaded", "Uploading...", "No date"), against the i18n rule. In `AstrosScriptRow.stories.ts`, the `Interactive` story's custom render binds `@editScript`, `@copyScript` and so on, while the component emits `edit`, `copy` and so on, so its handlers never fire (the other stories use the matching meta args).
   - From T-007 (2026-10-27)
 - **B270** · P3 · **Write-button tooltips widen pages in read-only and flash mode (T-011 layout review, 2026-11-21).** A disabled `AstrosWriteButton` gets a DaisyUI tooltip whose hidden `::before` (up to 320 px wide) is still laid out, so a button near a page's right edge makes the document wider than the window and the page scrolls sideways. The Scripts and Playlists title bars now contain it (`overflow-x-clip`); the other 16 uses (11 more in views, 5 in components) do not; only buttons near a right edge matter. Real fix: a placement prop on `AstrosWriteButton` (its `inheritAttrs: false` sends `class` to the inner button) so edge buttons open their tooltip inward.
-  - From T-007 (2026-10-27)
-- **B271** · P3 · **Scripts and Playlists list scroll trade-offs (T-011 layout review, 2026-11-21).** Since the list scrolls in its own area: (1) PageDown or Space on a freshly loaded page does nothing until focus is inside the list (the window scrolled before). Option: make the scroll area a focusable region (`tabindex="0"`, `role="region"`, an i18n `aria-label`). (2) Going Back from the scripter or playlist editor resets the list to the top (native scroll restoration covered the window, not an inner scroller). Option: save `scrollTop` in `onBeforeRouteLeave` and restore it after the list loads.
   - From T-007 (2026-10-27)
 
 ## Tests, CI, tooling and docs
@@ -594,14 +562,10 @@ A new finding goes in its area with the next B-id, and ids are never reused. Nex
   - From T-022 reviews and QA walk (2026-12-03 to 04)
 - **B120** · P3 · **Build `PixiSpanEvent`'s children once (T-023 type review; T-024 and T-028 left it).** Make the extension, background, divider, start and end handles, true-end line, icons container, summary text and band `readonly` fields created in the constructor, so `rebuild()` only redraws and the seven `!` fields go. With it, hold the laid-out geometry as one `SpanBarGeometry` field rather than two loose widths, pass it to `layout()` and `drawBand()`, and have the constructor go through `updatePosition`'s place-and-lay-out path. That keeps stable references for the handles (`layout()` places the end handle). The whole bar follows the lane's channel type (Jeff, 2026-12-05; T-024's Task), which can't change while the bar is up, so `rebuild()` needn't reload the icons, and `contentGeneration` can go.
   - From T-022 reviews and QA walk (2026-12-03 to 04)
-- **B128** · P3 · **Smaller T-023 review notes.** `rebuildEventBox`'s "not on a row" path leaves a detached box in the map (pass the row in from `channelRowContainers`, as `doAddEvent` does). `useEventBoxes` takes six positional parameters, two of them adjacent numbers (an options object). A position range entirely outside 0–100 % clamps to a zero-height band line. `limitLines` isn't span-specific and could move to a text-utility module, so `helpers.ts` doesn't import a span module.
-  - From T-022 reviews and QA walk (2026-12-03 to 04)
 - **B135** · P3 · **The servo dialog's `maxTime` prop limits Single only;** Random uses 600. No caller passes it, so drop it or feed it to both.
   - From T-022 reviews and QA walk (2026-12-03 to 04)
 - **B136** · P3 · **A missing payload is `null` at runtime but typed `undefined`** in both projects, and `JSON.parse(JSON.stringify(undefined))` in the dialogs' setup would throw on the typed case. Pre-existing.
   - From T-022 reviews and QA walk (2026-12-03 to 04)
-- **B144** · P3 · **`UartModule.subModule` is `unknown`**, so every `subModule as MaestroModule` is unchecked. A union keyed on `moduleSubType` would remove the casts.
-  - From T-015 pre-commit and pre-push reviews (2026-12-01)
 - **B145** · P3 · **The release-time refusal rules are copied by hand** (Vue's `releaseMsProblem` and `resetInvalidReleaseMs` mirror the API's); only the constants, codes, message and entry fields are pinned. A shared value → code table read by both projects' specs would pin the rules too.
   - From T-015 pre-commit and pre-push reviews (2026-12-01)
 - **B167** · P3 · WS `ScriptStatus.status` carries the API `TransmissionStatus` number but is stored into `DeploymentStatus.value` typed `UploadStatus`; works only because both enums put success at 2, `UploadStatus` has no FAILED member (so `failed = 3` only works through `default:` branches), and `date` is an ISO string on the wire (epoch sentinel on a never-deployed FAILED path) — give the WS payload its own wire type mapped on receipt; interim guard: a wire-numeric test asserting `TransmissionStatus.SUCCESS === UploadStatus.UPLOADED`
