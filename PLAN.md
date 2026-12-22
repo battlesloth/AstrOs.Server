@@ -24,6 +24,12 @@ Last:    2026-12-22 — T-055: `PLAN.md`, `.docs/agentic-workflow.md` and `CLAUD
 
 Entries from T-052 on. Older entries are in the `PLAN.md` that T-055 replaced: see "Finding removed history" in `.docs/agentic-workflow.md`.
 
+- 2026-12-22 T-057 — Point AstrOs.ESP at the shared release tree and remove its old plan files
+  - AstrOs.ESP `develop` (three doc-only commits, not pushed): `.docs/completed-plans/`, `.docs/plans/`, `.docs/tasks/` and `.docs/templates/` are deleted, so its `.docs/` holds `qa/`, `protocol.md` and `agentic-workflow.md`. The last is now a pointer to this repo's workflow, to the `repo: esp` and `repo: both` stories here, and to the recipe for finding removed history.
+  - Its `PLAN.md` is a title, the Work line, Status (v1.3.0 released; the 1.4 firmware stories named) and Log. Its `CLAUDE.md` Workflow section is restated for the shared tree: story files here, status as doc-only commits to this repo's `develop`, ids from `next-id`, `feature/T-NNN-<slug>` branches, push `develop` before a PR, `done` after the merge. Ids T-001 to T-016 are that repo's history; new ids are shared. Its other rules are unchanged.
+  - The references in its QA plans, `protocol.md` and `scripts/README.md` to the removed files are dropped or reworded; where a reader still needs a design, the text says it was removed in T-057 and gives the `git log --diff-filter=D` search.
+  - Still to do: a small PR in AstrOs.ESP (branch `feature/T-057-esp-repo-switch`, one commit) that rewrites the two code comments that cited removed plans (`test/test_native/astros_string_utils_tests.cpp`, `scripts/version_gen.py`). Comments only; opened after Jeff pushes both `develop`s.
+
 - 2026-12-22 T-055 — Switch PLAN.md, agentic-workflow.md and CLAUDE.md to the release tree
   - `PLAN.md` is now Status, Open checks and Log. The project sections, the task lists, Completed projects and the Log entries before T-052 are gone; "Finding removed history" in `.docs/agentic-workflow.md` finds them.
   - `.docs/agentic-workflow.md` §2–§5 describe the tree: the Quick, story and epic or initiative tiers; ids from `.docs/releases/next-id`; patch-release `fixes` folders and what happens when a release ships; seam sessions one epic deep; the new `PLAN.md` and session ritual. New subsections: "Status commits" and "Finding removed history". §1, §6 and §7 keep their content; §7 now says status lives in the stories and `PLAN.md`.
