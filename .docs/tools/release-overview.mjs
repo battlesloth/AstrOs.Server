@@ -54,6 +54,7 @@ export function parseFrontMatter(text) {
   for (const line of lines.slice(1, close)) {
     const m = /^([A-Za-z_][\w-]*):(.*)$/.exec(line);
     if (!m) continue;
+    // The comment strip runs before any quote handling; no front matter key is quoted.
     const value = m[2].replace(/(^|\s)#.*$/, '').trim();
     const list = /^\[(.*)\]$/.exec(value);
     if (list) {
@@ -119,7 +120,7 @@ function loadNode(root, dirRel, slug) {
     if (/^-?\d+$/.test(raw)) order = Number(raw);
     else problems.push(`order must be an integer (got "${raw}")`);
   }
-  const title = firstHeading(fm ? fm.body.replace(/^\n/, '') : text.replace(/\r\n/g, '\n')) ?? slug;
+  const title = firstHeading(fm ? fm.body : text.replace(/\r\n/g, '\n')) ?? slug;
   return { slug, readme, title, order, problems };
 }
 
@@ -217,7 +218,10 @@ export function loadReleases(root) {
       for (const epicSlug of listDirs(toFs(root, initRel))) {
         const epicRel = posix(initRel, epicSlug);
         const epic = { ...loadNode(root, epicRel, epicSlug), stories: [] };
-        const files = fs.readdirSync(toFs(root, epicRel)).filter((f) => /^T-.*\.md$/.test(f));
+        const files = fs
+          .readdirSync(toFs(root, epicRel), { withFileTypes: true })
+          .filter((d) => d.isFile() && /^T-.*\.md$/.test(d.name))
+          .map((d) => d.name);
         for (const file of files) {
           const story = readStory(posix(initSlug, epicSlug, file), file);
           if (story) epic.stories.push(story);
@@ -259,8 +263,10 @@ export function validate(releases, opts) {
     const where = posix(RELEASES_DIR, release.version, story.rel);
     const err = (message) => errors.push(`${where}: ${message}`);
     for (const p of story.problems) err(p);
+    // A key that is present is always validated; only an absent key is skipped (already reported).
+    const present = (key) => !story.problems.includes(`missing required key "${key}"`);
     const idMatch = ID_FORMAT.exec(story.id);
-    if (story.id !== '' && !idMatch) err(`id must be T- plus at least three digits, got "${story.id}"`);
+    if (present('id') && !idMatch) err(`id must be T- plus at least three digits, got "${story.id}"`);
     if (story.id !== '' && !story.file.startsWith(`${story.id}-`)) {
       err(`file name must start with "${story.id}-"`);
     }
@@ -271,10 +277,10 @@ export function validate(releases, opts) {
     if (idMatch && nextNumber !== null && Number(idMatch[1]) >= nextNumber) {
       err(`id ${story.id} is not below next-id ${opts.nextId}`);
     }
-    if (story.status !== '' && !STATUSES.includes(story.status)) {
+    if (present('status') && !STATUSES.includes(story.status)) {
       err(`status must be one of ${STATUSES.join(', ')}, got "${story.status}"`);
     }
-    if (story.repo !== '' && !REPOS.includes(story.repo)) {
+    if (present('repo') && !REPOS.includes(story.repo)) {
       err(`repo must be one of ${REPOS.join(', ')}, got "${story.repo}"`);
     }
     if (story.pr !== '' && !PR_FORMAT.test(story.pr)) {

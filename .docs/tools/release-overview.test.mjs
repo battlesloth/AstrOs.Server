@@ -161,12 +161,7 @@ test('reports an invalid pr and accepts the valid forms', () => {
 });
 
 test('reports an id that is not T- plus at least three digits', () => {
-  const errors = errorsFor(
-    baseFiles({
-      [`${E}/T-001-first.md`]: storyText('T-1'),
-      [`${E}/T-1-first.md`]: undefined,
-    }),
-  );
+  const errors = errorsFor(baseFiles({ [`${E}/T-001-first.md`]: storyText('T-1') }));
   assert.ok(errors.some((e) => /T-001-first\.md: .*id.*T-1/.test(e)), errors.join('\n'));
 });
 
@@ -452,4 +447,48 @@ test('cli prints validation errors on stderr and exits 1', () => {
   const res = spawnSync(process.execPath, [SCRIPT, '--root', root], { encoding: 'utf8' });
   assert.equal(res.status, 1);
   assert.match(res.stderr, new RegExp(`^${E}/T-001-first\\.md: .*status`, 'm'));
+});
+
+test('reports a key that is present but empty, except pr', () => {
+  for (const key of ['id', 'status', 'repo']) {
+    const errors = errorsFor(baseFiles({ [`${E}/T-001-first.md`]: storyText('T-001', { fm: { [key]: '' } }) }));
+    assert.ok(
+      errors.some((e) => e.startsWith(`${E}/T-001-first.md: `) && e.includes(key)),
+      `${key}: ${errors.join('\n')}`,
+    );
+  }
+  assert.deepEqual(errorsFor(baseFiles()), []);
+});
+
+test('a folder named like a story file does not crash the run', () => {
+  const root = makeTree(baseFiles());
+  fs.mkdirSync(path.join(root, E, 'T-060-x.md'));
+  const result = run({ root, check: true });
+  assert.deepEqual(result.errors, []);
+});
+
+test('a story saved with CRLF loads like LF', () => {
+  const text = storyText('T-001', { title: 'Build it', fm: { status: 'ready', backlog: '[B105]' } });
+  const load = (t) => {
+    const [release] = loadReleases(makeTree(baseFiles({ [`${E}/T-001-first.md`]: t })));
+    return release.initiatives[0].epics[0].stories[0];
+  };
+  const crlf = load(text.replaceAll('\n', '\r\n'));
+  assert.deepEqual(crlf, load(text));
+  assert.equal(crlf.status, 'ready');
+  assert.equal(crlf.title, 'Build it');
+  assert.deepEqual(crlf.backlog, ['B105']);
+});
+
+test('an epic of only dropped stories renders 0 of 0 and still lists them', () => {
+  const epic = { slug: 'e', title: 'E', order: null, readme: 'r', stories: [story('T-001', 'dropped', 'Gone')] };
+  const out = renderEpic(epic);
+  assert.ok(out.includes('**0 of 0 done**'), out);
+  assert.ok(out.includes('| [T-001](T-001-x.md) | Gone | dropped |'));
+});
+
+test('a missing next-id file is a validation error', () => {
+  const files = baseFiles({ '.docs/releases/next-id': undefined });
+  const { errors } = run({ root: makeTree(files), check: true });
+  assert.ok(errors.some((e) => e.startsWith('.docs/releases/next-id: ')), errors.join('\n'));
 });

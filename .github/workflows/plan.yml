@@ -18,7 +18,6 @@ on:
 
 jobs:
   overview:
-    name: Release overview
     runs-on: ubuntu-latest
 
     steps:
