@@ -52,7 +52,7 @@ Most stories start as `planned` stubs: a title, why the work matters, and the fu
 
 ### In progress
 
-_None._
+- [T-056](release-tracking/setup/T-056-remove-old-plan-files.md) Remove the old plan, task and spec files and every link to them (server)
 
 ### In review
 
@@ -64,6 +64,5 @@ _None._
 - [T-050](full-touch-support/scripter-touch/T-050-event-menu-long-press.md) Open the timeline event menu with a long press on touch (server)
 - [T-018](named-constructor-fields/control-module-models/T-018-named-constructor-fields.md) Give the control-module model classes named constructor fields (server)
 - [T-019](delete-dead-code/known-dead-code/T-019-delete-timeline-rendering.md) Delete the unused timeline-rendering module (server)
-- [T-056](release-tracking/setup/T-056-remove-old-plan-files.md) Remove the old plan, task and spec files and every link to them (server)
 - [T-057](release-tracking/setup/T-057-esp-repo-switch.md) Point AstrOs.ESP at the shared release tree and remove its old plan files (esp)
 <!-- overview:end -->
