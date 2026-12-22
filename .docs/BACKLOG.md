@@ -47,8 +47,6 @@ A new finding goes in its area with the next B-id, and ids are never reused. Nex
 
 ## Serial link and controller commands
 
-- **B043** · P2 · **The API logs every `SERVO_TEST_ACK` as an invalid message.** The firmware acks each `SERVO_TEST` (AstrOs.ESP `src/main.cpp`, over serial and ESP-NOW), but the API only declares the type (`serial_message.ts`), so each slider move logs `Invalid message: 22SERVO_TEST_ACK…` and `Invalid message received: {"type":0}`. The master also logs `Unknown/Invalid message type: 0` for each test it forwards to the padawan. Log noise only: the test works.
-  - From T-041's bench walk (2026-12-15)
 - **B162** · P2 · `SCRIPT_RUN` worker envelopes have no `handleSerialWorkerMessage` case — run-script ack/nak responses are produced and routed by the worker but silently vanish on the main thread; audit whether clients should see them, then consider an error-logging `default:` for that switch (safe only once SCRIPT_RUN has a case)
   - From T-001 pre-push review (2026-08-16)
   - Also logged as B172
@@ -74,45 +72,6 @@ A new finding goes in its area with the next B-id, and ids are never reused. Nex
   - From T-031 reviews (2026-12-05)
 - **B310** · P3 · **AstrOs.Screen shows `Server error 409` for a refused run.** Its `/remotecontrol` client reads any non-2xx as a server fault (Screen T-011's `resultMessage`). A Screen task could read `error: "firmware_below_minimum"` and say which board needs a firmware update.
   - From T-040 reviews (2026-12-14)
-
-## Logging and diagnostics
-
-- **B058** · P1 · **86 `logger.error('…', err)` calls drop the error.** With a string first, pino treats the rest as format arguments and logs the message alone (checked 2026-12-11). 81 are in `src/dal` (the repositories); the rest are in `serial/`, `api_server.ts`, `job_lock` and `authentication_controller.ts`. Variants: a template literal first, an `error` argument, and `animation_queue.ts`'s `('…', { error, item })`, plus one `logger.warn('…', { item })` there. So a failed query leaves no error, code or stack in the log. The fix is mechanical: `logger.error({ err, …context }, '…')`, as T-033's two new sites now do.
-  - From T-033's review (2026-12-11)
-  - Also logged as B109, B189, B234, B280
-  - Earlier counts: about 85 (B109, 2026-12-05) and 89 (B189, 2026-09-28; B234, 2026-10-27, checked with pino 8.21).
-  - B234 counted 7 sites with a template message plus `err`: `playlist_repository.ts` ×6 and `api_server.ts`.
-  - Sites the duplicates name: `animation_queue.ts:158` (a failed panic broadcast), `settings_repository.ts:15,33` and `ScriptRepository.loadScript` (B109, B280).
-- **B159** · P1 · Dual pino writers (main thread + serial worker both instantiate `logger.ts`) corrupt the shared log file: NUL holes, interleaved records, lost crash reasons; worker exit also logged as a bare number (`api_server.ts:620`)
-  - From 2026-08-06 bench log review (`.tmp/astros.2026-08-06.1.log` analysis)
-- **B165** · P1 · 16:32 crash-restart loop (5 boots in 7 s) had no logged cause — crash paths only reach stderr/`docker logs`, never the log file (no `uncaughtException` handler; T-003's queue stack overflow inside a timer is another instance)
-  - From T-001 pre-push review (2026-08-16)
-- **B108** · P2 · **The app's final error handler logs nothing.** An error routed through `next(err)` (express-jwt, body-parser, a throw in an unwrapped handler) gets a response, but pino-http logs only its own synthetic `failed with status code 500`, since `res.err` is never set; an expired session on Stop All shows only as `POST /api/panicStop 401`. It also returns the raw `err.message` on a 500, doesn't check `res.headersSent`, and sets `res.locals.*` that nothing reads. Fix: `res.err = err`, a `headersSent` guard, a generic message for 5xx, and log `err.code` for an `UnauthorizedError` (it carries no token).
-  - From T-031 reviews (2026-12-05)
-- **B235** · P2 · **No debug line reaches the log.** pino 8 transport targets default to `level: 'info'` unless each target sets its own, so the logger's `level: 'debug'` has no effect. The T-008 manual check (2026-10-29) found 0 debug records in both sinks. Among the dropped lines are `uploadScript`'s `scripts:` and `msg:` (the `DEPLOY_SCRIPT` payload), which T-008's Verification planned to read. The QA plan reads the strings with a converter printer instead. `scripts:` also stringifies a `Map`, so it would print `{}`. Fix: set `level` on each target, after checking how much the debug volume (for example serial traffic) adds in production, and log `Object.fromEntries(messages)`.
-  - From T-007 (2026-10-27)
-- **B335** · P2 · **Server: log each FAILED row's reason.** `handleDeployDone` (`flash_orchestrator.ts`) sends FAILED results without a log line; only the FW_PROGRESS preview and the finalize timeout log, and raw serial is at debug. "Check the server logs" leads nowhere for a row failure. Add a `logger.warn` per FAILED row (jobId, controllerId, `JSON.stringify(error)`), and one for a blank error.
-  - From T-044 review (2026-12-15)
-- **B021** · P3 · **Login: one ERROR line per unknown username** (T-039's out of scope). `UserRepository.getByUsername` logs at ERROR on every miss, so each login request naming an unknown user writes an ERROR line. (The login page always sends `admin`, so these come from API callers.) A miss at login isn't an error: log it below ERROR there (e.g. move the log from `getByUsername` to its callers), keeping the throw `changePassword` relies on for its 500. Log no username (people type passwords into it, and the logs go into bug reports). A miss on the seeded `admin` row itself is worth an ERROR: a broken database otherwise looks like a wrong password.
-  - From 1.3.0-RC.1 release regression (2026-12-14)
-- **B059** · P3 · **The tolerant load logs an error for every missing channel.** `getScriptAllowingMissing` tolerates the `NoResultError`, but each channel reader (`readMaestroChannel`, `readGpioChannel`, `readUartChannel`, `readI2cChannel`, `readKangarooChannel`) logs at error level before throwing it. Opening a script whose module was deleted adds one error line per missing lane (`UartRepository.readMaestroChannel`, the message alone: the `logger.error('…', err)` item above), though nothing failed; since T-037 so does each refused upload of it (`scripts-page.md` case 20), and since T-038 every load of the Scripts, Playlists and Remote Control pages (the latter two call `getScriptIdsNeedingRepair` two and three times), and of a playlist in the editor or by Copy. `getScriptIdsNeedingRepair` reads channels the same way, but stops at a script's first broken channel, so it adds at most one line per flagged script per call (only for a missing row); it logs no warning of its own, so the fix leaves those loads silent (the badge says it). Playlist saves and runs don't read channels: they load with `getStoredPlaylist`. The load's own warning (`readScriptChannels: channel row gone or type unknown; loaded as missing`, with the script, lane and channel ids) already says what happened. The span save's lookup (`loadAndValidateSpanChannels`) logs the reader's line too. Options: the readers return `undefined` for no row (`executeTakeFirst`) and their callers decide, or log a missing row below error; keep the load's warning either way.
-  - From T-034 (2026-12-12)
-- **B111** · P3 · **The API key's 401s all look alike.** The validator's warnings carry no method or URL, and an empty `x-token` from an unconfigured Screen logs as `Invalid API key`, the same as a wrong or stale key; every key-path 401 has the body `Unauthorized`. Fix: log through `req.log` (pino-http's child carries method and URL, no headers) with a reason (`x-token empty`, `no key stored`, `mismatch`), and optionally answer JSON like the JWT path.
-  - From T-031 reviews (2026-12-05)
-- **B113** · P3 · **No stored API key costs two log lines per request the key check sees.** `SettingsRepository.getSetting` logs an error-level line for the missing row (without its cause, so it reads like a real DB failure), then the validator warns `API key not set`. That's every `/remotecontrol*` request, and every panic request with `x-token` and no `Authorization`, until a key is saved; a fresh install starts this way. A non-throwing lookup for the validator drops both the noise and its `NoResultError` check. (Same root as the `GET /api/settings?key=apikey` 500 below.)
-  - From T-031 reviews (2026-12-05)
-- **B191** · P3 · Queue silent drops: a pending replacement superseded by a later arrival, and queued interruptibles dropped by `addToBackOfQueue`, are not logged; no queue state transitions are logged (so post-fix "dispatching <old sub-track>" lines after an interrupt look unexplained)
-  - From T-003 pre-push review (2026-09-28)
-- **B223** · P3 · **pino-http logs every guard 503 at error level, with no reason.** In any read-only mode each page load writes several `… 503 - failed with status code 503` error lines; after pino-roll's 10 daily files the one `Entering read-only mode (…)` line that explains them is gone. Set `res.locals.reasonCode` in the guard, surface it via `customProps`, and log guard 503s at `warn`.
-  - From T-006 pre-push review (2026-10-23)
-- **B241** · P3 · **`uploadScript` logs `uploading script` without the id** (`api_server.ts`). The converter's skip warnings name the script since T-008; the route's own line should too.
-  - From T-007 (2026-10-27)
-- **B260** · P3 · **A refused save logs at error level (T-009 review).** For a client's 400, the repository logs `refusing event …` at error (T-007's refused-save test pins the level), the controller warns, and a missing channel adds the loader's own `logger.error('GpioRepository.readGpioChannel', err)`, whose `err` pino drops (the 89-calls item). Move the refusal to `warn` when that test may change.
-  - From T-007 (2026-10-27)
-- **B308** · P3 · **T-040's servo-test drop logs on every slider move.** Since T-041 the UI sends none to a red board, so it fires only in the modal's two gaps (a few seconds after a missed poll; after a page load, before the first status) or from an older client. The `firmware gate: dropping servo test …` debug line is harmless while debug lines don't reach the log ("No debug line reaches the log"); when that's fixed, log it once per controller and version, as `notePollNakOnce` does.
-  - From T-040 reviews (2026-12-14)
-- **B316** · P3 · **pino-http logs the firmware route's pre-auth answers as `POST / …`.** The guard's 500, the 413 and (since T-042) the staging-write 500 are sent inside the path-scoped `/api/firmware/upload` mount, where `req.url` is `/`; `customErrorMessage` could use `req.originalUrl`. The serialized `req.url` field is still the full path.
-  - From T-042 pre-push review (2026-12-14)
 
 ## Scripter and timeline
 
@@ -446,12 +405,6 @@ A new finding goes in its area with the next B-id, and ids are never reused. Nex
 
 ## Error handling and messages
 
-- **B014** · P2 · **`NoResultError` answered as 500 across controllers** (regression issue 2; Jeff, 2026-12-14: Backlog). `GET /api/scripts/?id=<missing>` answers 500 and logs an ERROR stack, because `getScriptAllowingMissing` throws Kysely's `NoResultError` and `getScript` (`scripts_controller.ts`) treats every throw as a fault. A stale `/scripter/<deleted id>` link reaches it. The UI already shows "Failed to load script", so only the status code and the log are wrong. Do it as one sweep with T-039's out-of-scope item: every controller over an `executeTakeFirstOrThrow` maps `NoResultError` to 404 (login already answers 401, T-039). Pre-existing (before T-034).
-  - From 1.3.0-RC.1 release regression (2026-12-14)
-  - Also logged as B155, B158, B164, B281
-  - `GET /api/settings?key=apikey` answers 500 when the setting was never saved; a missing setting should be a handled state (B158).
-  - `GET /api/scripts` with no `?id=` answers 500: a missing id should be a 400 and an unknown one a 404. Check the other single-resource GETs (B281; seen again as 1.3.0-RC.2 regression issue 46).
-  - The repositories too: `get*ByAddress`/`get*ByController` use `executeTakeFirstOrThrow`, so the `=== null` guards in `handlePollResponse`/`handleConfigSync` are dead, and every poll from a controller with no location logs two errors, about every 4 s. Use the nullable `find*` variants T-001 added, as `handlePollNak` does (B155, B164).
 - **B047** · P2 · **The Scripts page, the Playlists page and the playlist editor ignore a failed load** (pre-existing; T-038 widens it). Each `await`s `loadScripts()` / `loadData()` and drops `{ success: false }`, so the user sees an empty table, or on a revisit the store's previous list, old `needsRepair` values included: a script broken since then shows Run enabled. Since T-038 a channel read that fails other than for a missing row (SQLITE_IOERR on the SD card, say) fails these lists, which read no channel before. Options: a toast as `RemoteControlConfigView` does (new `*.load_error` keys), and clearing the list on failure.
   - From T-038's pre-push review (2026-12-13)
   - Also logged as B279
@@ -478,8 +431,6 @@ A new finding goes in its area with the next B-id, and ids are never reused. Nex
   - The trigger: one truncated file part is enough (the handler answers 400 `invalid_body` after the 500). A complete `file` part followed by a truncated second one also replaces the upload slot with a valid binary, although the client got a 500.
   - The order: the lib's file-stream `'error'` handler calls `next()` before busboy's own `'error'` calls `next(err)`, so the request passes T-042's `endChainIfAnswered` gate with nothing sent yet. Busboy's error then sends the generic 500, and because express-jwt is async the route handler (`handleFirmwareUpload`) is entered after it. Its own answer (`res.status(…).json`) throws `ERR_HTTP_HEADERS_SENT` inside an async function Express 4 doesn't await: an unhandled rejection, and Node exits.
   - The fix: wrap the route handler with `.catch((err) => { logger.error({ err }, …); if (!res.headersSent) next(err); })`, and check `res.headersSent` at entry and after its awaits (the entry check alone closes the one-part case).
-- **B011** · P3 · **The WebSocket server sends status to clients that never logged in** (regression issue 47; Jeff, 2026-12-16: Backlog). A client on `/auth` connects and receives frames 9, 10 and 17: the WS server checks no token. Probably fine on the droid's own network; decide before the server is reachable from anywhere else. Pre-existing.
-  - From 1.3.0-RC.2 release regression (2026-12-16)
 - **B017** · P3 · **The audio upload route fails: `<data>/files/` is never created** (regression issue 8; Jeff, 2026-12-14: Backlog). `POST /api/audio/savefile` answers 500 `ENOENT`, because `HandleFile` (`file_controller.ts`) moves the upload into a folder nothing creates. No UI calls the route; it dates from 2022. The fix, when audio gets a UI: create the folder at startup or before the move, and add a test. T-042's audio check stops at "reaches the API" because of this.
   - From 1.3.0-RC.1 release regression (2026-12-14)
 - **B022** · P3 · **Login: the 401 bodies reveal whether a username exists** (T-039's out of scope). `POST /api/login` answers "User not found" or "Password is wrong". The login page shows one generic message and there is a single user, so the risk is low; one body for both, and equal work on a miss (pbkdf2 runs only for a real user, so timing still tells them apart), would close it.
@@ -502,12 +453,6 @@ A new finding goes in its area with the next B-id, and ids are never reused. Nex
 
 ## AstrOs.ESP (firmware repo)
 
-- **B347** · P2 · **The master logs a false ERROR for every SERVO_TEST it relays to a padawan** (v1.3.0-RC.1 regression issue 27, in AstrOs.Server's local `.data/regression-1.3.0-RC.1/ISSUES.md`; Jeff, 2026-12-14: Backlog).
-  - From AstrOs.ESP backlog
-  - Each relayed message logs `E AstrOs-esp32: Unknown/Invalid message type: 0`: 99 of 99 in a 5 s, 20 Hz drag, about 750 lines per 30 s. Servo tests on the master's own channels log none.
-  - The padawan moves correctly, so it's noise only, but it buries real errors on the master's console.
-  - A type-0 (`UNKNOWN`) item reaches the interface-response switch's `default:` in `main.cpp`. The serial decoder maps the relay to `SEND_SERVO_TEST` correctly, so the stray item comes from elsewhere in the ESP-NOW round trip (not yet pinned).
-  - Same in v1.2.2.
 - **B083** · P3 · **A firmware without T-014 (or a script uploaded before the flash) gives the server no signal.** Uploads are ACKed and only the ESP console logs `Random span skipped (parse FIELD_COUNT)`. AstrOs.ESP could say how many fields it got and expects.
   - From T-032's pre-push review (2026-12-10). Only dev and QA databases can hold random spans (`main` has none), so none of these can reach a released droid yet
 - **B161** · P3 · AstrOs.ESP: stale comment in `AstrOsSerialMsgHandler.cpp` (~line 187) claims "the server's poll-nak parser is name-only" — T-001 built it MAC-keyed (name is diagnostic only); fix in the firmware repo so nobody drops the MAC from the payload
@@ -547,13 +492,6 @@ A new finding goes in its area with the next B-id, and ids are never reused. Nex
   - Pre-existing; found 2026-11-22 (T-009 bench).
 - **B368** · P3 · **`CheckServos` isn't native-testable.** A pure `ServoReleaseDue(channel, msSinceLastCheck)` helper would pin which channel's release time it uses (today only bench case 18 does).
   - From T-010 / T-011 reviews (2026-11-22), all pre-existing except where noted
-- **B369** · P3 · **No CI guard keeps per-command INFO lines out of the hot path.** T-011's acceptance grep could become a `pr-validation.yml` step.
-  - From T-010 / T-011 reviews (2026-11-22), all pre-existing except where noted
-- **B370** · P3 · **INFO lines left on frequent paths:**
-  - From T-010 / T-011 reviews (2026-11-22), all pre-existing except where noted
-  - `NONE command queued, assume buffer?` (per NONE command)
-  - `AstrOs RX: Read N bytes` (per server message)
-  - `i2cQueueTask` silently drops a `message_id` other than 0 or 1.
 - **B371** · P3 · **The serial channels share one mutex** (found 2026-11-23, T-012): `serialMutex` in `SerialModule.cpp` is file-static and the second `Init` leaks the first. A channel waiting for FIFO space or for a speed change holds off the other: up to ten messages since T-012, ~0.35 s if they alternate speeds. Make it a member.
   - From T-010 / T-011 reviews (2026-11-22), all pre-existing except where noted
 - **B372** · P3 · **`ASTROS_INTERFACE_MESSAGE` queues the wrong struct** (found 2026-11-23, T-012): a `queue_msg_t` to `serialCh1Queue`, whose items are `queue_serial_msg_t`, so `xQueueSend` reads past it and the fields shift. Nothing posts the command today; fix or delete it.
@@ -634,9 +572,6 @@ A new finding goes in its area with the next B-id, and ids are never reused. Nex
 
 - **B055** · P2 · **No test or walk has uploaded a script repaired by Reassign.** Each hop is pinned by a unit test, but nothing runs the chain: an API integration test of the shape a Reassign saves (same lane id, re-pointed to a channel on another module, its events still carrying the old channel's number, label null), then `getScripts`, the live label and `convertScript`'s channel number; and `scripts-page.md` case 26's steps 8–11 rerun on the bench with a Reassign (they didn't run on hardware at T-038's walk).
   - From project review before the PR to `develop` (2026-12-14)
-- **B219** · P2 · **`.docs/protocol.md` copies have drifted between repos.** The OTA sections differ: master self-flash `FW_PROGRESS` rows on the Server side, `OTA_FLASH_RESULT` on the ESP side. § C was added identically to both on 2026-10-22, but the rest needs reconciling to one text.
-  - From random span events design (2026-10-22)
-  - Also logged as B363
 - **B269** · P2 · **Upgrade Playwright and unpin the E2E runner (Jeff, 2026-11-21, PR #138).** GitHub's `ubuntu-latest` became Ubuntu 26.04, and `@playwright/test` 1.57 cannot install its browser dependencies there (`Playwright does not support chromium on ubuntu26.04-x64`), so the `playwright` job in `.github/workflows/ci.yml` is pinned to `ubuntu-24.04`. Upgrade `@playwright/test` in `astros_vue` to a release that supports 26.04 (check its browser versions against the e2e specs), then set the job back to `ubuntu-latest`. The pin is temporary: GitHub retires older runner images.
   - From T-007 (2026-10-27)
 - **B002** · P3 · **The smoke test's own port write doesn't clear stray bytes** (T-048 review). `astros_smoke_test/src/core/transport.ts` writes to the port itself, so its first message after a cold start can still be lost. Use `LineResync` there if T-048 proves right on the droid.
@@ -670,8 +605,6 @@ A new finding goes in its area with the next B-id, and ids are never reused. Nex
   - From T-007 (2026-10-27)
 - **B277** · P3 · **No test crosses the Vue → API boundary for the Scripts page (T-011 pre-push review, 2026-11-21).** CI's Playwright job runs the real API in test mode, but there is no scripts or playlists spec. A Copy e2e (seed a script, click Copy, expect the `(Copy)` row and the toast) would have caught T-011; the same spec could guard the list layout (no window scroll at 800×600 with ~40 rows; the thead stays put after scrolling), which today relies on QA cases 10–15 and on `AstrosLayout`'s 100vh column.
   - From T-007 (2026-10-27)
-- **B298** · P3 · **API tests write to the real log directory.** `logger.ts` logs to `~/.config/astrosserver/logs` under vitest too, so every test run adds to the day's file (15.8 MB on 2026-11-23, mostly T-016's mutation runs).
-  - From T-016 reviews (2026-11-22): two pre-existing issues in `initializeDatabase`, then T-016's deferred items
 
 ## Code health: types and refactors
 

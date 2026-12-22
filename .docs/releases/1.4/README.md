@@ -7,7 +7,7 @@ Read this page for the whole release; open an initiative or epic folder to drill
 Most stories start as `planned` stubs: a title, why the work matters, and the full text of the backlog items they fold in. Each epic's seam session turns its stubs into `ready` stories, and may re-cut, merge or drop them. Release tracking is the restructure that built this tree.
 
 <!-- overview:start -->
-**1 of 31 stories done** across 2 initiatives.
+**1 of 52 stories done** across 3 initiatives.
 
 ### Initiatives
 
@@ -20,6 +20,11 @@ Most stories start as `planned` stubs: a title, why the work matters, and the fu
   - [Firmware robustness](safety-and-reliability/firmware-robustness/README.md): 0 of 5 done
   - [Backups](safety-and-reliability/backups/README.md): 0 of 1 done
   - [Fixes](safety-and-reliability/fixes/README.md): 0 of 2 done
+- [Web log viewer](web-log-viewer/README.md): 0 of 21 done
+  - [Logs you can trust](web-log-viewer/logs-you-can-trust/README.md): 0 of 12 done
+  - [Log level control](web-log-viewer/level-control/README.md): 0 of 4 done
+  - [Live log overlay](web-log-viewer/live-log-overlay/README.md): 0 of 4 done
+  - [Secure log access](web-log-viewer/secure-log-access/README.md): 0 of 1 done
 - [Release tracking](release-tracking/README.md): 1 of 6 done
   - [Set up the release tracking tree](release-tracking/setup/README.md): 1 of 6 done
 
