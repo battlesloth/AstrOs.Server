@@ -6,7 +6,6 @@ import { logger } from 'src/logger.js';
 // saved span gets minSpeed = maxSpeed = its old speed, so it moves as before,
 // except that a non-zero acceleration is dropped. A missing or null speed,
 // which the converter used to skip, becomes 0 and 0 (unlimited).
-// Spec: .docs/specs/20261209-0745-random-span-speed-range-design.md.
 //
 // The row filter and the table's shape are frozen here: a Maestro random span
 // is a span row (end_time set) of module_sub_type 104, the Maestro sub-type

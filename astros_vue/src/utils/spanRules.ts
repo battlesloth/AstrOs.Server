@@ -2,10 +2,9 @@ import { TIMELINE_DURATION_SECONDS } from '@/composables/timelineConstants';
 import { assertNever } from '@/utils/assertNever';
 import { SPAN_HANDLE_WIDTH } from '@/utils/spanBarLayout';
 
-// The scripter's rules for random spans (T-021; spec
-// .docs/specs/20261022-0748-random-span-events-design.md § Behavior,
-// § Validation and § Scripter). Pure: the event dialogs (T-022), the
-// timeline (T-023) and the drags (T-024) ask these.
+// The scripter's rules for random spans (T-021): behaviour, validation and
+// the scripter's drags. Pure: the event dialogs (T-022), the timeline (T-023)
+// and the drags (T-024) ask these.
 //
 // Times are seconds, like ScriptEvent.time, on a 0.1 s grid. Every time
 // comparison runs on whole deciseconds, so 0.1 + 0.2 never moves an event

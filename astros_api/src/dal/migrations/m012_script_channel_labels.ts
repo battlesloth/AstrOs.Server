@@ -5,8 +5,7 @@ import { logger } from 'src/logger.js';
 // module name (`label_channel_name`, `label_location_name`,
 // `label_module_name`), so the scripter's repair wizard can still name a
 // channel after its module is deleted and its channel rows with it. A row has
-// a label when label_channel_name is not null. Spec:
-// .docs/specs/20261202-1059-scripter-repair-wizard-design.md (§ Seam session).
+// a label when label_channel_name is not null.
 //
 // The backfill labels every row whose label readScriptChannelLabel
 // (dal/repositories/script_channel_label.ts) could read live, by the same

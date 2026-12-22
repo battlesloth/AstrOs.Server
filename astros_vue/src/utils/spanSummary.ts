@@ -1,8 +1,7 @@
 import { ScriptChannelType } from '@/enums';
 import type { RandomGpioEvent, RandomMaestroEvent, ScriptEvent } from '@/models';
 
-// The text on a random span's bar (T-023; spec
-// .docs/specs/20261022-0748-random-span-events-design.md § The bar).
+// The text on a random span's bar (T-023).
 
 // vue-i18n's t, narrowed to the one form used here.
 export type Translate = (key: string, named: Record<string, unknown>) => string;

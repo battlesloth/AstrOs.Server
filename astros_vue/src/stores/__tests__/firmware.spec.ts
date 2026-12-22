@@ -1894,8 +1894,7 @@ describe('firmware store', () => {
     // The streamer-subset list is still hand-maintained against
     // TransferErrorCode in astros_api/src/models/firmware/chunk_streamer.ts:
     // there is no compile-time tether across that server-client boundary
-    // today (tracked as Type I6 in
-    // .docs/plans/20260518-0926-firmware-type-design-orphaned-followups.md).
+    // today.
     // The `aborted` member is excluded here because it has its own
     // dedicated test below (covers the cancel-vs-error discriminator).
     const STREAMER_REASONS: ReadonlyArray<FlashErrorReason> = [
