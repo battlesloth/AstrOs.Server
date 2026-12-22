@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -14,6 +14,8 @@ import {
   renderRelease,
   replaceBlock,
   run,
+  STATUSES,
+  REPOS,
 } from './release-overview.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./release-overview.mjs', import.meta.url));
@@ -22,9 +24,15 @@ const END = '<!-- overview:end -->';
 const R = '.docs/releases/1.0';
 const E = `${R}/alpha/core`;
 
-/** Writes a fixture repo under a temp dir and returns its root. */
+const roots = [];
+after(() => {
+  for (const r of roots) fs.rmSync(r, { recursive: true, force: true });
+});
+
+/** Writes a fixture repo under a temp dir and returns its root; removed after the run. */
 function makeTree(files) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'overview-'));
+  roots.push(root);
   for (const [rel, text] of Object.entries(files)) {
     if (text === undefined) continue;
     const full = path.join(root, rel);
@@ -345,7 +353,7 @@ function sampleRelease() {
       story('T-052', 'in-progress', 'Gen', { pr: 'server#1', rel: 'tree/setup/T-052-x.md' }),
       story('T-053', 'ready', 'Backlog', { repo: 'both', rel: 'tree/setup/T-053-x.md' }),
       story('T-054', 'done', 'Seed', { rel: 'tree/setup/T-054-x.md' }),
-      story('T-055', 'in-review', 'Docs', { pr: 'server#2, esp#3', rel: 'tree/setup/T-055-x.md' }),
+      story('T-055', 'in-review', 'Docs', { repo: 'esp', pr: 'server#2, esp#3', rel: 'tree/setup/T-055-x.md' }),
     ],
   };
   const e2 = { slug: 'empty', title: 'Empty', order: null, readme: 'r', stories: [] };
@@ -386,7 +394,7 @@ test('renders initiative and release blocks', () => {
       '',
       '### In review',
       '',
-      '- [T-055](tree/setup/T-055-x.md) Docs (server) · server#2, esp#3',
+      '- [T-055](tree/setup/T-055-x.md) Docs (esp) · server#2, esp#3',
       '',
       '### Ready to start',
       '',
@@ -408,7 +416,7 @@ test('run preserves text outside the markers byte for byte', () => {
   const root = makeTree(files);
   const { changed, errors } = run({ root, check: false });
   assert.deepEqual(errors, []);
-  assert.equal(changed.length, 3);
+  assert.deepEqual(changed, [`${R}/README.md`, `${R}/alpha/README.md`, `${E}/README.md`]);
   const rel = fs.readFileSync(path.join(root, R, 'README.md'), 'utf8');
   assert.ok(rel.startsWith(`# Release\n\nbefore\n${START}`));
   assert.ok(rel.endsWith(`${END}\nafter, no trailing newline`));
@@ -452,12 +460,11 @@ test('cli prints validation errors on stderr and exits 1', () => {
 test('reports a key that is present but empty, except pr', () => {
   for (const key of ['id', 'status', 'repo']) {
     const errors = errorsFor(baseFiles({ [`${E}/T-001-first.md`]: storyText('T-001', { fm: { [key]: '' } }) }));
-    assert.ok(
-      errors.some((e) => e.startsWith(`${E}/T-001-first.md: `) && e.includes(key)),
-      `${key}: ${errors.join('\n')}`,
-    );
+    assert.equal(errors.length, 1, errors.join('\n'));
+    assert.ok(errors[0].startsWith(`${E}/T-001-first.md: ${key}`), errors[0]);
+    assert.ok(errors[0].endsWith('got ""'), errors[0]);
   }
-  assert.deepEqual(errorsFor(baseFiles()), []);
+  assert.deepEqual(errorsFor(baseFiles({ [`${E}/T-001-first.md`]: storyText('T-001', { fm: { pr: '' } }) })), []);
 });
 
 test('a folder named like a story file does not crash the run', () => {
@@ -491,4 +498,412 @@ test('a missing next-id file is a validation error', () => {
   const files = baseFiles({ '.docs/releases/next-id': undefined });
   const { errors } = run({ root: makeTree(files), check: true });
   assert.ok(errors.some((e) => e.startsWith('.docs/releases/next-id: ')), errors.join('\n'));
+});
+
+// ---- front matter that would otherwise be dropped quietly (A1) ----
+
+test('front matter: a line that is not key: value is reported, not dropped', () => {
+  const fm = parseFrontMatter('---\nid: T-001\nbacklog:\n  - B105\n---\n');
+  assert.equal(fm.problems.length, 1);
+  assert.match(fm.problems[0], /ignored.*"- B105"/);
+  const errors = errorsFor(
+    baseFiles({
+      [`${E}/T-001-first.md`]: '---\nid: T-001\nstatus: planned\nrepo: server\nbacklog:\n  - B105\npr:\n---\n# T-001: x\n',
+    }),
+  );
+  assert.ok(errors.some((e) => e.startsWith(`${E}/T-001-first.md: `) && e.includes('- B105')), errors.join('\n'));
+});
+
+test('front matter: a repeated key is reported', () => {
+  const fm = parseFrontMatter('---\nstatus: planned\nstatus: done\n---\n');
+  assert.deepEqual(fm.problems, ['front matter key "status" is repeated']);
+});
+
+test('front matter: a value starting with # is reported, a comment after a space is not', () => {
+  const bad = parseFrontMatter('---\npr: #12\n---\n');
+  assert.equal(bad.problems.length, 1);
+  assert.match(bad.problems[0], /"pr".*starts with "#"/);
+  assert.deepEqual(parseFrontMatter('---\npr:      # e.g. "server#190"\nstatus: ready # why\n---\n').problems, []);
+  const errors = errorsFor(baseFiles({ [`${E}/T-001-first.md`]: storyText('T-001', { fm: { pr: '#12' } }) }));
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], new RegExp(`^${E}/T-001-first\\.md: .*"pr".*starts with "#"`));
+});
+
+test('a README with bad front matter is reported with its path', () => {
+  const errors = errorsFor(baseFiles({ [`${E}/README.md`]: `---\norder: 1\norder: 2\n---\n${readme('Core')}` }));
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], new RegExp(`^${E}/README\\.md: .*"order" is repeated`));
+});
+
+// ---- unreadable input (A2) ----
+
+const canChmod = process.getuid?.() !== 0;
+
+test('an unreadable story file is an error, not a crash', { skip: !canChmod }, () => {
+  const root = makeTree(baseFiles());
+  fs.chmodSync(path.join(root, E, 'T-001-first.md'), 0o000);
+  const errors = validate(loadReleases(root), OPTS);
+  assert.equal(errors.length, 1, errors.join('\n'));
+  assert.match(errors[0], new RegExp(`^${E}/T-001-first\\.md: cannot read story file \\(EACCES\\)`));
+});
+
+test('an unreadable README is an error, not a crash', { skip: !canChmod }, () => {
+  const root = makeTree(baseFiles());
+  fs.chmodSync(path.join(root, E, 'README.md'), 0o000);
+  const result = run({ root, check: true });
+  assert.ok(result.errors.some((e) => e.startsWith(`${E}/README.md: cannot read README (EACCES)`)), result.errors.join('\n'));
+});
+
+test('a README that is a folder is an error, not a crash', () => {
+  const root = makeTree(baseFiles({ [`${E}/README.md`]: undefined }));
+  fs.mkdirSync(path.join(root, E, 'README.md'));
+  const result = run({ root, check: true });
+  assert.ok(result.errors.some((e) => e.startsWith(`${E}/README.md: cannot read README (EISDIR)`)), result.errors.join('\n'));
+});
+
+test('a broken symlink README is an error, not a crash', () => {
+  const root = makeTree(baseFiles({ [`${E}/README.md`]: undefined }));
+  fs.symlinkSync('nowhere.md', path.join(root, E, 'README.md'));
+  const result = run({ root, check: true });
+  assert.ok(result.errors.some((e) => e.startsWith(`${E}/README.md: cannot read README (ENOENT)`)), result.errors.join('\n'));
+});
+
+// ---- files the loader would drop quietly (A3) ----
+
+test('a story file in a folder without a README is reported', () => {
+  const root = makeTree(baseFiles({ '.docs/releases/scratch/x/y/T-070-lost.md': storyText('T-070') }));
+  const result = run({ root, check: true });
+  assert.equal(result.errors.length, 1, result.errors.join('\n'));
+  assert.match(result.errors[0], /^\.docs\/releases\/scratch\/x\/y\/T-070-lost\.md: .*exactly at.*no README\.md/);
+});
+
+test('a story file in a dot-folder is reported', () => {
+  const errors = errorsFor(baseFiles({ [`${R}/alpha/.hidden/T-070-lost.md`]: storyText('T-070') }));
+  assert.equal(errors.length, 1, errors.join('\n'));
+  assert.match(errors[0], new RegExp(`^${R}/alpha/\\.hidden/T-070-lost\\.md: .*exactly at`));
+  const inEpic = errorsFor(baseFiles({ [`${R}/alpha/.hidden/core/T-071-lost.md`]: storyText('T-071') }));
+  assert.equal(inEpic.length, 1, inEpic.join('\n'));
+});
+
+test('a story file directly in the releases folder is reported', () => {
+  const root = makeTree(baseFiles({ '.docs/releases/T-070-lost.md': storyText('T-070') }));
+  const result = run({ root, check: true });
+  assert.ok(result.errors.some((e) => e.startsWith('.docs/releases/T-070-lost.md: ')), result.errors.join('\n'));
+});
+
+test('symlinks that look like stories, or sit in an epic, are reported and not followed', () => {
+  const root = makeTree(baseFiles({ [`${R}/alpha/real.md`]: storyText('T-070') }));
+  fs.symlinkSync('../../real.md', path.join(root, E, 'T-070-link.md'));
+  fs.symlinkSync('real.md', path.join(root, R, 'alpha', 'T-071-link.md'));
+  fs.symlinkSync('elsewhere', path.join(root, E, 'photo.png'));
+  fs.symlinkSync('.', path.join(root, R, 'alpha', 'T-072-folder.md'));
+  fs.symlinkSync('nowhere', path.join(root, R, 'alpha', 'plain-link'));
+  const errors = validate(loadReleases(root), OPTS);
+  const links = errors.filter((e) => e.includes('symlinks are not followed'));
+  assert.equal(links.length, 4, errors.join('\n'));
+  assert.equal(errors.length, 4, errors.join('\n'));
+  assert.ok(links.some((e) => e.startsWith(`${E}/photo.png: `)));
+  assert.ok(!errors.some((e) => e.includes('plain-link')));
+});
+
+test('names that look like stories but are not T-NNN-<slug>.md are reported', () => {
+  const names = ['t-058-x.md', 'T058-x.md', 'T-054-x.markdown'];
+  const errors = errorsFor(
+    baseFiles(Object.fromEntries(names.flatMap((n) => [[`${E}/${n}`, '# x\n'], [`${R}/alpha/${n}`, '# x\n']]))),
+  );
+  assert.equal(errors.length, 6, errors.join('\n'));
+  for (const n of names) {
+    assert.ok(errors.some((e) => e.startsWith(`${E}/${n}: `) && e.includes('looks like a story')), n);
+    assert.ok(errors.some((e) => e.startsWith(`${R}/alpha/${n}: `) && e.includes('looks like a story')), n);
+  }
+  assert.deepEqual(errorsFor(baseFiles({ [`${E}/notes.md`]: '# n\n', [`${E}/tidy-up.md`]: '# n\n' })), []);
+});
+
+// ---- run: all or nothing (A4), missing folder (A5) ----
+
+test('run writes nothing when validation fails, and still reports what would change', () => {
+  const root = makeTree(GEN_FILES());
+  fs.writeFileSync(path.join(root, E, 'T-002-bad.md'), storyText('T-002', { fm: { status: 'wip' } }));
+  const snapshot = (rel) => fs.readFileSync(path.join(root, rel));
+  const before = [`${R}/README.md`, `${R}/alpha/README.md`, `${E}/README.md`].map(snapshot);
+  const result = run({ root, check: false });
+  assert.equal(result.errors.length, 1);
+  assert.equal(result.changed.length, 3);
+  const after = [`${R}/README.md`, `${R}/alpha/README.md`, `${E}/README.md`].map(snapshot);
+  before.forEach((b, i) => assert.ok(b.equals(after[i])));
+  const cli = spawnSync(process.execPath, [SCRIPT, '--root', root], { encoding: 'utf8' });
+  assert.equal(cli.status, 1);
+  assert.match(cli.stdout, /^not written \(validation failed\): /m);
+});
+
+test('run on a README without markers reports it and writes nothing at all', () => {
+  const root = makeTree(baseFiles({ [`${E}/README.md`]: '# Core\n\nno markers\n' }));
+  const releaseBefore = fs.readFileSync(path.join(root, R, 'README.md'));
+  const result = run({ root, check: false });
+  assert.equal(result.errors.length, 1, result.errors.join('\n'));
+  assert.match(result.errors[0], new RegExp(`^${E}/README\\.md: README is missing its markers`));
+  assert.ok(releaseBefore.equals(fs.readFileSync(path.join(root, R, 'README.md'))));
+  assert.ok(result.changed.every((c) => c !== `${E}/README.md`));
+});
+
+test('a root with no .docs/releases folder is an error', () => {
+  const root = makeTree({ 'something.txt': 'x' });
+  const result = run({ root, check: true });
+  assert.ok(result.errors.some((e) => e.startsWith('.docs/releases: folder not found')), result.errors.join('\n'));
+  assert.equal(spawnSync(process.execPath, [SCRIPT, '--check', '--root', root]).status, 1);
+});
+
+test('an existing releases folder with no releases is fine', () => {
+  const root = makeTree({ '.docs/releases/next-id': 'T-100\n' });
+  assert.deepEqual(run({ root, check: true }), { changed: [], errors: [] });
+});
+
+// ---- pr, backlog shape, link text, CRLF README (A6, A8-A10) ----
+
+test('pr accepts only server#N, esp#N or server#N, esp#N', () => {
+  for (const pr of ['server#1, esp#2, esp#3', 'xserver#1', 'server#1 junk', 'esp#1, server#2', 'server#1, server#2', 'both#1']) {
+    const errors = errorsFor(baseFiles({ [`${E}/T-001-first.md`]: storyText('T-001', { fm: { pr } }) }));
+    assert.equal(errors.length, 1, `${pr}: ${errors.join('\n')}`);
+    assert.match(errors[0], /pr must be empty, "server#N", "esp#N" or "server#N, esp#N"/);
+  }
+});
+
+test('every allowed status and repo is accepted', () => {
+  for (const status of STATUSES) {
+    for (const repo of REPOS) {
+      assert.deepEqual(errorsFor(baseFiles({ [`${E}/T-001-first.md`]: storyText('T-001', { fm: { status, repo } }) })), []);
+    }
+  }
+  assert.deepEqual(STATUSES, ['planned', 'ready', 'in-progress', 'in-review', 'done', 'dropped']);
+  assert.deepEqual(REPOS, ['server', 'esp', 'both']);
+});
+
+test('a malformed backlog list gives one error', () => {
+  const errors = errorsFor(baseFiles({ [`${E}/T-001-first.md`]: storyText('T-001', { fm: { backlog: '[B1' } }) }));
+  assert.equal(errors.length, 1, errors.join('\n'));
+  assert.match(errors[0], /backlog must be a list/);
+});
+
+test('backlog: B105 (not a list) is an error', () => {
+  const errors = errorsFor(baseFiles({ [`${E}/T-001-first.md`]: storyText('T-001', { fm: { backlog: 'B105' } }) }));
+  assert.equal(errors.length, 1, errors.join('\n'));
+  assert.match(errors[0], /backlog must be a list such as \[B105\], got "B105"/);
+});
+
+test('brackets in epic and initiative titles are escaped in link text', () => {
+  const epic = { slug: 'e', title: 'Fix [wip] | now', order: null, readme: 'r', stories: [story('T-001', 'ready', 'x')] };
+  const initiative = { slug: 'i', title: 'Init [a]', order: null, readme: 'r', epics: [epic] };
+  assert.ok(renderInitiative(initiative).includes('| [Fix \\[wip\\] \\| now](e/README.md) |'));
+  const release = renderRelease({ version: '1', readme: 'r', initiatives: [initiative] });
+  assert.ok(release.includes('- [Init \\[a\\]](i/README.md)'));
+  assert.ok(release.includes('  - [Fix \\[wip\\] | now](i/e/README.md)'));
+});
+
+test('a CRLF README gets an LF block and keeps the rest byte for byte', () => {
+  const crlf = `intro\r\n${START}\r\nold\r\n${END}\r\ntail\r\n`;
+  const out = replaceBlock(crlf, '\nnew\n');
+  assert.equal(out, `intro\r\n${START}\nnew\n${END}\r\ntail\r\n`);
+});
+
+// ---- run per level, CLI (tests 3, 4) ----
+
+test('run writes the right block at each level', () => {
+  const files = GEN_FILES();
+  const root = makeTree(files);
+  const [release] = loadReleases(root);
+  const initiative = release.initiatives[0];
+  const epic = initiative.epics[0];
+  run({ root, check: false });
+  const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+  assert.equal(read(`${E}/README.md`), replaceBlock(files[`${E}/README.md`], renderEpic(epic)));
+  assert.equal(read(`${R}/alpha/README.md`), replaceBlock(files[`${R}/alpha/README.md`], renderInitiative(initiative)));
+  assert.equal(read(`${R}/README.md`), replaceBlock(files[`${R}/README.md`], renderRelease(release)));
+});
+
+test('cli: unknown flag and a --root with no value exit 2 with usage on stderr', () => {
+  for (const args of [['--bogus'], ['--root']]) {
+    const res = spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' });
+    assert.equal(res.status, 2, args.join(' '));
+    assert.match(res.stderr, /^usage: /);
+  }
+});
+
+test('cli: the default root is two folders above the script', () => {
+  const root = makeTree(GEN_FILES());
+  fs.mkdirSync(path.join(root, '.docs/tools'), { recursive: true });
+  fs.copyFileSync(SCRIPT, path.join(root, '.docs/tools/release-overview.mjs'));
+  const res = spawnSync(process.execPath, [path.join(root, '.docs/tools/release-overview.mjs')], { encoding: 'utf8' });
+  assert.equal(res.status, 0, res.stderr);
+  assert.match(fs.readFileSync(path.join(root, E, 'README.md'), 'utf8'), /\*\*1 of 1 done\*\*|_No|\*\*0 of 1 done\*\*/);
+});
+
+test('cli: prints an updated line per README, and --check leaves the bytes alone', () => {
+  const root = makeTree(GEN_FILES());
+  const before = fs.readFileSync(path.join(root, E, 'README.md'));
+  const check = spawnSync(process.execPath, [SCRIPT, '--check', '--root', root], { encoding: 'utf8' });
+  assert.equal(check.status, 1);
+  assert.ok(before.equals(fs.readFileSync(path.join(root, E, 'README.md'))));
+  const write = spawnSync(process.execPath, [SCRIPT, '--root', root], { encoding: 'utf8' });
+  assert.equal(write.status, 0);
+  assert.deepEqual(write.stdout.trim().split('\n'), [
+    `updated: ${R}/README.md`,
+    `updated: ${R}/alpha/README.md`,
+    `updated: ${E}/README.md`,
+  ]);
+});
+
+test('cli: runs through a symlinked script path', () => {
+  const root = makeTree(GEN_FILES());
+  const link = path.join(root, 'link.mjs');
+  fs.symlinkSync(SCRIPT, link);
+  const res = spawnSync(process.execPath, [link, '--check', '--root', root], { encoding: 'utf8' });
+  assert.equal(res.status, 1);
+  assert.match(res.stdout, /out of date: /);
+});
+
+// ---- ordering and counting ----
+
+test('ids of different widths sort numerically: T-999 before T-1000', () => {
+  const epic = {
+    slug: 'e',
+    title: 'E',
+    order: null,
+    readme: 'r',
+    stories: [story('T-1000', 'ready', 'Thousand'), story('T-999', 'ready', 'Nine nine nine')],
+  };
+  const out = renderEpic(epic);
+  assert.ok(out.indexOf('T-999') < out.indexOf('T-1000'));
+  const root = makeTree(
+    baseFiles({
+      [`${E}/T-1000-b.md`]: storyText('T-1000'),
+      [`${E}/T-999-a.md`]: storyText('T-999'),
+    }),
+  );
+  const [release] = loadReleases(root);
+  assert.deepEqual(
+    release.initiatives[0].epics[0].stories.map((x) => x.id),
+    ['T-001', 'T-999', 'T-1000'],
+  );
+});
+
+test('order: numeric, negative first, missing last, slug breaks ties, titles come from README front matter', () => {
+  const fmReadme = (order, title) => `---\norder: ${order}\n---\n# ${title}\n\n${START}\n${END}\n`;
+  const root = makeTree({
+    '.docs/releases/next-id': 'T-100\n',
+    [`${R}/README.md`]: readme('Release'),
+    [`${R}/z/README.md`]: fmReadme(1, 'Zed title'),
+    [`${R}/a/README.md`]: readme('A title'),
+    [`${R}/m/README.md`]: fmReadme(2, 'Em title'),
+    [`${R}/z/e1/README.md`]: fmReadme(5, 'Five'),
+    [`${R}/z/e2/README.md`]: fmReadme(-1, 'Minus one'),
+    [`${R}/z/e3/README.md`]: fmReadme(5, 'Five too'),
+    [`${R}/z/e0/README.md`]: readme('No order'),
+  });
+  const [release] = loadReleases(root);
+  assert.deepEqual(
+    release.initiatives.map((i) => i.slug),
+    ['z', 'm', 'a'],
+  );
+  assert.deepEqual(
+    release.initiatives.map((i) => i.title),
+    ['Zed title', 'Em title', 'A title'],
+  );
+  assert.deepEqual(
+    release.initiatives[0].epics.map((e) => e.slug),
+    ['e2', 'e1', 'e3', 'e0'],
+  );
+});
+
+test('done counts differ from open counts: two done and one ready', () => {
+  const epic = {
+    slug: 'e',
+    title: 'E',
+    order: null,
+    readme: 'r',
+    stories: [story('T-001', 'done', 'a'), story('T-002', 'done', 'b'), story('T-003', 'ready', 'c')],
+  };
+  assert.ok(renderEpic(epic).includes('**2 of 3 done**'));
+  const initiative = { slug: 'i', title: 'I', order: null, readme: 'r', epics: [epic] };
+  assert.ok(renderInitiative(initiative).includes('| [E](e/README.md) | 2 | 1 |'));
+});
+
+test('a misplaced story with a bad status gets both errors', () => {
+  const errors = errorsFor(baseFiles({ [`${R}/alpha/T-002-stray.md`]: storyText('T-002', { fm: { status: 'wip' } }) }));
+  assert.equal(errors.length, 2, errors.join('\n'));
+  assert.ok(errors.some((e) => /exactly at/.test(e)));
+  assert.ok(errors.some((e) => /status must be/.test(e)));
+});
+
+// ---- smaller rules ----
+
+test('each missing required key gives exactly one error', () => {
+  for (const key of ['id', 'status', 'repo', 'backlog', 'pr']) {
+    const errors = errorsFor(baseFiles({ [`${E}/T-001-first.md`]: storyText('T-001', { fm: { [key]: undefined } }) }));
+    assert.deepEqual(errors, [`${E}/T-001-first.md: missing required key "${key}"`]);
+  }
+});
+
+test('only a line-start "- **Bnnn**" in BACKLOG.md is an item', () => {
+  const files = baseFiles({ [`${E}/T-001-first.md`]: storyText('T-001', { fm: { backlog: '[B105]' } }) });
+  const backlogText = '  - **B105** indented\nsee - **B105** mid-line\n* **B105** other bullet\n';
+  assert.deepEqual(errorsFor(files, { nextId: 'T-100', backlogText }), []);
+});
+
+test('run reads .docs/BACKLOG.md', () => {
+  const root = makeTree(
+    baseFiles({
+      '.docs/BACKLOG.md': '- **B105** still open\n',
+      [`${E}/T-001-first.md`]: storyText('T-001', { fm: { backlog: '[B105]' } }),
+    }),
+  );
+  const { errors } = run({ root, check: true });
+  assert.ok(errors.some((e) => /B105.*BACKLOG\.md/.test(e)), errors.join('\n'));
+});
+
+test('next-id: surrounding spaces are fine, trailing text or junk is an error', () => {
+  const nextId = (text) => run({ root: makeTree(baseFiles({ '.docs/releases/next-id': text })), check: true }).errors;
+  assert.deepEqual(nextId('  T-100  \n'), []);
+  assert.deepEqual(nextId('T-100\r\n'), []);
+  for (const bad of ['T-100 # next\n', 'banana\n', '\n', 'T-10\n']) {
+    const errors = nextId(bad);
+    assert.ok(errors.some((e) => e.startsWith('.docs/releases/next-id: expected')), `${JSON.stringify(bad)}: ${errors.join('\n')}`);
+  }
+});
+
+test('parseFrontMatter returns null when the closing --- is missing', () => {
+  assert.equal(parseFrontMatter('---\nid: T-001\n# T-001: x\n'), null);
+});
+
+test('titles skip fenced code and fall back to the file name or slug', () => {
+  const fenced = '---\nid: T-001\nstatus: planned\nrepo: server\nbacklog: []\npr:\n---\n```\n# not this\n```\n# T-001: The real one\n';
+  const noHeading = '---\nid: T-002\nstatus: planned\nrepo: server\nbacklog: []\npr:\n---\nBody only.\n';
+  const root = makeTree(
+    baseFiles({
+      [`${E}/T-001-first.md`]: fenced,
+      [`${E}/T-002-second.md`]: noHeading,
+      [`${R}/alpha/plain/README.md`]: `Text first.\n${START}\n${END}\n`,
+    }),
+  );
+  const [release] = loadReleases(root);
+  const epics = release.initiatives[0].epics;
+  const core = epics.find((e) => e.slug === 'core');
+  assert.deepEqual(
+    core.stories.map((x) => x.title),
+    ['The real one', 'T-002-second'],
+  );
+  assert.equal(epics.find((e) => e.slug === 'plain').title, 'plain');
+});
+
+test('the template comment lists exactly the allowed statuses and repos', () => {
+  const template = fs.readFileSync(fileURLToPath(new URL('../templates/task.md', import.meta.url)), 'utf8');
+  const choices = (key) => {
+    const line = template.split('\n').find((l) => l.startsWith(`${key}:`));
+    return line
+      .split('#')[1]
+      .split(';')[0]
+      .split('|')
+      .map((x) => x.trim());
+  };
+  assert.deepEqual(choices('status'), STATUSES);
+  assert.deepEqual(choices('repo'), REPOS);
 });
